@@ -5,6 +5,7 @@ import { getViewport } from './Viewport3D';
 import { newProject, openProject, saveProject } from './fileio';
 import { useEffect, useRef, useState } from 'react';
 import { ExportDialog } from './ExportDialog';
+import { Moon, Redo2, Sun, Undo2 } from 'lucide-react';
 
 /** A menu entry: an action, a check/radio toggle, a heading or a separator. */
 type Item =
@@ -69,6 +70,9 @@ export function Toolbar() {
           { heading: '3D show' },
           { label: 'Ceilings', checked: !ui.hideCeilings, onClick: () => ui.set({ hideCeilings: !ui.hideCeilings }) },
         ] as Item[] : []),
+        { heading: 'Theme' },
+        { label: 'Dark', radio: true, checked: ui.theme === 'dark', onClick: () => ui.setTheme('dark') },
+        { label: 'Light', radio: true, checked: ui.theme === 'light', onClick: () => ui.setTheme('light') },
       ],
     },
     {
@@ -123,8 +127,12 @@ export function Toolbar() {
 
       {/* Always-visible essentials: undo/redo, current tool, render mode, time of day. */}
       <div className="quick">
-        <button disabled={!past.length} onClick={undo} title="Undo (Ctrl+Z)">↶</button>
-        <button disabled={!future.length} onClick={redo} title="Redo (Ctrl+Y)">↷</button>
+        <button className="icon-btn" disabled={!past.length} onClick={undo} title="Undo (Ctrl+Z)" aria-label="Undo"><Undo2 size={16} /></button>
+        <button className="icon-btn" disabled={!future.length} onClick={redo} title="Redo (Ctrl+Y)" aria-label="Redo"><Redo2 size={16} /></button>
+        <button
+          className="icon-btn" onClick={() => ui.setTheme(ui.theme === 'dark' ? 'light' : 'dark')}
+          title={ui.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} aria-label="Toggle theme"
+        >{ui.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}</button>
       </div>
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} />}
     </div>

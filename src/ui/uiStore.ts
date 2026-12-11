@@ -1,5 +1,6 @@
 // Transient UI state (not saved in the project, not undoable).
 import { create } from 'zustand';
+import { applyTheme, storedTheme, type Theme } from './theme';
 
 export type Tool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'opening' | 'light' | 'electrical' | 'measure' | 'roomLabel' | 'builtin';
 
@@ -34,6 +35,9 @@ interface UIState {
   leftPanel: 'materials' | 'library' | 'schemes' | 'lighting' | 'views' | 'checks' | 'none';
   /** Whether the Draw button in the left rail has its tool list dropped down. */
   drawOpen: boolean;
+  /** Colour theme of the whole app (persisted outside the project). */
+  theme: Theme;
+  setTheme: (t: Theme) => void;
   setTool: (t: Tool) => void;
   select: (s: Selection | null) => void;
   set: (p: Partial<UIState>) => void;
@@ -58,6 +62,8 @@ export const useUI = create<UIState>((set) => ({
   builtinKind: 'kitchen-base',
   leftPanel: 'materials',
   drawOpen: false,
+  theme: storedTheme(),
+  setTheme: (theme) => { applyTheme(theme); set({ theme }); },
   setTool: (tool) => set({ tool }),
   select: (selection) => set({ selection }),
   set: (p) => set(p),
