@@ -193,7 +193,8 @@ ipcMain.handle('export:save', async (_e, { suggestedName, data, filterName, exte
     filters: [{ name: filterName || 'File', extensions: extensions && extensions.length ? extensions : ['*'] }],
   });
   if (res.canceled || !res.filePath) return null;
-  await fs.writeFile(res.filePath, data, 'utf8');
+  // Text (DXF, CSV, SVG) arrives as a string, pictures as bytes.
+  await fs.writeFile(res.filePath, data, typeof data === 'string' ? 'utf8' : undefined);
   return res.filePath;
 });
 

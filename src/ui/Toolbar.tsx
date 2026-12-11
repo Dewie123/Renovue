@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { autoQualityTier, qualitySetting, setQualitySetting, subscribeQuality, TIER_LABEL } from '../render/quality';
 import { ExportDialog } from './ExportDialog';
 import { AboutDialog } from './AboutDialog';
+import { RenderPhotoDialog } from './RenderPhotoDialog';
 import { checkForUpdates, installUpdate, useAppInfo } from './updates';
 import { Moon, Redo2, Sun, Undo2 } from 'lucide-react';
 
@@ -25,6 +26,7 @@ export function Toolbar() {
   useSyncExternalStore(subscribeQuality, autoQualityTier);
   const [exportOpen, setExportOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState<'new' | 'gallery' | null>(null);
   const { channel, updates } = useAppInfo();
   const [open, setOpen] = useState<string | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -110,6 +112,13 @@ export function Toolbar() {
         { label: 'After renovation', radio: true, checked: ui.phase === 'proposed', onClick: () => ui.set({ phase: 'proposed' }) },
         { label: 'Before (existing)', radio: true, checked: ui.phase === 'existing', onClick: () => ui.set({ phase: 'existing' }) },
         { label: 'Show changes (demolish / build)', radio: true, checked: ui.phase === 'changes', onClick: () => ui.set({ phase: 'changes' }) },
+        { sep: true },
+        { heading: 'Photo' },
+        {
+          label: 'Render photo…', onClick: () => setPhotoOpen('new'),
+          title: 'Make a photo-realistic picture of the 3D view as it is now. You choose the size and quality first; nothing is rendered until you confirm.',
+        },
+        { label: `Photos (${project.photos.length})…`, disabled: project.photos.length === 0, onClick: () => setPhotoOpen('gallery'), title: 'The photos rendered in this project' },
       ],
     },
     {
@@ -203,6 +212,7 @@ export function Toolbar() {
       </div>
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} />}
       {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
+      {photoOpen && <RenderPhotoDialog start={photoOpen} onClose={() => setPhotoOpen(null)} />}
     </div>
   );
 }

@@ -3,7 +3,7 @@
 import { DesignPreset, Project } from './types';
 import { newId, useProject } from './store';
 import {
-  activePreset, captureDesign, copyLayoutInto, designPart, nextPresetName, presetDesign, type LayoutChange,
+  NOT_DESIGN, activePreset, captureDesign, copyLayoutInto, designPart, nextPresetName, presetDesign, type LayoutChange,
 } from './workspace';
 
 export { nextPresetName } from './workspace';
@@ -23,7 +23,7 @@ function storeActive(d: Project, cap: Capture) {
 function loadDesign(d: Project, design: Record<string, unknown>) {
   const next = Project.parse({ ...designPart(design), environment: d.environment, name: d.name, schema: d.schema, units: d.units, presets: [] });
   const dd = d as unknown as Record<string, unknown>;
-  const keep = ['name', 'presets', 'activePresetId', 'schema', 'units', 'environment'];
+  const keep: readonly string[] = NOT_DESIGN;
   for (const k of Object.keys(dd)) if (!keep.includes(k)) delete dd[k];
   for (const [k, v] of Object.entries(next)) if (!keep.includes(k)) dd[k] = v;
 }

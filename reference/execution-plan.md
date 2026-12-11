@@ -130,15 +130,15 @@ in themes.md can be satisfied from the defaults.
 
 ## Stage 4: Render photo
 
-- [ ] 4.1 **Trial first.** Build the smallest still renderer that handles the sample living room
+- [x] 4.1 **Trial first.** Build the smallest still renderer that handles the sample living room
       with fittings and daylight; measure time and quality on the RTX 4070 Ti; show the owner the
       result against the live view. Decide the engine from that evidence.
-- [ ] 4.2 Engine: light sampled deliberately (small bright fittings, windows), all material types
+- [x] 4.2 Engine: light sampled deliberately (small bright fittings, windows), all material types
       supported, denoising guided by surface colour and direction.
-- [ ] 4.3 Flow: Render photo → choose size and quality → confirm → progress bar with time
+- [x] 4.3 Flow: Render photo → choose size and quality → confirm → progress bar with time
       remaining and cancel → viewer → download.
-- [ ] 4.4 Photos kept with the project so they can be viewed again later.
-- [ ] 4.5 Fallback when the machine cannot run it: explain plainly, offer a high-quality capture
+- [x] 4.4 Photos kept with the project so they can be viewed again later.
+- [x] 4.5 Fallback when the machine cannot run it: explain plainly, offer a high-quality capture
       of the live view instead.
 
 *Done when:* a still of the sample living room stands next to the owner's reference render without
@@ -178,7 +178,9 @@ each is good enough to show a client.
   already budgets shadows around this. New effects must fit or be restructured.
 - **Performance on laptops** is unmeasured. Stage 1.10 needs a real integrated-graphics test, or
   at least a throttled one.
-- **Render photo engine** is undecided until the trial (4.1). Time per photo is unknown.
+- **Render photo engine** decided in the trial (4.1): three-gpu-pathtracer on WebGPU. Time per
+  photo on a laptop without a graphics card is still unmeasured (expect several times the
+  desktop figures in the log below).
 - **Free model availability** is unverified. Anything not clearly public domain is built in code.
 - **Installer size** grows with models and textures; keep an eye on it and compress.
 - **Fabric and plants** are the hardest things to make look real; expect iteration.
@@ -186,6 +188,40 @@ each is good enough to show a client.
 ## Progress log
 
 Add a line when a stage item lands or a decision changes.
+
+- 2026-12-12: **Stage 4 (Render photo) done.** What was built, and where it differs from the list:
+  - 4.1 Trial: the sample living room traced with three-gpu-pathtracer's WebGPU path tracer and
+    cleaned with Open Image Denoise took 8 s at 960×600 / 64 samples and 11 s at 1238×790 / 128
+    on the RTX 4070 Ti, with real light falloff from the window, colour bleed from the floor and
+    soft cove light. **Engine decided: three-gpu-pathtracer 0.0.31 + oidn-webgpu 0.7.1** (both
+    MIT; denoiser weights Apache 2.0, shipped in `public/oidn`). No other engine was tried: this
+    one met the bar on the first trial and is the only maintained WebGPU path tracer for three.js.
+  - 4.2 Lights are sampled deliberately by the library (light tree + multiple importance
+    sampling): fittings, cove strips, lamps, LED strips in carpentry, sun and sky. Denoising is
+    guided by surface colour and direction. Found in the trial and fixed: the photo cannot borrow
+    the live view's exposure (it came out four stops dark), so it meters itself; lamp-only rooms
+    came out orange (real bounce light deepens a warm cast), so it measures its own white balance
+    at 4 samples and restarts; glowing lamp shades are not calibrated light sources, so the lamps'
+    real light is placed at the bulb and the shades glow at 15%; the sky's blue is paled as a
+    light source. Sheer curtains are see-through cloth with a glow, not true light-scattering
+    fabric.
+  - 4.3 Render ▸ Render photo…: shape, size, quality, an estimate of the time on this computer,
+    then **Render photo** to confirm. Progress bar with time left and Cancel; closing asks first.
+    The finished photo has a Brightness slider (re-exposes instantly, no re-render) and Download
+    (PNG). No control was added to the 3D pane bar.
+  - 4.4 Photos are kept in the project (`project.photos`, up to 30, JPEG, stored as image files
+    inside the .reno) and listed under Render ▸ Photos. They are not part of a preset and adding
+    one is not an undo step. Older files open with none (test).
+  - 4.5 No WebGPU, or the renderer cannot start: a plain explanation and *Keep a picture of the
+    3D view instead* (the live view at screen size, kept with the project like a photo). The flat
+    top view explains that a photo needs a lens view.
+  - Measured on the RTX 4070 Ti: 1920×1000 Good (256 samples) 28 s; 1440×900 furnished room at
+    night with five lamps, 256 samples, 25 s; the live view stays at 60 fps afterwards. A view
+    from above the ceiling leaves the roof off.
+  - Carried forward: a mirror image in mirrors and true glass refraction come free with the path
+    tracer and should be looked at in the Stage 5 theme checks; something to see outside the
+    windows (they burn out to white in a daytime photo, as in a real interior photo exposed for
+    the room); render speed on built-in graphics is unmeasured.
 
 - 2026-12-12: **Stage 2 (daylight) done.** What was built, and where it differs from the list:
   - 2.1 Sun position rewritten as real solar geometry for Singapore (`render/daylight.ts`): up

@@ -512,6 +512,36 @@ export class Viewport {
     }
   }
 
+  /** The whole 3D view as a JPEG at the size it is on screen (the stand-in when a photo cannot be rendered). */
+  captureFull(): { src: string; width: number; height: number } | null {
+    try {
+      const n = this.pipeline && this.camera === this.persp ? 8 : 1;
+      for (let i = 0; i < n; i++) this.draw();
+      const src = this.renderer.domElement;
+      const c = document.createElement('canvas');
+      c.width = src.width;
+      c.height = src.height;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#2a2c31';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(src, 0, 0);
+      return { src: c.toDataURL('image/jpeg', 0.95), width: c.width, height: c.height };
+    } catch {
+      return null;
+    }
+  }
+
+  /** What Render photo needs to take the same view: the camera, the exposure and the picture's shape. */
+  photoSetup() {
+    const el = this.renderer.domElement;
+    const { position, target, fov, ortho } = this.getCameraState();
+    return {
+      camera: { position, target, fov }, ortho,
+      exposure: this.renderer.toneMappingExposure, toneMapping: this.renderer.toneMapping, autoWhite: this.autoWhite,
+      aspect: el.width / Math.max(1, el.height),
+    };
+  }
+
   getCameraState() {
     const t = new THREE.Vector3();
     this.controls.getTarget(t);

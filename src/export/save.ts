@@ -3,7 +3,7 @@
 
 interface ExportBridge {
   isElectron: boolean;
-  exportSave?: (suggestedName: string, data: string, filterName: string, extensions: string[]) => Promise<string | null>;
+  exportSave?: (suggestedName: string, data: string | Uint8Array, filterName: string, extensions: string[]) => Promise<string | null>;
   exportPdf?: (suggestedName: string, html: string) => Promise<string | null>;
 }
 
@@ -15,6 +15,21 @@ export async function saveTextFile(name: string, data: string, mime: string, fil
   const b = bridge();
   if (b?.isElectron && b.exportSave) return b.exportSave(name, data, filterName, [ext]);
   const blob = new Blob([data], { type: mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  return name;
+}
+
+/** Save an image (or any binary file). Returns the saved path/name, or null when the user cancelled. */
+export async function saveBlob(name: string, blob: Blob, filterName: string): Promise<string | null> {
+  const ext = name.split('.').pop() ?? 'bin';
+  const b = bridge();
+  if (b?.isElectron && b.exportSave) return b.exportSave(name, new Uint8Array(await blob.arrayBuffer()), filterName, [ext]);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;

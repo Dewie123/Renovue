@@ -231,6 +231,22 @@ export const SavedView = z.object({
 export type SavedView = z.infer<typeof SavedView>;
 
 /**
+ * A rendered photo (Render photo), kept with the project so it can be looked at again later. The
+ * picture is a JPEG data URL here and a real image file inside the .reno container.
+ */
+export const Photo = z.object({
+  id: z.string(),
+  name: z.string(),
+  createdAt: z.number(),
+  width: z.number(),
+  height: z.number(),
+  src: z.string(),
+  /** The preset it was taken in, by name (the preset may since have been renamed or deleted). */
+  presetName: z.string().optional(),
+});
+export type Photo = z.infer<typeof Photo>;
+
+/**
  * A design preset: a stored copy of the whole design (everything in the project except its name
  * and the presets themselves), with the camera and a thumbnail from when it was saved. Users keep
  * several and switch between them to compare options.
@@ -415,6 +431,8 @@ const ProjectShape = z.object({
   environment: Environment,
   views: z.array(SavedView).default([]),
   presets: z.array(DesignPreset).default([]),
+  /** Rendered photos, newest first. They belong to the file, not to any one preset. */
+  photos: z.array(Photo).default([]),
   /** The preset the current design was last loaded from or saved to. */
   activePresetId: z.string().optional(),
   /** Optional background reference image for the plan (visual only). */
