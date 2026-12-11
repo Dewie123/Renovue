@@ -3,6 +3,8 @@ import { useUI, type Tool } from './uiStore';
 import { getViewport } from './Viewport3D';
 import { newProject, openProject, saveProject } from './fileio';
 import { formatHour, TIME_PRESETS } from '../render/lighting';
+import { useState } from 'react';
+import { ExportDialog } from './ExportDialog';
 
 const TOOLS: { id: Tool; label: string; key: string }[] = [
   { id: 'select', label: 'Select', key: 'V' },
@@ -19,6 +21,7 @@ const TOOLS: { id: Tool; label: string; key: string }[] = [
 
 export function Toolbar() {
   const ui = useUI();
+  const [exportOpen, setExportOpen] = useState(false);
   const { undo, redo, past, future, project, update } = useProject();
   const dl = project.environment.daylight;
   const setDaylight = (p: Partial<typeof dl>) =>
@@ -32,6 +35,8 @@ export function Toolbar() {
         <button onClick={() => newProject(true)} title="Load the sample flat">Sample</button>
         <button onClick={openProject}>Open</button>
         <button onClick={saveProject}>Save</button>
+        <button onClick={() => setExportOpen(true)} title="Quantities, cost, electrical schedule, DXF plan, PDF report">Export</button>
+        {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} />}
       </div>
       <div className="group">
         <button disabled={!past.length} onClick={undo} title="Undo (Ctrl+Z)">↶</button>
