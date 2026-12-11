@@ -7,9 +7,11 @@
 import type { BuiltIn, BuiltInKind, BuiltInTemplate, MaterialCategory, Project, Vec2 } from './types';
 import { solvePlan, type WallSolved } from '../geometry/plan';
 import { add, dot, mul, perp, sub } from '../geometry/vec';
+import { FURNITURE, FURNITURE_GROUPS, isLoose, type FurnitureGroup } from './furniture';
 
-export type BuiltInGroup = 'Kitchen' | 'Wardrobe & storage' | 'Bathroom' | 'Appliances & services' | 'Custom';
-export const BUILTIN_GROUPS: BuiltInGroup[] = ['Kitchen', 'Wardrobe & storage', 'Bathroom', 'Appliances & services', 'Custom'];
+export type BuiltInGroup = 'Kitchen' | 'Wardrobe & storage' | 'Bathroom' | 'Appliances & services' | 'Custom' | FurnitureGroup;
+/** Carpentry first, then the loose furniture and decor that dress the home. */
+export const BUILTIN_GROUPS: BuiltInGroup[] = ['Kitchen', 'Wardrobe & storage', 'Bathroom', 'Appliances & services', 'Custom', ...FURNITURE_GROUPS];
 
 export type ParamValue = number | string | boolean;
 
@@ -48,6 +50,10 @@ export interface CatalogueEntry {
   wet?: boolean;
   /** Placement fills the free wall run at the click (capped). */
   fillsRun?: boolean;
+  /** Loose furniture or decor, not carpentry: left out of carpentry quantities. */
+  loose?: boolean;
+  /** Stands anywhere: it is not pulled back against a nearby wall when placed or moved. */
+  free?: boolean;
   params: ParamDef[];
   slots: SlotDef[];
   note: string;
@@ -307,6 +313,7 @@ export const CATALOGUE: CatalogueEntry[] = [
     slots: [S.carcass(), S.front(), S.plinth(), S.handle(), S.glass()],
     note: 'Any box you need: set its size, height above the floor and fronts. Save it to My carpentry to reuse it.',
   },
+  ...FURNITURE,
 ];
 
 const BY_KIND = new Map(CATALOGUE.map((c) => [c.kind, c]));
@@ -516,7 +523,7 @@ export function createBuiltin(
         id, levelId, kind, name: c.label, position: { x: 0, y: 0 }, rotation: 0, width: c.width, depth: c.depth, height: c.height,
         elevation: c.elevation, materials: {}, params: {}, phase: 'new',
       };
-  const snap = snapToWall(project, levelId, p, b.width, b.depth, tol, solved);
+  const snap = c.free ? null : snapToWall(project, levelId, p, b.width, b.depth, tol, solved);
   if (!snap) {
     b.position = positionForCentre(p, 0, b.width, b.depth);
     b.position = { x: r5(b.position.x), y: r5(b.position.y) };
@@ -562,7 +569,7 @@ export function rotated90(b: BuiltIn): Pick<BuiltIn, 'position' | 'rotation'> {
 export function movedTo(
   project: Project, b: BuiltIn, c: Vec2, tol: number, solved?: Map<string, WallSolved>,
 ): Pick<BuiltIn, 'position' | 'rotation' | 'wallId' | 'side'> {
-  const snap = snapToWall(project, b.levelId, c, b.width, b.depth, tol, solved);
+  const snap = catalogueEntry(b.kind).free ? null : snapToWall(project, b.levelId, c, b.width, b.depth, tol, solved);
   if (snap) return { position: snap.position, rotation: snap.rotation, wallId: snap.wallId, side: snap.side };
   const pos = positionForCentre(c, b.rotation, b.width, b.depth);
   return { position: { x: Math.round(pos.x), y: Math.round(pos.y) }, rotation: b.rotation, wallId: undefined, side: undefined };
@@ -581,14 +588,19 @@ export function planLabel(b: BuiltIn): string {
     'drawer-unit': 'DRAWERS', washer: 'WM',
   };
   if (b.kind === 'custom') return (b.name || 'Custom').toUpperCase();
+  if (isLoose(b.kind)) return ''; // furniture is drawn as itself; a label on every chair would bury the plan
   return map[b.kind] ?? (b.kind === 'kitchen-base' || b.kind === 'wc' || b.kind === 'shower' ? '' : catalogueEntry(b.kind).label.toUpperCase());
 }
 
 
-/** Sum of carpentry run lengths and counts, for the schedule. */
-export function builtinSchedule(project: Project) {
+/**
+ * Sum of carpentry run lengths and counts, for the schedule. Loose furniture and decor are not
+ * carpentry (nobody quotes for a vase): they are left out unless `loose` asks for them alone.
+ */
+export function builtinSchedule(project: Project, which: 'carpentry' | 'loose' = 'carpentry') {
   const rows = new Map<string, { label: string; count: number; lengthMm: number }>();
   for (const b of Object.values(project.builtins ?? {})) {
+    if (isLoose(b.kind) !== (which === 'loose')) continue;
     const c = catalogueEntry(b.kind);
     // Custom items are listed under their own names; catalogue items by kind.
     const key = b.kind === 'custom' ? `custom:${b.name || c.label}` : b.kind;

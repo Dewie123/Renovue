@@ -73,6 +73,84 @@ const mat = (m: MatSeed): Material => ({
   groutColor: '#bdb8ae', variation: 0.04, rotation: 0, ...m,
 });
 
+/**
+ * Library 2: finishes for loose furniture, lamps, decor and plants. The names choose the surface
+ * detail drawn for each (render/procedural.ts): bouclé, velvet, leather, jute, cane, rugs, washi…
+ */
+const LIBRARY_2: Material[] = [
+  // Upholstery
+  mat({ id: 'fabric-boucle-cream', name: 'Bouclé – cream', category: 'fabric', color: '#e8e1d2', roughness: 1 }),
+  mat({ id: 'fabric-boucle-oat', name: 'Bouclé – oat', category: 'fabric', color: '#cfc2aa', roughness: 1 }),
+  mat({ id: 'fabric-linen-flax', name: 'Linen – flax', category: 'fabric', color: '#c9bba1', roughness: 0.95 }),
+  mat({ id: 'fabric-linen-white', name: 'Linen – off white', category: 'fabric', color: '#ebe7dc', roughness: 0.95 }),
+  mat({ id: 'fabric-linen-charcoal', name: 'Linen – charcoal', category: 'fabric', color: '#4b4a48', roughness: 0.95 }),
+  mat({ id: 'fabric-linen-sage', name: 'Linen – sage', category: 'fabric', color: '#a2aa92', roughness: 0.95 }),
+  mat({ id: 'fabric-linen-terracotta', name: 'Linen – terracotta', category: 'fabric', color: '#b4694b', roughness: 0.95 }),
+  mat({ id: 'fabric-linen-indigo', name: 'Linen – indigo', category: 'fabric', color: '#34425e', roughness: 0.95 }),
+  mat({ id: 'fabric-cotton-white', name: 'Cotton – washed white', category: 'fabric', color: '#f0eee8', roughness: 0.95 }),
+  mat({ id: 'fabric-velvet-emerald', name: 'Velvet – emerald', category: 'fabric', color: '#1f5646', roughness: 0.85 }),
+  mat({ id: 'fabric-velvet-mustard', name: 'Velvet – mustard', category: 'fabric', color: '#b58528', roughness: 0.85 }),
+  mat({ id: 'fabric-velvet-taupe', name: 'Velvet – taupe', category: 'fabric', color: '#8b7a6a', roughness: 0.85 }),
+  mat({ id: 'fabric-velvet-rust', name: 'Velvet – rust', category: 'fabric', color: '#964b2c', roughness: 0.85 }),
+  mat({ id: 'fabric-velvet-navy', name: 'Velvet – navy', category: 'fabric', color: '#25304a', roughness: 0.85 }),
+  mat({ id: 'leather-cognac', name: 'Leather – cognac', category: 'fabric', color: '#8c5330', roughness: 0.5 }),
+  mat({ id: 'leather-black', name: 'Leather – black', category: 'fabric', color: '#1c1b1a', roughness: 0.42 }),
+  mat({ id: 'leather-cream', name: 'Leather – cream', category: 'fabric', color: '#d9cdb8', roughness: 0.5 }),
+  // Rugs and woven
+  mat({ id: 'fabric-jute', name: 'Jute – natural', category: 'fabric', color: '#b59b70', roughness: 1 }),
+  mat({ id: 'fabric-tatami', name: 'Tatami – rush straw', category: 'fabric', color: '#bcb482', roughness: 0.9 }),
+  mat({ id: 'rug-wool-ivory', name: 'Rug – wool, ivory', category: 'fabric', color: '#e5ded0', roughness: 1 }),
+  mat({ id: 'rug-wool-charcoal', name: 'Rug – wool, charcoal', category: 'fabric', color: '#4a4947', roughness: 1 }),
+  mat({ id: 'rug-persian-red', name: 'Rug – Persian, madder red', category: 'fabric', color: '#8a3027', roughness: 1 }),
+  mat({ id: 'rug-persian-indigo', name: 'Rug – Persian, indigo', category: 'fabric', color: '#2f3f5e', roughness: 1 }),
+  mat({ id: 'rug-berber', name: 'Rug – Berber diamonds', category: 'fabric', color: '#e6dfd1', roughness: 1 }),
+  mat({ id: 'rug-ribbed-sand', name: 'Rug – ribbed wool, sand', category: 'fabric', color: '#ccba9d', roughness: 1 }),
+  mat({ id: 'rug-silk-grey', name: 'Rug – silk look, silver grey', category: 'fabric', color: '#aaa8a4', roughness: 0.7 }),
+  mat({ id: 'rattan-cane', name: 'Rattan cane webbing', category: 'timber', color: '#c8a56e', roughness: 0.6 }),
+  // Solid timber
+  mat({ id: 'timber-oak-natural', name: 'Solid oak – natural oil', category: 'timber', color: '#c09d70', roughness: 0.68 }),
+  mat({ id: 'timber-walnut', name: 'Solid walnut – oiled', category: 'timber', color: '#5c3f2e', roughness: 0.68 }),
+  mat({ id: 'timber-ash', name: 'Solid ash – pale', category: 'timber', color: '#d6c29e', roughness: 0.68 }),
+  mat({ id: 'timber-teak', name: 'Solid teak – oiled', category: 'timber', color: '#98683b', roughness: 0.68 }),
+  mat({ id: 'timber-black-stain', name: 'Timber – black stained oak', category: 'timber', color: '#25211e', roughness: 0.68 }),
+  mat({ id: 'timber-cedar-burnt', name: 'Timber – charred cedar', category: 'timber', color: '#2b2622', roughness: 0.8 }),
+  // Stone and plaster
+  mat({ id: 'stone-marble-white', name: 'Marble – Carrara white', category: 'stone', color: '#edeae4', roughness: 0.12, clearcoat: 0.6 }),
+  mat({ id: 'stone-marble-nero', name: 'Marble – Nero Marquina', category: 'stone', color: '#1d1d1f', roughness: 0.1, clearcoat: 0.7 }),
+  mat({ id: 'stone-marble-emperador', name: 'Marble – Emperador brown', category: 'stone', color: '#5a4233', roughness: 0.12, clearcoat: 0.6 }),
+  mat({ id: 'stone-marble-verde', name: 'Marble – Verde Alpi green', category: 'stone', color: '#2f4a3c', roughness: 0.12, clearcoat: 0.6 }),
+  mat({ id: 'stone-onyx-honey', name: 'Onyx – honey', category: 'stone', color: '#d8a868', roughness: 0.1, clearcoat: 0.7 }),
+  mat({ id: 'stone-travertine-slab', name: 'Travertine – unfilled block', category: 'stone', color: '#d6c7ad', roughness: 0.65 }),
+  mat({ id: 'stone-limestone', name: 'Limestone – honed', category: 'stone', color: '#d3c8b5', roughness: 0.7 }),
+  mat({ id: 'plaster-limewash-white', name: 'Limewash plaster – chalk white', category: 'paint', color: '#eae5da', lrv: 76, roughness: 0.95 }),
+  mat({ id: 'plaster-limewash-sand', name: 'Limewash plaster – sand', category: 'paint', color: '#d5c6ad', lrv: 58, roughness: 0.95 }),
+  mat({ id: 'plaster-venetian-taupe', name: 'Venetian plaster – taupe', category: 'paint', color: '#a3978a', lrv: 32, roughness: 0.4 }),
+  mat({ id: 'paint-cream', name: 'Paint – Warm Cream', category: 'paint', color: '#ece3d0', lrv: 76, roughness: 0.92 }),
+  mat({ id: 'paint-mushroom', name: 'Paint – Mushroom', category: 'paint', color: '#b8ab9b', lrv: 42, roughness: 0.9 }),
+  mat({ id: 'paint-olive', name: 'Paint – Olive', category: 'paint', color: '#77785a', lrv: 18, roughness: 0.9 }),
+  mat({ id: 'paint-mustard', name: 'Paint – Ochre', category: 'paint', color: '#c49a4a', lrv: 35, roughness: 0.9 }),
+  mat({ id: 'paint-charcoal', name: 'Paint – Charcoal', category: 'paint', color: '#3b3b3c', lrv: 5, roughness: 0.9 }),
+  // Metal, glass, paper, ceramic
+  mat({ id: 'metal-bronze', name: 'Aged bronze', category: 'metal', color: '#6a5037', roughness: 0.4, metalness: 1 }),
+  mat({ id: 'metal-gold', name: 'Polished gold', category: 'metal', color: '#d4af6a', roughness: 0.15, metalness: 1 }),
+  mat({ id: 'glass-tinted-bronze', name: 'Glass – bronze tint', category: 'glass', color: '#9e8566', roughness: 0.02 }),
+  mat({ id: 'glass-smoked', name: 'Glass – smoked grey', category: 'glass', color: '#6f7377', roughness: 0.02 }),
+  mat({ id: 'glass-opal', name: 'Opal glass (lamp shades)', category: 'other', color: '#f3f0e8', roughness: 0.3, clearcoat: 0.4 }),
+  mat({ id: 'paper-washi', name: 'Washi paper', category: 'other', color: '#efe7d3', roughness: 0.95 }),
+  mat({ id: 'ceramic-matte-white', name: 'Ceramic – matt white', category: 'other', color: '#ebe8e1', roughness: 0.75 }),
+  mat({ id: 'ceramic-sand', name: 'Ceramic – sand stoneware', category: 'other', color: '#ccb898', roughness: 0.8 }),
+  mat({ id: 'ceramic-terracotta', name: 'Terracotta – unglazed', category: 'other', color: '#b3684a', roughness: 0.85 }),
+  mat({ id: 'ceramic-black', name: 'Ceramic – matt black', category: 'other', color: '#232221', roughness: 0.65 }),
+  mat({ id: 'ceramic-celadon', name: 'Ceramic – celadon glaze', category: 'other', color: '#a8beac', roughness: 0.2, clearcoat: 0.7 }),
+  mat({ id: 'laminate-black-gloss', name: 'Lacquer – gloss black', category: 'laminate', color: '#121213', roughness: 0.1, clearcoat: 0.8 }),
+  // Plants
+  mat({ id: 'leaf-green', name: 'Foliage – green', category: 'other', color: '#4d7638', roughness: 0.6 }),
+  mat({ id: 'leaf-olive', name: 'Foliage – silver olive', category: 'other', color: '#7b8862', roughness: 0.7 }),
+  mat({ id: 'leaf-dark', name: 'Foliage – deep green', category: 'other', color: '#2d4f31', roughness: 0.45 }),
+  mat({ id: 'leaf-pampas', name: 'Foliage – dried pampas', category: 'other', color: '#d8c6a2', roughness: 0.95 }),
+  mat({ id: 'bark-brown', name: 'Bark / stems – brown', category: 'other', color: '#69513f', roughness: 0.9 }),
+];
+
 /** Built-in starter materials. Colours are linear-correct sRGB; paints carry LRVs. */
 export const DEFAULT_MATERIALS: Material[] = [
   mat({ id: 'paint-white', name: 'Paint – Pure White (matt)', category: 'paint', color: '#f2f1ec', lrv: 85, roughness: 0.92 }),
@@ -186,7 +264,17 @@ export const DEFAULT_MATERIALS: Material[] = [
   mat({ id: 'appliance-white', name: 'Appliance plastic – white', category: 'plastic', color: '#f1f1ee', roughness: 0.35, clearcoat: 0.2 }),
   mat({ id: 'ceramic-matt-white', name: 'Sanitary ceramic – matt white', category: 'plastic', color: '#efefec', roughness: 0.4 }),
   mat({ id: 'fabric-mattress', name: 'Fabric – mattress white', category: 'fabric', color: '#ecebe6', roughness: 0.95 }),
+  ...LIBRARY_2,
 ];
+
+/**
+ * The library's version. Projects record the one they were made with (`materialLibrary`), and a
+ * project from an older version is given the materials added since when it is opened
+ * (model/legacy.ts), so new furniture finishes are there to choose in old files too.
+ */
+export const MATERIAL_LIBRARY = 2;
+/** Materials added in each library version after the first. */
+export const LIBRARY_ADDITIONS: Record<number, Material[]> = { 2: LIBRARY_2 };
 
 /** Floor finish families shown in the floor material picker. */
 export const FLOOR_TYPES = [

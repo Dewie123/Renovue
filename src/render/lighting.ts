@@ -4,6 +4,10 @@ import type { Light, Project, Room } from '../model/types';
 import { lightRgb, WB_NEUTRAL } from './color';
 import { daylightState, type DaylightState } from './daylight';
 import type { StripLight } from '../geometry/custom3d';
+import type { RoomOutline } from '../geometry/plan';
+import { pointInPolygon } from '../geometry/vec';
+import { localToPlan } from '../model/builtins';
+import { lampLight } from '../model/furniture';
 
 const M = 0.001;
 
@@ -19,6 +23,67 @@ export function candelaFromLumens(lumens: number, beamDeg: number): number {
   const half = Math.min(179.9, beamDeg) * 0.5 * (Math.PI / 180);
   const solid = 2 * Math.PI * (1 - Math.cos(half));
   return lumens / Math.max(solid, 1e-4);
+}
+
+/** A lamp among the furniture (table lamp, floor lamp, pendant, wall light, fan light) as a light source. */
+export interface LampSource {
+  id: string;
+  /** The bulb, in three.js metres. */
+  pos: [number, number, number];
+  lumens: number;
+  cct: number;
+  /** Where the fitting lets its light go. */
+  spread: 'all' | 'down' | 'up';
+}
+
+const LAMP_EFFICIENCY = 0.68;
+const LAMP_CONE = (72 * Math.PI) / 180;
+const lampCandela = (l: LampSource) =>
+  (l.lumens * LAMP_EFFICIENCY) / (l.spread === 'all' ? 4 * Math.PI : 2 * Math.PI * (1 - Math.cos(LAMP_CONE)));
+
+/** Which lamps there are and of what sort; while this is unchanged, `adjustLamps` can update them in place. */
+export const lampLayout = (lamps: LampSource[]) => lamps.filter((l) => l.lumens > 0).map((l) => `${l.id}:${l.spread}`).join(',');
+
+/**
+ * Move, dim or re-colour lamps that are already built (dragging a floor lamp across the room).
+ * Returns the change in total light output, lm.
+ */
+export function adjustLamps(group: THREE.Group, lamps: LampSource[], wbK: number): number {
+  const byId = new Map(lamps.map((l) => [l.id, l]));
+  let total = 0;
+  for (const holder of group.children) {
+    const l = byId.get(holder.userData.lampId as string);
+    if (!l) continue;
+    holder.position.set(...l.pos);
+    holder.userData.cct = l.cct;
+    const [r, g, b] = lightRgb(l.cct, wbK);
+    for (const o of holder.children) {
+      const light = o as THREE.Light;
+      if (!light.isLight) continue;
+      light.intensity = lampCandela(l);
+      light.color.setRGB(r, g, b, THREE.LinearSRGBColorSpace);
+    }
+    total += l.lumens * LAMP_EFFICIENCY;
+  }
+  return total;
+}
+
+/** Every switched-on lamp on a level. Moving a sofa changes nothing here, so the lights are kept. */
+export function lampSources(project: Project, levelId: string, roomOutlines: Map<string, RoomOutline>): LampSource[] {
+  const out: LampSource[] = [];
+  for (const b of Object.values(project.builtins ?? {})) {
+    if (b.levelId !== levelId || b.phase === 'demolish') continue;
+    const lamp = lampLight(b);
+    if (!lamp) continue;
+    const p = localToPlan(b, lamp.x, lamp.z);
+    let floor = 0;
+    for (const [roomId, o] of roomOutlines) {
+      if (pointInPolygon(p, o.inner)) { floor = project.rooms[roomId]?.floorOffset ?? 0; break; }
+    }
+    const r3 = (v: number) => Math.round(v) * M;
+    out.push({ id: b.id, pos: [r3(p.x), r3(floor + b.elevation + lamp.y), r3(p.y)], lumens: lamp.lumens, cct: lamp.cct, spread: lamp.spread });
+  }
+  return out;
 }
 
 export interface LightBuildResult {
@@ -47,6 +112,7 @@ export function retintLights(group: THREE.Group, wbK: number) {
 
 export function buildLights(
   project: Project, levelId: string, ceilingOf: (l: Light) => number, maxShadows = 10, wbK = WB_NEUTRAL, strips: StripLight[] = [],
+  lamps: LampSource[] = [],
 ): LightBuildResult {
   const group = new THREE.Group();
   group.name = 'lights';
@@ -112,6 +178,28 @@ export function buildLights(
     if (s.lumens <= 0) continue;
     group.add(stripLight(s, wbK));
     total += s.lumens;
+  }
+  for (const l of lamps) {
+    if (!(l.lumens > 0)) continue;
+    // Lamps cast no shadows of their own: the shadow budget belongs to the ceiling fittings and the
+    // sun, and a shade spreads a lamp's light so widely that its shadows are faint anyway. About a
+    // third of the bulb's light is lost in the shade.
+    const flux = l.lumens * LAMP_EFFICIENCY;
+    const holder = new THREE.Group();
+    holder.userData.lampId = l.id;
+    holder.userData.cct = l.cct;
+    holder.position.set(...l.pos);
+    const color = new THREE.Color().setRGB(...lightRgb(l.cct, wbK), THREE.LinearSRGBColorSpace);
+    if (l.spread === 'all') {
+      holder.add(new THREE.PointLight(color, lampCandela(l), 0, 2));
+    } else {
+      // A dome or an uplighter: a broad soft cone one way.
+      const s = new THREE.SpotLight(color, lampCandela(l), 0, LAMP_CONE, 1, 2);
+      s.target.position.set(0, l.spread === 'down' ? -1 : 1, 0);
+      holder.add(s, s.target);
+    }
+    group.add(holder);
+    total += flux;
   }
   return { group, totalLumens: total };
 }

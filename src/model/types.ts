@@ -1,7 +1,8 @@
 // Core data model. All lengths are millimetres. Plan coordinates: x to the right, y downwards
 // (screen convention). In 3D, plan (x, y) maps to world (x, y) => three.js (X = x, Z = y), Y is up.
 import { z } from 'zod';
-import { upgradeDaylight, upgradeSchemes } from './legacy';
+import { upgradeDaylight, upgradeLibrary, upgradeSchemes } from './legacy';
+import { MATERIAL_LIBRARY } from './presets';
 import { BuiltIn, BuiltInTemplate } from './builtinSchema';
 export { BuiltIn, BuiltInKind, BuiltInTemplate } from './builtinSchema';
 
@@ -396,6 +397,8 @@ const ProjectShape = z.object({
   openings: z.record(z.string(), Opening),
   rooms: z.record(z.string(), Room),
   materials: z.record(z.string(), Material),
+  /** The version of the built-in material library this project has been given (see legacy.ts). */
+  materialLibrary: z.number().default(MATERIAL_LIBRARY),
   lights: z.record(z.string(), Light),
   electrical: z.record(z.string(), ElectricalPoint).default({}),
   objects: z.record(z.string(), SceneObject).default({}),
@@ -420,5 +423,5 @@ const ProjectShape = z.object({
     .optional(),
 });
 /** A project, with data from older versions (schemes) upgraded on the way in. */
-export const Project = z.preprocess((raw) => upgradeDaylight(upgradeSchemes(raw)), ProjectShape);
+export const Project = z.preprocess((raw) => upgradeLibrary(upgradeDaylight(upgradeSchemes(raw))), ProjectShape);
 export type Project = z.infer<typeof ProjectShape>;

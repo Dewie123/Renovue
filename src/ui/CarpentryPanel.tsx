@@ -9,12 +9,19 @@ import { BUILTIN_GROUPS, CATALOGUE, catalogueEntry, type ParamDef } from '../mod
 import { addBuiltinTemplate, deleteBuiltinTemplate, updateBuiltinTemplate, type TemplateSpec } from '../model/commands';
 import { useUI } from './uiStore';
 import { BuiltinThumb } from './BuiltinThumb';
+import { FurnitureThumb } from './FurnitureThumb';
+import { isLoose, variantById, VARIANTS } from '../model/furniture';
 import { ContextMenu } from './MaterialTile';
 import { Dialog } from './Dialog';
 import { NumberField } from './NumberField';
 import { toastUndo } from './Toast';
 
 const MY = 'My carpentry';
+
+/** The tile picture: a drawn elevation for carpentry, a small render of the real shape for furniture. */
+function Thumb({ spec, size: px }: { spec: Pick<BuiltInTemplate, 'kind' | 'width' | 'depth' | 'height' | 'params' | 'materials'>; size?: number }) {
+  return isLoose(spec.kind) ? <FurnitureThumb spec={spec} size={px} /> : <BuiltinThumb spec={spec} size={px} />;
+}
 const size = (w: number, d: number, h: number) => `${w}×${d}×${h}`;
 
 /** Arm the Built-in tool with a catalogue kind or a template; makes sure the plan is showing. */
@@ -33,7 +40,7 @@ export function CarpentryTab() {
   const templates = Object.values(project.builtinTemplates ?? {});
   const armed = ui.tool === 'builtin';
   const armedLabel = !armed ? null : ui.builtinTemplate
-    ? project.builtinTemplates?.[ui.builtinTemplate]?.name
+    ? project.builtinTemplates?.[ui.builtinTemplate]?.name ?? variantById(ui.builtinTemplate)?.name
     : catalogueEntry(ui.builtinKind as BuiltInKind)?.label;
 
   const groups = useMemo(() => {
@@ -41,7 +48,12 @@ export function CarpentryTab() {
     const mine = templates.filter((t) => match(t.name) || match(catalogueEntry(t.kind).label));
     const cat = BUILTIN_GROUPS.map((g) => ({
       label: g as string,
-      items: CATALOGUE.filter((c) => c.group === g && (match(c.label) || match(g))),
+      items: CATALOGUE.filter((c) => !c.loose && c.group === g && (match(c.label) || match(g))),
+      // Furniture groups show ready-made pieces (a kind in several shapes and finishes).
+      variants: VARIANTS.filter((v) => {
+        const c = catalogueEntry(v.kind);
+        return c.group === g && (match(v.name) || match(c.label) || match(g));
+      }),
     }));
     return { mine, cat };
   }, [templates, q]);
@@ -66,11 +78,11 @@ export function CarpentryTab() {
               <button className="icon-btn" onClick={() => ui.setTool('select')} title="Stop placing (Esc)">✕</button>
             </>
           ) : (
-            <span><MousePointerClick size={13} style={{ verticalAlign: '-2px' }} /> Click an item, then click in the plan to place it. Near a wall it backs onto the wall.</span>
+            <span><MousePointerClick size={13} style={{ verticalAlign: '-2px' }} /> Click an item, then click in the plan to place it. Carpentry backs onto a nearby wall; furniture stays where you put it.</span>
           )}
         </div>
         <div className="search-row">
-          <input type="search" placeholder="Search carpentry…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <input type="search" placeholder="Search carpentry and furniture…" value={filter} onChange={(e) => setFilter(e.target.value)} />
           <button className="primary" onClick={() => newCustom()} title="Make your own item with your own size, fronts and finishes">+ Custom</button>
         </div>
       </div>
@@ -97,10 +109,10 @@ export function CarpentryTab() {
         )}
       </details>
 
-      {groups.cat.map((g) => g.items.length ? (
+      {groups.cat.map((g) => g.items.length + g.variants.length ? (
         <details key={g.label} className="mat-group" open={!!q || !collapsed.has(g.label)}>
           <summary onClick={(e) => { e.preventDefault(); toggle(g.label); }}>
-            <span>{g.label}</span><span className="count">{g.items.length}</span>
+            <span>{g.label}</span><span className="count">{g.items.length + g.variants.length}</span>
           </summary>
           <div className="mat-grid">
             {g.items.map((c) => (
@@ -117,10 +129,24 @@ export function CarpentryTab() {
                 <span className="bi-size">{size(c.width, c.depth, c.height)}</span>
               </div>
             ))}
+            {g.variants.map((v) => (
+              <div
+                key={v.id} role="button" tabIndex={0}
+                className={`mat-item bi-item furn-item${armed && ui.builtinTemplate === v.id ? ' active' : ''}`}
+                onClick={() => arm(v.kind, v.id)}
+                onDoubleClick={() => setEditing({ id: null, spec: stripId(v) })}
+                onKeyDown={(e) => { if (e.key === 'Enter') arm(v.kind, v.id); }}
+                title={`${v.name}\n${size(v.width, v.depth, v.height)} mm (W×D×H)\n${catalogueEntry(v.kind).note}\n\nClick, then click in the plan to place · Double-click to make your own version`}
+              >
+                <span className="mat-thumb"><FurnitureThumb spec={v} /></span>
+                <span className="mat-name">{v.name}</span>
+                <span className="bi-size">{size(v.width, v.depth, v.height)}</span>
+              </div>
+            ))}
           </div>
         </details>
       ) : null)}
-      {q && !groups.mine.length && groups.cat.every((g) => !g.items.length) && <div className="hint">Nothing matches “{filter}”. Use <b>+ Custom</b> to make it.</div>}
+      {q && !groups.mine.length && groups.cat.every((g) => !g.items.length && !g.variants.length) && <div className="hint">Nothing matches “{filter}”. Use <b>+ Custom</b> to make it.</div>}
       {editing && (
         <CarpentryDialog
           initial={editing.spec} isNew={!editing.id}
@@ -157,7 +183,7 @@ function TemplateTile({ t, active, onEdit, onDuplicate }: { t: BuiltInTemplate; 
         onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}
         title={`${t.name}\n${size(t.width, t.depth, t.height)} mm (W×D×H), bottom ${t.elevation} mm above the floor\n\nClick, then click in the plan to place · Double-click to edit · Right-click for more`}
       >
-        <span className="mat-thumb"><BuiltinThumb spec={t} /></span>
+        <span className="mat-thumb"><Thumb spec={t} /></span>
         <span className="mat-name">{t.name}</span>
         <span className="bi-size">{size(t.width, t.depth, t.height)}</span>
       </div>
@@ -220,7 +246,7 @@ function CarpentryDialog({ initial, isNew, onClose, onSave }: {
     >
       <div className="carp-grid">
         <div className="carp-preview">
-          <BuiltinThumb spec={spec} size={180} />
+          <Thumb spec={spec} size={180} />
           <div className="bi-size">{size(spec.width, spec.depth, spec.height)} mm</div>
           <div className="hint">Bottom {spec.elevation} mm above the floor · top at {spec.elevation + spec.height} mm</div>
         </div>

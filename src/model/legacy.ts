@@ -11,6 +11,7 @@
 //     so the user can switch back to it;
 //   - designs stored in presets are converted the same way (their active scheme only).
 import type { Patch } from 'immer';
+import { LIBRARY_ADDITIONS, MATERIAL_LIBRARY } from './presets';
 
 type Json = Record<string, unknown>;
 interface LegacyScheme { id: string; name: string; surfaces: Record<string, string> }
@@ -45,6 +46,22 @@ export function upgradeDaylight(raw: unknown): unknown {
   const old = isObj(raw.environment) ? raw.environment.daylight : undefined;
   if (!isObj(old) || typeof old.northAngle !== 'number' || old.northAngle === 0) return raw;
   return { ...raw, daylight: { northAngle: old.northAngle } };
+}
+
+/**
+ * The material library grows with the app (library 2 added the furniture finishes). A project or
+ * stored design made with an older library is given the materials added since, once; it records
+ * the library it now has, so a material the user deletes afterwards stays deleted.
+ */
+export function upgradeLibrary(raw: unknown): unknown {
+  if (!isObj(raw) || !isObj(raw.materials)) return raw;
+  const have = typeof raw.materialLibrary === 'number' ? raw.materialLibrary : 1;
+  if (have >= MATERIAL_LIBRARY) return raw;
+  const materials: Json = { ...raw.materials };
+  for (let v = have + 1; v <= MATERIAL_LIBRARY; v++) {
+    for (const m of LIBRARY_ADDITIONS[v] ?? []) if (!(m.id in materials)) materials[m.id] = m;
+  }
+  return { ...raw, materials, materialLibrary: MATERIAL_LIBRARY };
 }
 
 /** Project fields that are not part of a design (mirrors NOT_DESIGN in designPresets). */

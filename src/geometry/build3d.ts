@@ -189,7 +189,11 @@ export function buildScene(project: Project, opts: BuildOptions): BuiltScene {
     addMesh(floor, `room:${roomId}:floor`, wet ? DEFAULT_SURFACES.wetFloor : DEFAULT_SURFACES.floor, { kind: 'floor', id: roomId, label: `${room.name} floor` });
     if (!opts.hideCeilings && opts.cutHeight === undefined) {
       const ceil = new MeshBuilder();
-      ceil.polygon(pts, [], (x, y) => P({ x, y }, room.ceilingHeight), new THREE.Vector3(0, -1, 0), (x, y) => [x * M, y * M]);
+      // The slab runs on into the walls (to their centre lines). Stopping at the wall face leaves a
+      // hairline between slab and wall that the sun's shadow map cannot resolve: a bright line
+      // along the top of the far wall.
+      const slab = outline.centre.length >= 3 ? outline.centre.map((p) => [p.x, p.y] as [number, number]) : pts;
+      ceil.polygon(slab, [], (x, y) => P({ x, y }, room.ceilingHeight), new THREE.Vector3(0, -1, 0), (x, y) => [x * M, y * M]);
       addMesh(ceil, `room:${roomId}:ceiling`, DEFAULT_SURFACES.ceiling, { kind: 'ceiling', id: roomId, label: `${room.name} ceiling` });
     }
   }

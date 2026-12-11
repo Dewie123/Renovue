@@ -7,12 +7,13 @@ import { roomOnSide, type WallSolved } from '../geometry/plan';
 import { add, mul, polygonCentroid } from '../geometry/vec';
 import { analyseLevel, electricalPosition } from './common';
 import { centreOf, footprint, isOverhead, planLabel } from '../model/builtins';
+import { isLoose } from '../model/furniture';
 
-export const LAYERS = ['WALLS', 'OPENINGS', 'ROOMS', 'CARPENTRY', 'DIMENSIONS', 'ELECTRICAL', 'LIGHTS'] as const;
+export const LAYERS = ['WALLS', 'OPENINGS', 'ROOMS', 'CARPENTRY', 'FURNITURE', 'DIMENSIONS', 'ELECTRICAL', 'LIGHTS'] as const;
 export type Layer = (typeof LAYERS)[number];
 
 /** AutoCAD colour index per layer (DXF) — also used to pick print colours in SVG. */
-export const LAYER_ACI: Record<Layer, number> = { WALLS: 7, OPENINGS: 4, ROOMS: 3, CARPENTRY: 30, DIMENSIONS: 1, ELECTRICAL: 6, LIGHTS: 2 };
+export const LAYER_ACI: Record<Layer, number> = { WALLS: 7, OPENINGS: 4, ROOMS: 3, CARPENTRY: 30, FURNITURE: 8, DIMENSIONS: 1, ELECTRICAL: 6, LIGHTS: 2 };
 
 export type Prim =
   | { t: 'poly'; layer: Layer; pts: Vec2[]; closed: boolean; role?: 'wall' | 'opening' | 'room' | 'carpentry' | 'overhead' }
@@ -96,6 +97,12 @@ export function buildPlanDrawing(project: Project, levelId: string): PlanDrawing
   // Carpentry and built-ins: footprints (dashed when hung above head height) with a short label.
   for (const b of Object.values(project.builtins ?? {})) {
     if (b.levelId !== levelId) continue;
+    if (isLoose(b.kind)) {
+      // Loose furniture goes on its own layer (a contractor can switch it off) as plain outlines;
+      // small things standing on tables and shelves are left out.
+      if (Math.max(b.width, b.depth) >= 350 && (b.elevation === 0 || isOverhead(b) || Math.max(b.width, b.depth) >= 800)) prims.push({ t: 'poly', layer: 'FURNITURE', pts: footprint(b), closed: true, role: isOverhead(b) ? 'overhead' : undefined });
+      continue;
+    }
     prims.push({ t: 'poly', layer: 'CARPENTRY', pts: footprint(b), closed: true, role: isOverhead(b) ? 'overhead' : 'carpentry' });
     const label = planLabel(b);
     if (label && Math.min(b.width, Math.max(b.depth, 300)) >= 300) {

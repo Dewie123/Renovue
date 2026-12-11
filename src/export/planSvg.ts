@@ -8,7 +8,7 @@ export const escapeXml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const STROKE: Record<Layer, string> = {
-  WALLS: '#111', OPENINGS: '#0e7490', ROOMS: '#9ca3af', CARPENTRY: '#8b5e34', DIMENSIONS: '#b91c1c', ELECTRICAL: '#7c3aed', LIGHTS: '#b45309',
+  WALLS: '#111', OPENINGS: '#0e7490', ROOMS: '#9ca3af', CARPENTRY: '#8b5e34', FURNITURE: '#6b7280', DIMENSIONS: '#b91c1c', ELECTRICAL: '#7c3aed', LIGHTS: '#b45309',
 };
 
 const f = (v: number) => (Math.round(v * 10) / 10).toString();

@@ -1,5 +1,6 @@
 // Schema for built-ins: carpentry, kitchen units, sanitary ware, appliances and services that are
-// fixed to the home. Kept in its own module (no imports from types.ts) so types.ts only needs a
+// fixed to the home, and the loose furniture, lamps, decor and plants that dress it (same data,
+// same placing and editing; see model/furniture.ts). Kept in its own module (no imports from types.ts) so types.ts only needs a
 // one-line hook. All lengths are millimetres, plan coordinates (x right, y down).
 import { z } from 'zod';
 
@@ -14,6 +15,14 @@ export const BuiltInKind = z.enum([
   'aircon', 'water-heater', 'washer',
   // Made to the user's own design
   'custom',
+  // Loose furniture and decor (not carpentry: left out of carpentry quantities)
+  'sofa', 'armchair', 'dining-chair', 'bench', 'stool',
+  'coffee-table', 'side-table', 'dining-table', 'console-table',
+  'bed', 'sideboard', 'bookshelf', 'display-cabinet',
+  'rug', 'cushion',
+  'table-lamp', 'floor-lamp', 'pendant-lamp', 'wall-light', 'ceiling-fan',
+  'vase', 'books', 'sculpture', 'artwork', 'standing-mirror', 'tv', 'screen',
+  'plant',
 ]);
 export type BuiltInKind = z.infer<typeof BuiltInKind>;
 

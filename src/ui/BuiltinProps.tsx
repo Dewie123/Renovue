@@ -68,7 +68,7 @@ export function BuiltinProps({ b }: { b: BuiltIn }) {
       <Num label="Height" value={b.height} min={2} onChange={(v) => set({ height: v })} />
       <Num label="Bottom AFFL" value={b.elevation} onChange={(v) => set({ elevation: v })} />
       <div className="hint">Top at {Math.round(b.elevation + b.height).toLocaleString()} mm above the finished floor.{b.kind === 'kitchen-base' ? ' (Counter top level.)' : ''}</div>
-      <Num label="Rotation" value={b.rotation} step={90} unit="°" onChange={(v) => set({ rotation: v, wallId: undefined, side: undefined })} />
+      <Num label="Rotation" value={b.rotation} step={entry.loose ? 15 : 90} unit="°" onChange={(v) => set({ rotation: v, wallId: undefined, side: undefined })} />
       <Num label="X" value={b.position.x} onChange={(v) => set({ position: { ...b.position, x: v } })} />
       <Num label="Y" value={b.position.y} onChange={(v) => set({ position: { ...b.position, y: v } })} />
       <div className="hint">X / Y locate the back-left corner (wall side, left when facing the unit).</div>

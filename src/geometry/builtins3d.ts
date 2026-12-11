@@ -14,11 +14,17 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import type { BuiltIn, Project, Vec2 } from '../model/types';
+import type { BuiltIn, Material, Project, Vec2 } from '../model/types';
 import { catalogueEntry, centreOf, param, slotDefault, splitLeaves } from '../model/builtins';
 import { DEFAULT_MATERIALS } from '../model/presets';
 import { surfaceMaterialId } from '../model/store';
 import { getMaterial } from '../render/materials';
+import { lampLight, type LampLight } from '../model/furniture';
+import { lightRgb } from '../render/color';
+import { paintArt, type ArtStyle } from '../render/artwork';
+import { surfaceKind, swatchSizeMm } from '../render/procedural';
+import { FURNITURE_BUILDERS } from './furniture3d';
+import { DECOR_BUILDERS } from './decor3d';
 
 const M = 0.001;
 const GAP = 3; // shadow gap between fronts, mm
@@ -30,8 +36,19 @@ type V3 = [number, number, number];
 /** Fixed (not user-editable) part materials. */
 const FIXED: Record<string, string> = {
   dark: 'rubber-black', steel: 'stainless-steel', castiron: 'cast-iron', ring: 'metal-alu', black: 'glass-ceramic-black',
+  book1: 'int-book-1', book2: 'int-book-2', book3: 'int-book-3', book4: 'int-book-4', paper: 'int-paper', soil: 'int-soil',
 };
-const DEFAULTS = new Map(DEFAULT_MATERIALS.map((m) => [m.id, m]));
+/** Small fixed finishes that are not worth a place in the user's library (book covers, soil…). */
+const internal = (id: string, name: string, color: string, roughness: number): Material => ({
+  id, name, category: 'other', color, roughness, metalness: 0, clearcoat: 0, openness: 0, sizeW: 1000, sizeH: 1000,
+  pattern: 'none', groutWidth: 2, groutColor: '#bdb8ae', variation: 0.04, rotation: 0,
+});
+const INTERNAL: Material[] = [
+  internal('int-book-1', 'Book cover, cream', '#e3d9c6', 0.8), internal('int-book-2', 'Book cover, clay', '#a9765a', 0.8),
+  internal('int-book-3', 'Book cover, ink', '#2f3338', 0.75), internal('int-book-4', 'Book cover, sage', '#8d9682', 0.8),
+  internal('int-paper', 'Paper', '#efeadf', 0.9), internal('int-soil', 'Potting soil', '#2f2620', 1),
+];
+const DEFAULTS = new Map([...DEFAULT_MATERIALS, ...INTERNAL].map((m) => [m.id, m]));
 
 let ledMat: THREE.MeshStandardMaterial | null = null;
 function led() {
@@ -46,7 +63,7 @@ function led() {
 // Part accumulator
 // ---------------------------------------------------------------------------------------------
 
-class Parts {
+export class Parts {
   slots = new Map<string, THREE.BufferGeometry[]>();
 
   add(slot: string, g: THREE.BufferGeometry) {
@@ -1174,7 +1191,8 @@ function customCabinet(P: Parts, b: BuiltIn) {
 // Assembly
 // ---------------------------------------------------------------------------------------------
 
-const BUILDERS: Record<BuiltIn['kind'], (P: Parts, b: BuiltIn) => void> = {
+const BUILDERS: Partial<Record<BuiltIn['kind'], (P: Parts, b: BuiltIn) => void>> = {
+  ...FURNITURE_BUILDERS, ...DECOR_BUILDERS,
   'kitchen-base': kitchenBase, 'kitchen-wall': kitchenWall, 'kitchen-tall': kitchenTall, fridge, 'cooker-hood': cookerHood,
   wardrobe, 'walk-in': walkIn, 'tv-console': tvConsole, shelving, 'shoe-cabinet': shoeCabinet, desk, 'platform-bed': platformBed, 'bay-seat': baySeat,
   vanity, 'mirror-cabinet': mirrorCabinet, mirror, wc, basin, shower, bathtub, 'towel-rail': towelRail, 'floor-trap': floorTrap,
@@ -1245,12 +1263,24 @@ function buildOne(project: Project, b: BuiltIn, floor: number, onTextureReady?: 
   BUILDERS[b.kind]?.(P, b);
   const entry = catalogueEntry(b.kind);
   const label = b.name || entry.label;
+  const lamp = lampLight(b);
   for (const [slot, geos] of P.slots) {
     const merged = mergeGeometries(geos.map(prepare), false);
     for (const x of geos) x.dispose();
     if (!merged) continue;
     merged.computeBoundingSphere();
-    const mesh = new THREE.Mesh(merged, screenGlass(withReflections(materialFor(project, b, slot, onTextureReady))));
+    let material: THREE.Material;
+    if (slot === 'art') material = artMaterial(b, merged);
+    else if (slot === 'bulb') material = bulb(lamp);
+    else {
+      material = screenGlass(withReflections(materialFor(project, b, slot, onTextureReady)));
+      const model = modelFor(project, b, slot);
+      if (lamp && slot === 'shade' && model) material = glowing(material, lamp, model);
+      // A patterned carpet shows its whole design once, whatever the rug's size.
+      if (b.kind === 'rug' && model && surfaceKind(model) === 'persian') fitUV(merged, b.width * M, b.depth * M, swatchSizeMm('persian') * M);
+    }
+    const mesh = new THREE.Mesh(merged, material);
+    if (material.userData.glowOf) followTextures(mesh, material as THREE.MeshPhysicalMaterial);
     trackBounce(mesh);
     const key = `builtin:${b.id}:${slot}`;
     const slotLabel = entry.slots.find((s) => s.slot === slot)?.label ?? slot;
@@ -1263,11 +1293,144 @@ function buildOne(project: Project, b: BuiltIn, floor: number, onTextureReady?: 
   return g;
 }
 
-function materialFor(project: Project, b: BuiltIn, slot: string, onTextureReady?: () => void): THREE.Material {
-  if (slot === 'led') return led();
+/** The library material showing in a slot (a finish the user chose for it, the item's own, or the default). */
+function modelFor(project: Project, b: BuiltIn, slot: string): Material | undefined {
   const key = `builtin:${b.id}:${slot}`;
   const id = surfaceMaterialId(project, key) ?? b.materials[slot] ?? FIXED[slot] ?? slotDefault(b, slot);
-  return getMaterial(project.materials[id] ?? DEFAULTS.get(id), onTextureReady);
+  return project.materials[id] ?? DEFAULTS.get(id);
+}
+
+function materialFor(project: Project, b: BuiltIn, slot: string, onTextureReady?: () => void): THREE.Material {
+  if (slot === 'led') return led();
+  return getMaterial(modelFor(project, b, slot), onTextureReady);
+}
+
+// ---- Lamps: glowing shades and bulbs ------------------------------------------------------------
+// A lamp that is switched on gives light (render/lighting.ts adds the light itself). Its shade must
+// also look lit: a linen or paper shade glows from the bulb inside it, at about the luminance a real
+// one has (a few hundred to a couple of thousand cd/m², many times the wall behind it).
+
+const glowClones = new WeakMap<THREE.Material, Map<string, THREE.MeshPhysicalMaterial>>();
+function glowing(m: THREE.Material, lamp: LampLight, model: Material): THREE.Material {
+  const p = m as THREE.MeshPhysicalMaterial;
+  if (!p.isMeshPhysicalMaterial || model.metalness > 0.5 || p.userData.isGlass) return m;
+  const key = `${lamp.cct}:${Math.round(lamp.lumens / 50)}`;
+  let byKey = glowClones.get(m);
+  if (!byKey) glowClones.set(m, (byKey = new Map()));
+  let c = byKey.get(key);
+  if (!c) {
+    c = p.clone();
+    const [r, g, bl] = lightRgb(lamp.cct, 3600);
+    const tint = new THREE.Color(model.color);
+    // A pale shade passes most of the light, a dark one little.
+    const pass = 0.25 + 0.75 * (0.2126 * tint.r + 0.7152 * tint.g + 0.0722 * tint.b);
+    c.emissive.setRGB(r * (0.5 + 0.5 * tint.r), g * (0.5 + 0.5 * tint.g), bl * (0.5 + 0.5 * tint.b), THREE.LinearSRGBColorSpace);
+    c.emissiveIntensity = Math.max(80, Math.min(2200, lamp.lumens * 0.9)) * pass;
+    c.side = THREE.DoubleSide;
+    c.userData = { ...p.userData, glowOf: p };
+    byKey.set(key, c);
+  }
+  return c;
+}
+
+/** The copy's textures arrive on the original a moment after it is made; keep the copy in step. */
+function followTextures(mesh: THREE.Mesh, c: THREE.MeshPhysicalMaterial) {
+  const p = c.userData.glowOf as THREE.MeshPhysicalMaterial;
+  mesh.onBeforeRender = () => {
+    if (c.map === p.map && c.normalMap === p.normalMap) return;
+    c.map = p.map;
+    c.normalMap = p.normalMap;
+    c.color.copy(p.color);
+    c.needsUpdate = true;
+  };
+}
+
+const bulbs = new Map<string, THREE.MeshStandardMaterial>();
+function bulb(lamp: LampLight | null): THREE.Material {
+  const key = lamp ? String(lamp.cct) : 'off';
+  let m = bulbs.get(key);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.3 });
+    if (lamp) {
+      m.emissive.setRGB(...lightRgb(lamp.cct, 3600), THREE.LinearSRGBColorSpace);
+      // Kept modest: a tiny, very bright source makes the bounce-light pass scatter sparks.
+      m.emissiveIntensity = 900;
+    }
+    m.name = lamp ? 'Lamp bulb (on)' : 'Lamp bulb';
+    bulbs.set(key, m);
+  }
+  return m;
+}
+
+// ---- Pictures -----------------------------------------------------------------------------------
+
+const artCache = new Map<string, THREE.Material>();
+/** The picture in a frame (or on a television), fitted to the canvas whatever its size. */
+function artMaterial(b: BuiltIn, g: THREE.BufferGeometry): THREE.Material {
+  g.computeBoundingBox();
+  const bb = g.boundingBox!;
+  const w = Math.max(0.01, bb.max.x - bb.min.x), h = Math.max(0.01, bb.max.y - bb.min.y);
+  const isTv = b.kind === 'tv';
+  const style = (isTv ? 'screen' : param<string>(b, 'art')) as ArtStyle;
+  const seed = isTv ? 1 : param<number>(b, 'seed') ?? 1;
+  const key = [b.kind, style, seed, w.toFixed(3), h.toFixed(3), bb.min.x.toFixed(3), bb.min.y.toFixed(3)].join('|');
+  let m = artCache.get(key);
+  if (m) return m;
+  if (artCache.size > 80) {
+    for (const old of artCache.values()) { (old as THREE.MeshStandardMaterial).map?.dispose(); (old as THREE.MeshStandardMaterial).emissiveMap?.dispose(); old.dispose(); }
+    artCache.clear();
+  }
+  let tex: THREE.Texture | null = null;
+  if (typeof document !== 'undefined') {
+    const px = 640 / Math.max(w, h);
+    tex = new THREE.CanvasTexture(paintArt(style, seed, w * px, h * px));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    // UVs are in metres in the item's frame: map the canvas rectangle to the whole picture.
+    tex.repeat.set(1 / w, 1 / h);
+    tex.offset.set(-bb.min.x / w, -bb.min.y / h);
+  }
+  if (isTv) {
+    const t = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.2 });
+    t.emissive.setRGB(1, 1, 1);
+    t.emissiveMap = tex;
+    t.emissiveIntensity = 180;
+    m = t;
+  } else {
+    m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: tex, roughness: style === 'gold' ? 0.45 : 0.9 });
+  }
+  m.name = isTv ? 'Television picture' : 'Artwork';
+  (m as THREE.MeshStandardMaterial).shadowSide = THREE.DoubleSide;
+  artCache.set(key, m);
+  return m;
+}
+
+/** Stretch box-projected UVs (metres) so one texture repeat of `period` m spans w × d. */
+function fitUV(g: THREE.BufferGeometry, w: number, d: number, period: number) {
+  const uv = g.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) / w) * period, (uv.getY(i) / d) * period);
+  uv.needsUpdate = true;
+}
+
+/** The library colour of a slot in its default finish (no project): for thumbnails. */
+export function slotColour(b: BuiltIn, slot: string): string {
+  if (slot === 'led' || slot === 'bulb') return '#fff0cc';
+  if (slot === 'art') return '#c9a383';
+  const id = b.materials[slot] ?? FIXED[slot] ?? slotDefault(b, slot);
+  return DEFAULTS.get(id)?.color ?? '#b9b3a8';
+}
+
+/** The shapes of one item by material slot, in its own frame (metres): for thumbnails. */
+export function builtinShapes(b: BuiltIn): Map<string, THREE.BufferGeometry> {
+  const P = new Parts();
+  BUILDERS[b.kind]?.(P, b);
+  const out = new Map<string, THREE.BufferGeometry>();
+  for (const [slot, geos] of P.slots) {
+    const merged = mergeGeometries(geos.map(prepare), false);
+    for (const x of geos) x.dispose();
+    if (merged) out.set(slot, merged);
+  }
+  return out;
 }
 
 // ---- Real-time reflections for metals --------------------------------------------------------

@@ -5,7 +5,7 @@ import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTextu
 import { ceilingHeightAt, stripLights } from '../geometry/custom3d';
 import type { Project, Vec2 } from '../model/types';
 import { buildScene, setOverlayExposure, type BuiltScene, type SurfaceInfo } from '../geometry/build3d';
-import { autoEv100, buildLights, retintLights, estimateIndoorLux, exposureFromEv, LAYER_VIEW_ONLY, whiteBalanceK } from './lighting';
+import { adjustLamps, autoEv100, buildLights, lampLayout, lampSources, retintLights, estimateIndoorLux, exposureFromEv, LAYER_VIEW_ONLY, whiteBalanceK } from './lighting';
 import { pointInPolygon } from '../geometry/vec';
 import { castGains, exposureFromMetering, RoomProbe } from './probe';
 import { createSky } from './sky';
@@ -17,7 +17,9 @@ const SUN_THROUGH_GLASS = 0.82;
 const SKY_ON_SCREEN = 0.5;
 /** Everything in a project that shapes the 3D scene itself (not its daylight or the camera). */
 /** What the light fittings and LED strips are built from. */
-const LIGHT_KEYS = ['levels', 'walls', 'openings', 'rooms', 'lights', 'objects', 'ceilings', 'features', 'builtins', 'builtinTemplates'] as const;
+// Furniture is not in this list: moving a chair must not rebuild the lights. Lamps among the
+// furniture are compared by what they emit instead (see lampSig in applyLighting).
+const LIGHT_KEYS = ['levels', 'walls', 'openings', 'rooms', 'lights', 'objects', 'ceilings', 'features'] as const;
 const SCENE_KEYS = ['levels', 'walls', 'openings', 'rooms', 'materials', 'lights', 'electrical', 'objects', 'ceilings', 'features', 'treatments', 'builtins', 'builtinTemplates', 'surfaces'] as const;
 import { autoQualityTier, effectiveTier, FRAME_BUDGET_MS, lowerTier, qualitySetting, setAutoTier, subscribeQuality } from './quality';
 import { SG } from '../model/presets';
@@ -104,6 +106,9 @@ export class Viewport {
   private skyLuminance = 0;
   private totalLumens = 0;
   private lastUpdate: { project: Project; opts: ViewOptions } | null = null;
+  /** The lamps and LED strips the current lights were built from. */
+  private lampSig = '';
+  private lampLumens = 0;
   private timer = new THREE.Timer();
   private frames = 0;
   private fpsTime = 0;
@@ -618,14 +623,24 @@ export class Viewport {
     // sunset do not change the set of lights and force every material to be recompiled).
     const SHADOW_BUDGET = 9; // one sampler goes to the room probe
     const fittingShadows = SHADOW_BUDGET - 1;
-    if (rebuildLights || !this.lights) {
+    const lamps = lampSources(project, opts.levelId, roomOutlines);
+    // Which lights exist decides whether they must be rebuilt (slow: every material's lighting is
+    // worked out again). A lamp that only moved or was dimmed is updated where it stands.
+    const lampSig = JSON.stringify([lampLayout(lamps), strips]);
+    const lampLm = lamps.reduce((t, l) => t + Math.max(0, l.lumens) * 0.68, 0);
+    if (rebuildLights || !this.lights || lampSig !== this.lampSig) {
+      this.lampSig = lampSig;
+      this.lampLumens = lampLm;
       if (this.lights) this.scene.remove(this.lights);
-      const built = buildLights(project, opts.levelId, ceilingOf, fittingShadows, wbK, strips);
+      const built = buildLights(project, opts.levelId, ceilingOf, fittingShadows, wbK, strips, lamps);
       this.lights = built.group;
       this.totalLumens = built.totalLumens;
       this.scene.add(this.lights);
     } else {
       retintLights(this.lights, wbK);
+      const now = adjustLamps(this.lights, lamps, wbK);
+      this.totalLumens += now - this.lampLumens;
+      this.lampLumens = now;
     }
 
     // Natural light: the sun as a parallel light with one shadow map fitted round the home, and the

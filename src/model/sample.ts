@@ -1,6 +1,6 @@
 // A sample 2-bedroom-style flat used for first launch and as the golden test scene.
 import type { BuiltIn, Ceiling, ElectricalKind, ElectricalPoint, Light, Opening, Project, Room, Wall, WallFeature, WindowTreatment } from './types';
-import { DEFAULT_MATERIALS, ELECTRICAL_PRESETS, LIGHT_PRESETS, OPENING_DEFAULTS, SG, SKIRTING_DEFAULT, WALL_PRESETS } from './presets';
+import { DEFAULT_MATERIALS, MATERIAL_LIBRARY, ELECTRICAL_PRESETS, LIGHT_PRESETS, OPENING_DEFAULTS, SG, SKIRTING_DEFAULT, WALL_PRESETS } from './presets';
 
 const L1 = 'level-1';
 
@@ -189,6 +189,7 @@ export function sampleProject(): Project {
     openings: openings(),
     rooms: rooms(),
     materials: Object.fromEntries(DEFAULT_MATERIALS.map((m) => [m.id, m])),
+    materialLibrary: MATERIAL_LIBRARY,
     lights: lights(),
     electrical: electrical(),
     objects: {},

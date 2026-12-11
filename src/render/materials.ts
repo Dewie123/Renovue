@@ -7,7 +7,23 @@ import { loadImage, renderPattern } from './patterns';
 import { proceduralTile, reliefMaps, surfaceKind, swatchSizeMm, type SurfaceKind } from './procedural';
 
 /** Fine relief from colour (wood pores, weave, stone pits), per surface kind. */
-const DETAIL: Record<SurfaceKind, number> = { wood: 0.35, marble: 0.03, terrazzo: 0.08, mottle: 0.25, stone: 0.4, weave: 1.6, grasscloth: 1.2, none: 0 };
+const DETAIL: Record<SurfaceKind, number> = {
+  wood: 0.35, marble: 0.03, terrazzo: 0.08, mottle: 0.25, stone: 0.4, weave: 1.6, grasscloth: 1.2,
+  boucle: 2.2, velvet: 0.3, leather: 1.4, jute: 2.4, cane: 2, persian: 0.5, berber: 1.6, ribbed: 2.4, tatami: 1.8, pile: 1.2,
+  washi: 0.5, plaster: 0.5, travertine: 0.9, onyx: 0.02, none: 0,
+};
+
+/** Pixels per millimetre for a swatch: fine weaves need more than broad stone. */
+const PPM: Partial<Record<SurfaceKind, number>> = { weave: 12, boucle: 6, leather: 6, jute: 4, tatami: 5, ribbed: 4, cane: 8 };
+
+/**
+ * Cloth is not a hard, shiny surface: its fibres catch light at glancing angles (the pale edge on
+ * a velvet cushion or a bouclé arm). `sheen` adds that; the amount per kind of cloth.
+ */
+const SHEEN: Partial<Record<SurfaceKind, [number, number]>> = {
+  velvet: [1, 0.35], boucle: [0.7, 0.8], weave: [0.35, 0.8], pile: [0.6, 0.7], berber: [0.6, 0.8], persian: [0.5, 0.6],
+  ribbed: [0.5, 0.8], jute: [0.2, 0.9],
+};
 
 /** Run heavy texture generation after the current frame so scene rebuilds stay responsive. */
 function later(fn: () => void) {
@@ -67,9 +83,23 @@ function buildMaterial(m: Material, onTextureReady?: () => void): THREE.MeshPhys
     mat.opacity = 0.2;
     mat.userData.isGlass = true;
     mat.color.setRGB(1, 1, 1, THREE.LinearSRGBColorSpace);
+    const [tr, tg, tb] = albedoLinear(m.color, undefined);
+    if (Math.min(tr, tg, tb) < 0.7) {
+      // Tinted glass (bronze, smoked): coloured and less clear.
+      mat.color.setRGB(tr, tg, tb, THREE.LinearSRGBColorSpace);
+      mat.opacity = 0.45;
+    }
     return mat;
   }
   const kind = surfaceKind(m);
+  const sheen = m.category === 'fabric' && m.openness === 0 ? SHEEN[kind] : undefined;
+  if (sheen) {
+    const [r, g, b] = albedoLinear(m.color, m.lrv);
+    mat.sheen = sheen[0];
+    mat.sheenRoughness = sheen[1];
+    // Fibre tips scatter the light's own colour with a little of the dye.
+    mat.sheenColor.setRGB(0.35 + r * 0.65, 0.35 + g * 0.65, 0.35 + b * 0.65, THREE.LinearSRGBColorSpace);
+  }
   const tex = (c: HTMLCanvasElement, periodW: number, periodH: number, srgb: boolean) => {
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -105,7 +135,7 @@ function buildMaterial(m: Material, onTextureReady?: () => void): THREE.MeshPhys
       // Seamless procedural swatch (e.g. marble slab, microcement, linen weave).
       later(() => {
         const S = swatchSizeMm(kind);
-        const ppm = Math.min(kind === 'weave' ? 12 : 1, 1024 / S);
+        const ppm = Math.min(PPM[kind] ?? 1, 1024 / S);
         const c = proceduralTile(kind, m, S * ppm, S * ppm, ppm, 4242);
         const white = document.createElement('canvas');
         white.width = c.width;

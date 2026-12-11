@@ -11,7 +11,9 @@ import type { WallSolved } from '../geometry/plan';
 import { addBuiltin, updateBuiltin } from '../model/commands';
 import { add, sub } from '../geometry/vec';
 import { useUI } from './uiStore';
+import { isLoose, variantById } from '../model/furniture';
 import { isChanged, type ChangeSet } from '../model/history';
+import { furnitureSymbol } from './planFurniture';
 
 type ToScreen = (p: Vec2) => Vec2;
 
@@ -34,7 +36,7 @@ export function hitBuiltin(project: Project, levelId: string, p: Vec2, margin = 
 /** The item the Built-in tool places: a My carpentry template when one is armed, else a catalogue kind. */
 function armedTemplate(project: Project) {
   const id = useUI.getState().builtinTemplate;
-  return id ? project.builtinTemplates?.[id] : undefined;
+  return id ? project.builtinTemplates?.[id] ?? variantById(id) : undefined;
 }
 
 /** Place the tool's item (catalogue kind or My carpentry template) at a plan point, snapped to a nearby wall face. */
@@ -97,7 +99,9 @@ export function BuiltinsLayer({ project, levelId, toScreen, scale, selectedId, g
   const ui = useUI();
   const list = Object.values(project.builtins ?? {}).filter((b) => b.levelId === levelId);
   // Floor items first, overhead (dashed) items on top.
-  list.sort((a, b) => Number(isOverhead(a)) - Number(isOverhead(b)));
+  // Rugs lie under everything; things standing on tables and shelves are drawn over them.
+  const layer = (b: BuiltIn) => (b.kind === 'rug' ? -1 : isOverhead(b) ? 3 : isLoose(b.kind) && b.elevation > 0 ? 2 : isLoose(b.kind) ? 1 : 0);
+  list.sort((a, b) => layer(a) - layer(b));
   let ghost: BuiltIn | null = null;
   if (ghostAt && ui.tool === 'builtin') {
     try {
@@ -127,7 +131,7 @@ function BuiltinSymbol({ b, toScreen, scale, selected, ghost, changed }: { b: Bu
   const m = `matrix(${scale * u.x} ${scale * u.y} ${scale * f.x} ${scale * f.y} ${o.x} ${o.y})`;
   const W = b.width, D = b.depth;
   const over = isOverhead(b);
-  const cls = `builtin builtin-${b.kind} ${over ? 'overhead' : ''} ${selected ? 'selected' : ''} ${ghost ? 'ghost' : ''} ${changed ? 'changed' : ''}`;
+  const cls = `builtin builtin-${b.kind} ${isLoose(b.kind) ? 'loose' : ''} ${over ? 'overhead' : ''} ${selected ? 'selected' : ''} ${ghost ? 'ghost' : ''} ${changed ? 'changed' : ''}`;
   const ns = { vectorEffect: 'non-scaling-stroke' as const };
   const parts: React.ReactNode[] = [];
   const line = (x0: number, z0: number, x1: number, z1: number, c = 'sym') => parts.push(<line key={parts.length} x1={x0} y1={z0} x2={x1} y2={z1} className={c} {...ns} />);
@@ -248,7 +252,7 @@ function BuiltinSymbol({ b, toScreen, scale, selected, ghost, changed }: { b: Bu
       else line(0, D - 20, W, D - 20, 'sym thin');
       break;
     default:
-      line(0, D - 20, W, D - 20, 'sym thin');
+      if (!furnitureSymbol(b, { line, rect, circle, ellipse, path })) line(0, D - 20, W, D - 20, 'sym thin');
   }
 
   const c = toScreen(centreOf(b));

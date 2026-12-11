@@ -3,6 +3,8 @@ import { sampleProject } from '../model/sample';
 import { dxfText, projectToDxf } from './dxf';
 import { LAYERS } from './drawing';
 import { planSvg } from './planSvg';
+import { createBuiltin } from '../model/builtins';
+import { variantById } from '../model/furniture';
 
 /** Parse DXF into (code, value) pairs. */
 function pairs(dxf: string): [number, string][] {
@@ -15,6 +17,9 @@ function pairs(dxf: string): [number, string][] {
 
 describe('DXF export', () => {
   const p = sampleProject();
+  // The sample has carpentry only; a sofa and a small vase put the furniture layer to use.
+  p.builtins.sofa = createBuiltin('sofa', 'level-1', { x: 2500, y: 3500 }, p, 'sofa', 1, undefined, variantById('v:sofa-3'));
+  p.builtins.vase = createBuiltin('vase', 'level-1', { x: 2500, y: 4500 }, p, 'vase', 1, undefined, variantById('v:vase-moon'));
   const dxf = projectToDxf(p, 'level-1');
   const pr = pairs(dxf);
 
@@ -28,6 +33,17 @@ describe('DXF export', () => {
     expect(sections).toEqual(['HEADER', 'TABLES', 'ENTITIES']);
     expect(dxf).toContain('AC1009');
     expect(zeros.filter((v) => v === 'SECTION').length).toBe(zeros.filter((v) => v === 'ENDSEC').length);
+  });
+
+  it('loose furniture is drawn on its own layer; small decor is left out', () => {
+    const onFurniture = pr.filter(([c, v]) => c === 8 && v === 'FURNITURE').length;
+    expect(onFurniture).toBeGreaterThan(0);
+    const without = pairs(projectToDxf(sampleProject(), 'level-1'));
+    const carp = (x: [number, string][]) => x.filter(([c, v]) => c === 8 && v === 'CARPENTRY').length;
+    expect(carp(pr)).toBe(carp(without));
+    const onlyVase = sampleProject();
+    onlyVase.builtins.vase = p.builtins.vase;
+    expect(pairs(projectToDxf(onlyVase, 'level-1')).some(([c, v]) => c === 8 && v === 'FURNITURE')).toBe(false);
   });
 
   it('declares every layer and uses them', () => {

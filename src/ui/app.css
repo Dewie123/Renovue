@@ -1077,3 +1077,18 @@ button.link { pointer-events: auto; background: none; border: none; padding: 0; 
 .plan-compass .needle-s { fill: var(--muted); opacity: .55; }
 .plan-compass .n { fill: var(--text); font-size: 10px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
 .plan-compass .sun { fill: #f2b01e; stroke: #b97d00; stroke-width: .6; }
+
+/* ---- Loose furniture in the plan: drawn in its true shape; the bounding box only takes clicks ---- */
+.builtin.loose:not(.selected):not(.ghost):not(.changed) .outline { fill: transparent; stroke: none; }
+.builtin.loose.selected .outline { fill: none; stroke-dasharray: 4 3; stroke-width: 1.2; }
+.builtin .sym.body { fill: var(--plan-builtin-fill); }
+.builtin .sym.rug { fill: var(--plan-builtin-fill); fill-opacity: 0.45; stroke-width: 0.8; }
+.builtin .sym.leafy { fill: var(--plan-leaf-fill, rgba(110, 150, 95, 0.22)); stroke: var(--plan-leaf-ink, #5f7f52); stroke-width: 0.9; }
+.builtin-plant .sym.thin { stroke: var(--plan-leaf-ink, #5f7f52); }
+.builtin .sym.heavy { stroke-width: 2.4; }
+.builtin.loose.overhead .sym.body { fill: none; }
+/* Furniture tiles in the Carpentry panel: a small picture of the real piece. */
+.furn-thumb { display: block; border-radius: 4px; }
+.furn-thumb.wait { display: inline-block; background: linear-gradient(110deg, transparent 30%, var(--hover, rgba(128,128,128,0.12)) 50%, transparent 70%); background-size: 200% 100%; animation: furn-wait 1.2s linear infinite; }
+@keyframes furn-wait { to { background-position: -200% 0; } }
+.furn-item .mat-name { line-height: 1.15; }

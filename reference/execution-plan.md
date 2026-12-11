@@ -105,25 +105,25 @@ earlier complaint (unrealistic shadows and window light) no longer applies.
 
 ## Stage 3: furniture, decor and materials
 
-- [ ] 3.1 **Survey free model libraries** (public domain only): what exists for sofas, chairs,
+- [x] 3.1 **Survey free model libraries** (public domain only): what exists for sofas, chairs,
       beds, tables, lamps, plants, decor; file sizes; record licences. Decide per item: ready-made
       model or built in code.
-- [ ] 3.2 **Catalogue structure**: furniture groups inside the Carpentry panel (Seating, Tables,
+- [x] 3.2 **Catalogue structure**: furniture groups inside the Carpentry panel (Seating, Tables,
       Beds, Storage, Lighting pieces, Rugs and curtains, Decor, Plants), with thumbnails, placing,
       rotating, resizing where it makes sense, and material slots.
-- [ ] 3.3 **Build the pieces** listed under "Shared catalogue and material gaps" in themes.md,
+- [x] 3.3 **Build the pieces** listed under "Shared catalogue and material gaps" in themes.md,
       most-used first, then the theme-specific ones.
-- [ ] 3.4 **Materials**: travertine, marble, onyx (plus a backlit version), split-face stone,
+- [x] 3.4 **Materials**: travertine, marble, onyx (plus a backlit version), split-face stone,
       plaster, microcement, walnut, oak, ash, bouclé, velvet, leather, linen, jute, brass / bronze,
       tinted glass, paper. Fabric needs a soft sheen, not a plastic one.
-- [ ] 3.5 **Lamps are lights**: a table lamp, pendant or lantern placed from the catalogue also
+- [x] 3.5 **Lamps are lights**: a table lamp, pendant or lantern placed from the catalogue also
       lights the room.
-- [ ] 3.5b **Plan symbols**: every furniture and decor piece has a clear symbol in the 2D plan
+- [x] 3.5b **Plan symbols**: every furniture and decor piece has a clear symbol in the 2D plan
       (sofa with arms and back, bed with pillows, round and rectangular tables, rugs as outlines,
       plants, lamps), so the plan reads like a furnished drawing.
-- [ ] 3.6 **Exports**: loose furniture is left out of carpentry quantities and costs (listed
+- [x] 3.6 **Exports**: loose furniture is left out of carpentry quantities and costs (listed
       separately if at all).
-- [ ] 3.7 Project format: migration and tests for any new fields.
+- [x] 3.7 Project format: migration and tests for any new fields.
 
 *Done when:* each theme's "needs from the catalogue" and "needs from the material library" lists
 in themes.md can be satisfied from the defaults.
@@ -217,6 +217,43 @@ Add a line when a stage item lands or a decision changes.
     within noise of Stage 1 (sun shadow about 1 ms).
   - Carried forward to Stage 3/5: something to see outside the windows besides sky (a skyline or
     trees); sun-patch falloff when themes need a softer look.
+- 2026-12-12: **Stage 3 done.** What was built, and where it differs from the plan as written:
+  - 3.1 Decision: **every piece is built in code; no model files.** Reasons: public-domain
+    libraries do not cover the list consistently (styles and quality differ from piece to piece,
+    and the four themes need matching families); downloaded models have fixed sizes and fixed
+    finishes, where the app's whole point is trying finishes and exact sizes; they would add tens
+    of megabytes to the installer and a licence record per file. Parametric pieces resize, take
+    any library finish per part, and cost nothing to ship. The cost is that organic shapes (plants,
+    deep-buttoned upholstery) are simpler than a scanned model; the photo render (Stage 4) will
+    show them with the same geometry.
+  - 3.2 Furniture is in the Carpentry panel as eight groups after the carpentry, as about 160
+    ready-made variants with pictures drawn from the real geometry. Pieces are `BuiltIn`s with
+    `loose` and `free` flags, so placing, moving, resizing, templates and undo are shared.
+  - 3.3 28 kinds: sofa, armchair, dining chair, bench, stool, coffee / side / dining / console
+    table, bed, sideboard, bookshelf, display cabinet, rug, cushion, table / floor / pendant /
+    wall lamp, ceiling fan, vase, books, sculpture, artwork, mirror, television, screen, plant.
+  - 3.4 Material library 2: about 65 finishes. New surface detail: bouclé, velvet, leather, jute,
+    tatami, cane, Persian, Berber, ribbed, pile, washi, plaster, travertine block, onyx; dark
+    marbles get pale veins; cloth has sheen; tinted glass is tinted. Not done: a backlit onyx
+    (needs a light-emitting finish: do with the Contemporary Luxury preset in Stage 5) and
+    split-face stone (a wall feature, not a furniture finish: Stage 5).
+  - 3.5 Lamps light the room (unshadowed, so they do not use the shadow budget) and their shades
+    glow. Lights are rebuilt only when the set of lamps changes.
+  - 3.5b Every piece has a plan symbol in its true shape. Skirting is still not selectable in the
+    2D plan (carried from 1.12).
+  - 3.6 Furniture has its own FURNITURE layer in the DXF / plan drawing and is not carpentry.
+  - 3.7 `materialLibrary` field with an upgrade for older files and stored presets; tests.
+  - Also fixed: a bright hairline along the top of walls in sunlight (the ceiling slab now runs
+    into the walls).
+  - Measured: 22 pieces in the sample living room add about 90,000 triangles; frame time is
+    unchanged (16.7 ms, vsync) on High and 17.5 ms on Low. Moving a piece or changing its finish
+    takes 0.35–0.5 s to show in 3D, the same as any other edit (the whole home is rebuilt).
+    Adding the first lamps to a home stalls once for several seconds (a new set of lights makes
+    three.js work out every material again; the more finishes, the longer).
+  - Carried forward: rebuild only the piece that changed instead of the whole home; the one-off
+    stall when the set of lights changes and at start-up (now with more materials) needs the
+    texture work moved off the main thread and fewer distinct materials per preset; softer
+    carpentry edges (1.13); plants are simple (flat leaves).
 - 2026-12-12: **Stage 1 done.** What was built, and where it differs from the plan as written:
   - 1.4 Bounce light is a **room probe** (a small cube-map picture of the room, used as the
     scene's environment and re-taken on every change), not screen-space GI alone. Screen-space GI
