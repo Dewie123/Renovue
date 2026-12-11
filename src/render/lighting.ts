@@ -1,0 +1,175 @@
+// Photometric indoor lights, natural light by time of day, and exposure.
+import * as THREE from 'three/webgpu';
+import type { Daylight, Light, Project, Room } from '../model/types';
+import { cctToLinearRgb } from './color';
+
+const M = 0.001;
+
+/** Luminous intensity (cd) of a source emitting `lumens` uniformly into a cone of full angle `beamDeg`. */
+export function candelaFromLumens(lumens: number, beamDeg: number): number {
+  const half = Math.min(179.9, beamDeg) * 0.5 * (Math.PI / 180);
+  const solid = 2 * Math.PI * (1 - Math.cos(half));
+  return lumens / Math.max(solid, 1e-4);
+}
+
+export interface LightBuildResult {
+  group: THREE.Group;
+  /** Total luminous flux switched on, lm (for the approximate bounce estimate). */
+  totalLumens: number;
+}
+
+export function buildLights(project: Project, levelId: string, ceilingOf: (l: Light) => number, maxShadows = 10): LightBuildResult {
+  const group = new THREE.Group();
+  group.name = 'lights';
+  let total = 0;
+  let shadows = 0;
+  for (const l of Object.values(project.lights)) {
+    if (l.levelId !== levelId) continue;
+    const ceiling = ceilingOf(l);
+    const h = (l.elevation ?? ceiling - 15) * M;
+    const color = new THREE.Color().setRGB(...cctToLinearRgb(l.cct), THREE.LinearSRGBColorSpace);
+    const flux = l.on ? l.lumens * l.dimmer : 0;
+    total += flux;
+    const holder = new THREE.Group();
+    holder.userData.lightId = l.id;
+    holder.position.set(l.position.x * M, h, l.position.y * M);
+    // Visible fitting (emissive disc) so the source shows in renders.
+    const r = Math.max(0.02, (l.size * M) / 2);
+    const emissiveStrength = flux > 0 ? 6 : 0;
+    const fitting = new THREE.Mesh(
+      new THREE.CylinderGeometry(r, r, 0.01, 24),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: color, emissiveIntensity: emissiveStrength, roughness: 0.4 }),
+    );
+    fitting.position.y = l.kind === 'pendant' ? 0 : 0.008;
+    fitting.userData.lightId = l.id;
+    holder.add(fitting);
+    if (flux > 0) {
+      if (l.kind === 'downlight' || l.kind === 'spot' || l.kind === 'track') {
+        const cd = candelaFromLumens(flux, l.beamAngle * 1.25);
+        const s = new THREE.SpotLight(color, cd, 0, Math.min(Math.PI / 2 - 0.01, ((l.beamAngle * 1.25) / 2) * (Math.PI / 180)), 0.6, 2);
+        s.position.set(0, -0.01, 0);
+        s.target.position.set(0, -1, 0);
+        holder.add(s, s.target);
+        if (shadows < maxShadows) {
+          s.castShadow = true;
+          s.shadow.mapSize.set(512, 512);
+          s.shadow.bias = -0.0005;
+          s.shadow.radius = 4;
+          shadows++;
+        }
+      } else {
+        // Ceiling-mounted diffusers emit into the lower hemisphere; lamps and pendants all round.
+        const lowerOnly = l.kind === 'ceiling' || l.kind === 'wall';
+        const cd = flux / (lowerOnly ? 2 * Math.PI : 4 * Math.PI);
+        const p = new THREE.PointLight(color, cd, 0, 2);
+        p.position.set(0, l.kind === 'ceiling' ? -0.05 : 0, 0);
+        if (shadows < maxShadows) {
+          p.castShadow = true;
+          p.shadow.mapSize.set(512, 512);
+          p.shadow.bias = -0.001;
+          shadows++;
+        }
+        holder.add(p);
+      }
+    }
+    group.add(holder);
+  }
+  return { group, totalLumens: total };
+}
+
+// ---- Natural light ---------------------------------------------------------------------------
+
+export const TIME_PRESETS = [
+  { label: 'Morning', hour: 9 },
+  { label: 'Noon', hour: 12.5 },
+  { label: 'Afternoon', hour: 15.5 },
+  { label: 'Evening', hour: 18.75 },
+  { label: 'Night', hour: 21 },
+] as const;
+
+/** Equatorial day: sunrise ~7:00, sunset ~19:10, near-overhead at ~13:05 (Singapore solar noon). */
+const SUNRISE = 7.0;
+const SUNSET = 19.15;
+
+export function formatHour(h: number) {
+  const hh = Math.floor(h) % 24;
+  const mm = Math.round((h - Math.floor(h)) * 60);
+  const ampm = hh < 12 ? 'am' : 'pm';
+  const h12 = hh % 12 === 0 ? 12 : hh % 12;
+  return `${h12}:${String(mm === 60 ? 0 : mm).padStart(2, '0')} ${ampm}`;
+}
+
+export interface SunState {
+  /** Unit vector towards the sun in three.js space. */
+  dir: THREE.Vector3;
+  altitudeDeg: number;
+  /** Direct sun illuminance on a surface facing the sun, lux. */
+  direct: number;
+  /** Diffuse sky illuminance on a horizontal surface outdoors, lux. */
+  diffuse: number;
+  /** Linear RGB colour of the sunlight. */
+  sunColor: [number, number, number];
+  /** sRGB hex of the sky seen through the windows. */
+  skyHex: string;
+}
+
+export function sunState(d: Daylight): SunState {
+  const t = (d.hour - SUNRISE) / (SUNSET - SUNRISE); // 0 at sunrise, 1 at sunset
+  const day = t > 0 && t < 1;
+  // Altitude along a near-overhead equatorial arc; azimuth sweeps east -> west (tilted slightly north).
+  const altitude = day ? Math.sin(t * Math.PI) * 78 : -10 - 10 * Math.min(1, Math.abs(t < 0 ? t : t - 1) * 6);
+  const bearing = 90 + 180 * Math.min(1, Math.max(0, t)) - 15 * Math.sin(Math.max(0, Math.min(1, t)) * Math.PI);
+  const b = ((bearing + d.northAngle) * Math.PI) / 180;
+  const alt = (altitude * Math.PI) / 180;
+  const dir = new THREE.Vector3(Math.sin(b) * Math.cos(alt), Math.sin(alt), -Math.cos(b) * Math.cos(alt)).normalize();
+  const s = Math.max(0, Math.sin(alt));
+  // Twilight for ~40 min either side of sunrise/sunset.
+  const twilight = day ? 1 : Math.max(0, 1 - Math.min(Math.abs(d.hour - SUNRISE), Math.abs(d.hour - SUNSET)) / 0.7);
+  const sunny = d.sky === 'sunny';
+  const direct = sunny && day ? 100000 * Math.pow(s, 0.65) : 0;
+  const diffuse = (sunny ? 16000 * Math.pow(s, 0.5) : 18000 * (0.25 + 0.75 * s)) * (day ? 1 : 0) + 400 * twilight + 2;
+  // Low sun is warm (~2500 K at horizon), high sun ~5500 K.
+  const cct = 2600 + 2900 * Math.min(1, s * 2.2);
+  const sunColor = cctToLinearRgb(cct);
+  const skyHex = !day && twilight < 0.05
+    ? '#0c1222'
+    : !day
+      ? '#3a3550'
+      : s < 0.25
+        ? (sunny ? '#e7b48a' : '#a9aab0')
+        : sunny ? '#9cc3ea' : '#c3c7cd';
+  return { dir, altitudeDeg: altitude, direct, diffuse, sunColor, skyHex };
+}
+
+/**
+ * Approximate average indoor illuminance (lux) for exposure and the real-time bounce estimate.
+ * Integrating-sphere model: E = Φ / (A_total (1 − ρ)), with daylight through glazing added.
+ */
+export function estimateIndoorLux(project: Project, rooms: Room[], totalLumens: number, roomAreaM2: number, sun: SunState | null) {
+  const rho = 0.55;
+  const heightM = (rooms[0]?.ceilingHeight ?? 2600) / 1000;
+  const floor = Math.max(roomAreaM2, 1);
+  const perim = 4 * Math.sqrt(floor);
+  const surfaces = 2 * floor + perim * heightM;
+  let windowFlux = 0;
+  if (sun) {
+    for (const o of Object.values(project.openings)) {
+      if (o.kind !== 'window') continue;
+      const area = (o.width * o.height) / 1e6;
+      // Vertical glazing sees about half of the sky; direct sun adds a fraction on average.
+      windowFlux += area * o.glassTransmittance * (sun.diffuse * 0.5 + sun.direct * 0.06);
+    }
+  }
+  return (totalLumens + windowFlux) / (surfaces * (1 - rho));
+}
+
+/** EV100 that renders an average-luminance scene like a camera metering for mid grey, plus +1 EV for "eye" brightness. */
+export function autoEv100(avgLux: number) {
+  const L = Math.max(0.5, (avgLux * 0.55) / Math.PI); // cd/m2 of an average surface
+  return Math.log2((L * 100) / 12.5) - 1.0;
+}
+
+/** three.js exposure multiplier from EV100 (saturation-based sensitivity). */
+export function exposureFromEv(ev100: number) {
+  return 1 / (1.2 * Math.pow(2, ev100));
+}

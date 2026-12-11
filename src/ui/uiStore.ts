@@ -1,0 +1,54 @@
+// Transient UI state (not saved in the project, not undoable).
+import { create } from 'zustand';
+
+export type Tool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'opening' | 'light' | 'electrical' | 'measure' | 'roomLabel';
+
+export interface Selection {
+  type: 'wall' | 'opening' | 'room' | 'light' | 'surface' | 'electrical' | 'object';
+  id: string;
+  /** For surfaces: the scheme surface key. */
+  key?: string;
+}
+
+interface UIState {
+  tool: Tool;
+  selection: Selection | null;
+  levelId: string;
+  hideCeilings: boolean;
+  cutaway: boolean;
+  layout: 'split' | 'plan' | '3d';
+  navMode: 'orbit' | 'walk';
+  ortho: boolean;
+  /** Wall type used by the wall tool. */
+  wallType: 'rc' | 'lightweight' | 'drywall' | 'brick' | 'glass';
+  wallThickness: number;
+  doorPreset: number;
+  windowPreset: number;
+  lightKind: 'downlight' | 'spot' | 'pendant' | 'ceiling' | 'wall' | 'strip' | 'track' | 'lamp';
+  electricalKind: string;
+  leftPanel: 'materials' | 'library' | 'schemes' | 'lighting' | 'views' | 'none';
+  setTool: (t: Tool) => void;
+  select: (s: Selection | null) => void;
+  set: (p: Partial<UIState>) => void;
+}
+
+export const useUI = create<UIState>((set) => ({
+  tool: 'select',
+  selection: null,
+  levelId: 'level-1',
+  hideCeilings: true,
+  cutaway: false,
+  layout: 'split',
+  navMode: 'orbit',
+  ortho: false,
+  wallType: 'lightweight',
+  wallThickness: 90,
+  doorPreset: 1,
+  windowPreset: 0,
+  lightKind: 'downlight',
+  electricalKind: 'socket-13a-twin',
+  leftPanel: 'materials',
+  setTool: (tool) => set({ tool }),
+  select: (selection) => set({ selection }),
+  set: (p) => set(p),
+}));

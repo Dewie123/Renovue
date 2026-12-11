@@ -2,9 +2,6 @@
 import type { ElectricalKind, LightKind, Material, WallType } from './types';
 
 export const SG = {
-  latitude: 1.3521,
-  longitude: 103.8198,
-  utcOffsetHours: 8,
   ceilingHeight: 2600, // newer HDB; older flats 2400-2500 (Qanvast / PropertyGuru)
   minFalseCeilingClearance: 2400, // HDB renovation guideline
   eyeHeight: 1600,

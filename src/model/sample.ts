@@ -100,9 +100,8 @@ export function sampleProject(): Project {
     ],
     activeSchemeId: 'scheme-a',
     environment: {
-      latitude: SG.latitude, longitude: SG.longitude, northAngle: 0,
-      dateTime: '2027-03-21T10:00', utcOffsetHours: SG.utcOffsetHours, sky: 'clear',
-      exposureMode: 'auto', ev100: 9, toneMapping: 'neutral', realtimeBounce: 0.6,
+      daylight: { enabled: true, hour: 19.5, northAngle: 0, sky: 'sunny' },
+      exposureMode: 'auto', ev100: 6, toneMapping: 'neutral', realtimeBounce: 0.6,
     },
     views: [],
   };

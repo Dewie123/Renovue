@@ -157,20 +157,22 @@ export const Scheme = z.object({
 });
 export type Scheme = z.infer<typeof Scheme>;
 
-export const Sky = z.enum(['clear', 'hazy', 'overcast', 'rain', 'night']);
-export type Sky = z.infer<typeof Sky>;
-
 export const ToneMap = z.enum(['neutral', 'agx', 'aces']);
 
-export const Environment = z.object({
-  latitude: z.number(),
-  longitude: z.number(),
-  /** Degrees clockwise from plan-up (−y) to true north. */
+/** Natural light: a simple sun arc driven by a time-of-day slider. */
+export const Daylight = z.object({
+  enabled: z.boolean(),
+  /** Hour of day, 0..24 (e.g. 9.5 = 9:30 am). */
+  hour: z.number().min(0).max(24),
+  /** Degrees clockwise from plan-up to north (which way the home faces). */
   northAngle: z.number(),
-  /** Local date-time, ISO without zone; Singapore is UTC+8. */
-  dateTime: z.string(),
-  utcOffsetHours: z.number(),
-  sky: Sky,
+  sky: z.enum(['sunny', 'cloudy']),
+});
+export type Daylight = z.infer<typeof Daylight>;
+
+/** Viewing conditions: indoor fixtures plus optional natural light through the windows. */
+export const Environment = z.object({
+  daylight: Daylight,
   exposureMode: z.enum(['auto', 'manual']),
   /** Manual exposure, EV100. */
   ev100: z.number(),

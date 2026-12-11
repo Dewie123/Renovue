@@ -1,0 +1,422 @@
+// The 3D viewport: WebGPU renderer, CAD-style camera, walk mode, scene rebuilds, picking.
+import * as THREE from 'three/webgpu';
+import CameraControls from 'camera-controls';
+import type { Project } from '../model/types';
+import { buildScene, type BuiltScene, type SurfaceInfo } from '../geometry/build3d';
+import { autoEv100, buildLights, estimateIndoorLux, exposureFromEv, sunState } from './lighting';
+import { SG } from '../model/presets';
+
+CameraControls.install({
+  THREE: {
+    Vector2: THREE.Vector2, Vector3: THREE.Vector3, Vector4: THREE.Vector4, Quaternion: THREE.Quaternion,
+    Matrix4: THREE.Matrix4, Spherical: THREE.Spherical, Box3: THREE.Box3, Sphere: THREE.Sphere,
+    Raycaster: THREE.Raycaster,
+  },
+});
+
+export type NavMode = 'orbit' | 'walk';
+export type MouseScheme = 'cad' | 'blender' | 'sketchup';
+export type StandardView = 'top' | 'front' | 'back' | 'left' | 'right' | 'iso';
+
+export interface ViewOptions {
+  levelId: string;
+  hideCeilings: boolean;
+  cutHeight?: number;
+}
+
+export interface ViewportStats {
+  fps: number;
+  ev100: number;
+  indoorLux: number;
+  backend: string;
+}
+
+export class Viewport {
+  readonly renderer: THREE.WebGPURenderer;
+  readonly scene = new THREE.Scene();
+  readonly persp: THREE.PerspectiveCamera;
+  readonly ortho: THREE.OrthographicCamera;
+  camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
+  controls: CameraControls;
+  private building: BuiltScene | null = null;
+  private lights: THREE.Group | null = null;
+  private bounce = new THREE.AmbientLight(0xffffff, 0);
+  private sun = new THREE.DirectionalLight(0xffffff, 0);
+  private timer = new THREE.Timer();
+  private frames = 0;
+  private fpsTime = 0;
+  private ready: Promise<void>;
+  private disposed = false;
+  private nav: NavMode = 'orbit';
+  private keys = new Set<string>();
+  private selectionHelper: THREE.BoxHelper | null = null;
+  private needsRender = true;
+  stats: ViewportStats = { fps: 0, ev100: 6, indoorLux: 0, backend: '' };
+  onStats?: (s: ViewportStats) => void;
+  eyeHeight = SG.eyeHeight / 1000;
+
+  constructor(private container: HTMLElement) {
+    this.renderer = new THREE.WebGPURenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(this.renderer.domElement);
+    this.renderer.domElement.style.display = 'block';
+    this.renderer.domElement.tabIndex = 0;
+
+    const aspect = Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight);
+    this.persp = new THREE.PerspectiveCamera(60, aspect, 0.05, 500);
+    this.ortho = new THREE.OrthographicCamera(-10 * aspect, 10 * aspect, 10, -10, -100, 500);
+    this.camera = this.persp;
+    this.persp.position.set(4.5, 14, 14);
+    this.controls = new CameraControls(this.camera, this.renderer.domElement);
+    this.controls.setTarget(4.5, 0, 3.5, false);
+    this.controls.dollyToCursor = true;
+    this.controls.infinityDolly = false;
+    this.controls.minDistance = 0.3;
+    this.controls.maxDistance = 120;
+    this.controls.smoothTime = 0.12;
+    this.controls.draggingSmoothTime = 0.06;
+    this.setMouseScheme('cad');
+
+    // Outside the home there is only a sky colour; sunlight enters through the windows.
+    this.scene.background = new THREE.Color(0x2a2c31);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.02;
+    const sc = this.sun.shadow.camera;
+    sc.left = -12; sc.right = 12; sc.top = 12; sc.bottom = -12; sc.near = 0.5; sc.far = 80;
+    this.scene.add(this.bounce, this.sun, this.sun.target);
+
+    this.ready = this.renderer.init().then(() => {
+      const backend = (this.renderer.backend as any)?.isWebGPUBackend ? 'WebGPU' : 'WebGL2 (fallback)';
+      this.stats.backend = backend;
+      this.resize();
+      this.renderer.setAnimationLoop(() => this.tick());
+    });
+
+    const ro = new ResizeObserver(() => this.resize());
+    ro.observe(container);
+    window.addEventListener('keydown', this.onKey);
+    window.addEventListener('keyup', this.onKey);
+    this.controls.addEventListener('update', () => (this.needsRender = true));
+  }
+
+  whenReady() {
+    return this.ready;
+  }
+
+  private onKey = (e: KeyboardEvent) => {
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+    if (e.type === 'keydown') this.keys.add(e.code);
+    else this.keys.delete(e.code);
+  };
+
+  setMouseScheme(s: MouseScheme) {
+    const A = CameraControls.ACTION;
+    const m = this.controls.mouseButtons;
+    if (s === 'cad') {
+      // AutoCAD-like: middle drag pans, shift+middle orbits; left orbits for convenience, wheel zooms to cursor.
+      m.left = A.ROTATE; m.middle = A.TRUCK; m.right = A.TRUCK; m.wheel = A.DOLLY;
+    } else if (s === 'blender') {
+      m.left = A.NONE; m.middle = A.ROTATE; m.right = A.NONE; m.wheel = A.DOLLY;
+    } else {
+      m.left = A.ROTATE; m.middle = A.ROTATE; m.right = A.TRUCK; m.wheel = A.DOLLY;
+    }
+    if (this.camera === this.ortho) m.wheel = A.ZOOM;
+  }
+
+  resize() {
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    this.renderer.setSize(w, h, false);
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
+    const aspect = w / h;
+    this.persp.aspect = aspect;
+    this.persp.updateProjectionMatrix();
+    const halfH = (this.ortho.top - this.ortho.bottom) / 2;
+    this.ortho.left = -halfH * aspect;
+    this.ortho.right = halfH * aspect;
+    this.ortho.updateProjectionMatrix();
+    this.needsRender = true;
+  }
+
+  setOrtho(on: boolean) {
+    const target = new THREE.Vector3();
+    this.controls.getTarget(target);
+    const pos = this.camera.position.clone();
+    this.camera = on ? this.ortho : this.persp;
+    this.camera.position.copy(pos);
+    const prev = this.controls;
+    const next = new CameraControls(this.camera, this.renderer.domElement);
+    next.dollyToCursor = true;
+    next.smoothTime = prev.smoothTime;
+    next.draggingSmoothTime = prev.draggingSmoothTime;
+    next.mouseButtons = { ...prev.mouseButtons };
+    next.setLookAt(pos.x, pos.y, pos.z, target.x, target.y, target.z, false);
+    if (on) {
+      const d = pos.distanceTo(target);
+      const halfH = Math.tan((this.persp.fov * Math.PI) / 360) * d;
+      const aspect = this.persp.aspect;
+      this.ortho.top = halfH; this.ortho.bottom = -halfH;
+      this.ortho.left = -halfH * aspect; this.ortho.right = halfH * aspect;
+      this.ortho.zoom = 1;
+      this.ortho.updateProjectionMatrix();
+      next.mouseButtons.wheel = CameraControls.ACTION.ZOOM;
+    }
+    next.addEventListener('update', () => (this.needsRender = true));
+    prev.dispose();
+    this.controls = next;
+    this.needsRender = true;
+  }
+
+  isOrtho() {
+    return this.camera === this.ortho;
+  }
+
+  setNavMode(mode: NavMode) {
+    this.nav = mode;
+    if (mode === 'walk') {
+      if (this.isOrtho()) this.setOrtho(false);
+      const t = new THREE.Vector3();
+      this.controls.getTarget(t);
+      const p = this.camera.position;
+      const dir = new THREE.Vector3(t.x - p.x, 0, t.z - p.z);
+      if (dir.lengthSq() < 1e-6) dir.set(0, 0, -1);
+      dir.normalize();
+      const eye = new THREE.Vector3(t.x, this.eyeHeight, t.z);
+      // First-person: the target sits just in front of the eye; dragging rotates in place.
+      this.controls.minDistance = this.controls.maxDistance = 1e-3;
+      this.controls.azimuthRotateSpeed = -0.3;
+      this.controls.polarRotateSpeed = -0.3;
+      this.controls.setLookAt(eye.x, eye.y, eye.z, eye.x + dir.x * 1e-3, eye.y, eye.z + dir.z * 1e-3, true);
+      this.controls.mouseButtons.wheel = CameraControls.ACTION.NONE;
+      this.persp.fov = 70;
+      this.persp.updateProjectionMatrix();
+    } else {
+      this.controls.minDistance = 0.3;
+      this.controls.maxDistance = 120;
+      this.controls.azimuthRotateSpeed = 1;
+      this.controls.polarRotateSpeed = 1;
+      this.persp.fov = 60;
+      this.persp.updateProjectionMatrix();
+      const p = this.camera.position;
+      const t = new THREE.Vector3();
+      this.controls.getTarget(t);
+      const dir = t.clone().sub(p).setY(0).normalize();
+      this.controls.setLookAt(p.x - dir.x * 6, p.y + 6, p.z - dir.z * 6, p.x, 0, p.z, true);
+      this.controls.mouseButtons.wheel = CameraControls.ACTION.DOLLY;
+    }
+  }
+
+  getNavMode() {
+    return this.nav;
+  }
+
+  /** Frame the building from a standard direction. */
+  standardView(v: StandardView) {
+    const box = this.building ? new THREE.Box3().setFromObject(this.building.group) : new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(9, 2.6, 7));
+    const c = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const r = Math.max(size.x, size.z) * 1.2 + 2;
+    const pos: Record<StandardView, [number, number, number]> = {
+      top: [c.x, c.y + r * 1.4, c.z + 0.001],
+      front: [c.x, c.y + 1, c.z + r * 1.3],
+      back: [c.x, c.y + 1, c.z - r * 1.3],
+      left: [c.x - r * 1.3, c.y + 1, c.z],
+      right: [c.x + r * 1.3, c.y + 1, c.z],
+      iso: [c.x + r * 0.8, c.y + r * 0.9, c.z + r * 0.9],
+    };
+    if (this.nav === 'walk') this.setNavMode('orbit');
+    const [x, y, z] = pos[v];
+    this.controls.setLookAt(x, y, z, c.x, v === 'top' ? 0 : c.y * 0.5, c.z, true);
+  }
+
+  fitAll() {
+    if (!this.building) return;
+    const box = new THREE.Box3().setFromObject(this.building.group);
+    this.controls.fitToBox(box, true, { paddingTop: 0.5, paddingBottom: 0.5, paddingLeft: 0.5, paddingRight: 0.5 });
+  }
+
+  getCameraState() {
+    const t = new THREE.Vector3();
+    this.controls.getTarget(t);
+    const p = this.camera.position;
+    return { position: [p.x, p.y, p.z] as [number, number, number], target: [t.x, t.y, t.z] as [number, number, number], fov: this.persp.fov, ortho: this.isOrtho() };
+  }
+
+  setCameraState(s: { position: [number, number, number]; target: [number, number, number]; fov: number; ortho: boolean }) {
+    if (s.ortho !== this.isOrtho()) this.setOrtho(s.ortho);
+    this.persp.fov = s.fov;
+    this.persp.updateProjectionMatrix();
+    this.controls.setLookAt(...s.position, ...s.target, true);
+  }
+
+  /** Rebuild the building, lights and environment from the project. */
+  update(project: Project, opts: ViewOptions) {
+    if (this.building) {
+      this.scene.remove(this.building.group);
+      this.building.group.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose();
+      });
+    }
+    if (this.lights) this.scene.remove(this.lights);
+    this.building = buildScene(project, { ...opts, onTextureReady: () => (this.needsRender = true) });
+    this.scene.add(this.building.group);
+
+    const rooms = Object.values(project.rooms).filter((r) => r.levelId === opts.levelId);
+    const roomOutlines = this.building.roomOutlines;
+    const ceilingOf = (l: { position: { x: number; y: number } }) => {
+      for (const [id, o] of roomOutlines) {
+        if (pointIn(l.position, o.centre)) return project.rooms[id].ceilingHeight;
+      }
+      return SG.ceilingHeight;
+    };
+    const lights = buildLights(project, opts.levelId, ceilingOf);
+    this.lights = lights.group;
+    this.scene.add(this.lights);
+
+    const env = project.environment;
+    // Natural light.
+    const sun = env.daylight.enabled ? sunState(env.daylight) : null;
+    const box = new THREE.Box3().setFromObject(this.building.group);
+    const centre = box.isEmpty() ? new THREE.Vector3(4.5, 0, 3.5) : box.getCenter(new THREE.Vector3());
+    if (sun && sun.direct > 0) {
+      this.sun.visible = true;
+      this.sun.intensity = sun.direct; // lux
+      this.sun.color.setRGB(...sun.sunColor, THREE.LinearSRGBColorSpace);
+      this.sun.position.copy(centre).addScaledVector(sun.dir, 40);
+      this.sun.target.position.copy(centre);
+    } else {
+      this.sun.visible = false;
+    }
+    (this.scene.background as THREE.Color).set(sun ? sun.skyHex : '#2a2c31');
+    // Approximate indirect light for the real-time view (the path tracer computes it exactly).
+    let area = 0;
+    for (const o of roomOutlines.values()) area += o.areaM2;
+    const lux = estimateIndoorLux(project, rooms, lights.totalLumens, area, sun);
+    this.stats.indoorLux = lux;
+    // Ambient irradiance in lux (three.js treats ambient intensity as irradiance / π scaled).
+    this.bounce.intensity = (lux * 0.55 * env.realtimeBounce) / Math.PI;
+    const ev = env.exposureMode === 'auto' ? autoEv100(lux) : env.ev100;
+    this.stats.ev100 = ev;
+    this.renderer.toneMappingExposure = exposureFromEv(ev);
+    this.renderer.toneMapping = env.toneMapping === 'agx' ? THREE.AgXToneMapping : env.toneMapping === 'aces' ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
+    this.needsRender = true;
+  }
+
+  getBuilding() {
+    return this.building;
+  }
+
+  /** Return the surface under a client-space point. */
+  pick(clientX: number, clientY: number): { info: SurfaceInfo; point: THREE.Vector3; object: THREE.Object3D } | null {
+    if (!this.building) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const targets: THREE.Object3D[] = [this.building.group];
+    if (this.lights) targets.push(this.lights);
+    const hits = ray.intersectObjects(targets, true);
+    for (const h of hits) {
+      if ((h.object as any).material?.userData?.isGlass) continue;
+      const lightId = h.object.userData.lightId;
+      if (lightId) return { info: { key: `light:${lightId}`, kind: 'object', id: lightId, label: 'Light' }, point: h.point, object: h.object };
+      const info = h.object.userData.surface as SurfaceInfo | undefined;
+      if (info) return { info, point: h.point, object: h.object };
+    }
+    return null;
+  }
+
+  highlight(object: THREE.Object3D | null) {
+    if (this.selectionHelper) {
+      this.scene.remove(this.selectionHelper);
+      this.selectionHelper.dispose();
+      this.selectionHelper = null;
+    }
+    if (object) {
+      this.selectionHelper = new THREE.BoxHelper(object, 0x3b82f6);
+      this.scene.add(this.selectionHelper);
+    }
+    this.needsRender = true;
+  }
+
+  invalidate() {
+    this.needsRender = true;
+  }
+
+  private tick() {
+    if (this.disposed) return;
+    this.timer.update();
+    const dt = Math.min(0.1, this.timer.getDelta());
+    let moved = this.controls.update(dt);
+    if (this.nav === 'walk') moved = this.walk(dt) || moved;
+    this.frames++;
+    this.fpsTime += dt;
+    if (this.fpsTime > 0.5) {
+      this.stats.fps = this.frames / this.fpsTime;
+      this.frames = 0;
+      this.fpsTime = 0;
+      this.onStats?.({ ...this.stats });
+    }
+    if (moved || this.needsRender) {
+      this.needsRender = false;
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
+  private walk(dt: number): boolean {
+    const k = this.keys;
+    const speed = (k.has('ShiftLeft') || k.has('ShiftRight') ? 3.0 : 1.4) * dt;
+    let f = 0;
+    let s = 0;
+    if (k.has('KeyW') || k.has('ArrowUp')) f += 1;
+    if (k.has('KeyS') || k.has('ArrowDown')) f -= 1;
+    if (k.has('KeyA') || k.has('ArrowLeft')) s -= 1;
+    if (k.has('KeyD') || k.has('ArrowRight')) s += 1;
+    if (!f && !s) return false;
+    const t = new THREE.Vector3();
+    this.controls.getTarget(t);
+    const p = this.camera.position.clone();
+    const fwd = t.clone().sub(p).setY(0).normalize();
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    const step = fwd.multiplyScalar(f * speed).add(right.multiplyScalar(s * speed));
+    // Collide with walls: ray from the eye along the step direction.
+    if (this.building && step.lengthSq() > 0) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(p.x, this.eyeHeight * 0.6, p.z), step.clone().normalize(), 0, step.length() + 0.25);
+      const hit = ray.intersectObject(this.building.group, true).find((h) => {
+        const info = h.object.userData.surface as SurfaceInfo | undefined;
+        return info && (info.kind === 'wall' || info.kind === 'reveal' || info.kind === 'opening');
+      });
+      if (hit) return false;
+    }
+    this.controls.setLookAt(p.x + step.x, this.eyeHeight, p.z + step.z, t.x + step.x, t.y, t.z + step.z, false);
+    return true;
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.renderer.setAnimationLoop(null);
+    window.removeEventListener('keydown', this.onKey);
+    window.removeEventListener('keyup', this.onKey);
+    this.controls.dispose();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+}
+
+function pointIn(p: { x: number; y: number }, poly: { x: number; y: number }[]) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}

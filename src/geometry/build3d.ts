@@ -1,0 +1,350 @@
+// Builds the three.js scene graph (in metres) from the plan solution.
+import * as THREE from 'three/webgpu';
+import earcut from 'earcut';
+import type { Opening, Project, Vec2 } from '../model/types';
+import { DEFAULT_SURFACES } from '../model/presets';
+import { surfaceMaterialId } from '../model/store';
+import { findFaces, roomOnSide, roomOutline, solvePlan, type WallSolved, type RoomOutline } from './plan';
+import { add, mul } from './vec';
+import { getMaterial } from '../render/materials';
+
+const M = 0.001; // mm -> m
+
+export interface BuildOptions {
+  levelId: string;
+  /** Hide ceilings (dollhouse view). */
+  hideCeilings: boolean;
+  /** Cut walls at this height (mm) for a plan-style cutaway; undefined = full height. */
+  cutHeight?: number;
+  onTextureReady?: () => void;
+}
+
+export interface SurfaceInfo {
+  key: string; // surface key used by schemes
+  kind: 'wall' | 'floor' | 'ceiling' | 'reveal' | 'threshold' | 'opening' | 'top' | 'object';
+  id: string; // owning element id
+  label: string;
+}
+
+const WET = /bath|toilet|wc|shower|powder/i;
+
+/** Plan point at height h -> three.js Vector3 in metres. */
+const P = (p: Vec2, h: number) => new THREE.Vector3(p.x * M, h * M, p.y * M);
+
+class MeshBuilder {
+  pos: number[] = [];
+  nor: number[] = [];
+  uv: number[] = [];
+  idx: number[] = [];
+  /** Add a planar polygon (with holes) given in a 2D (u,v) frame mapped to 3D by `map`. */
+  polygon(outer: [number, number][], holes: [number, number][][], map: (u: number, v: number) => THREE.Vector3, normal: THREE.Vector3, uvMap: (u: number, v: number) => [number, number]) {
+    const flat: number[] = [];
+    const holeIdx: number[] = [];
+    const all: [number, number][] = [...outer];
+    for (const p of outer) flat.push(p[0], p[1]);
+    for (const h of holes) {
+      holeIdx.push(all.length);
+      for (const p of h) {
+        flat.push(p[0], p[1]);
+        all.push(p);
+      }
+    }
+    const tris = earcut(flat, holeIdx.length ? holeIdx : undefined, 2);
+    const base = this.pos.length / 3;
+    for (const [u, v] of all) {
+      const p = map(u, v);
+      this.pos.push(p.x, p.y, p.z);
+      this.nor.push(normal.x, normal.y, normal.z);
+      const t = uvMap(u, v);
+      this.uv.push(t[0], t[1]);
+    }
+    for (let i = 0; i < tris.length; i += 3) {
+      const a = base + tris[i];
+      const b = base + tris[i + 1];
+      const c = base + tris[i + 2];
+      // Orient each triangle to face `normal`.
+      const pa = new THREE.Vector3(this.pos[a * 3], this.pos[a * 3 + 1], this.pos[a * 3 + 2]);
+      const pb = new THREE.Vector3(this.pos[b * 3], this.pos[b * 3 + 1], this.pos[b * 3 + 2]);
+      const pc = new THREE.Vector3(this.pos[c * 3], this.pos[c * 3 + 1], this.pos[c * 3 + 2]);
+      const n = new THREE.Vector3().subVectors(pb, pa).cross(new THREE.Vector3().subVectors(pc, pa));
+      if (n.dot(normal) >= 0) this.idx.push(a, b, c);
+      else this.idx.push(a, c, b);
+    }
+  }
+  /** Quad from 4 corners (counter-clockwise when seen from the normal side is not required). */
+  quad(p: THREE.Vector3[], normal: THREE.Vector3, uvs: [number, number][]) {
+    const base = this.pos.length / 3;
+    p.forEach((q, i) => {
+      this.pos.push(q.x, q.y, q.z);
+      this.nor.push(normal.x, normal.y, normal.z);
+      this.uv.push(uvs[i][0], uvs[i][1]);
+    });
+    const n = new THREE.Vector3().subVectors(p[1], p[0]).cross(new THREE.Vector3().subVectors(p[2], p[0]));
+    if (n.dot(normal) >= 0) this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    else this.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  }
+  empty() {
+    return this.idx.length === 0;
+  }
+  geometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setIndex(this.idx);
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+export interface BuiltScene {
+  group: THREE.Group;
+  roomOutlines: Map<string, RoomOutline>;
+  solved: Map<string, WallSolved>;
+}
+
+export function buildScene(project: Project, opts: BuildOptions): BuiltScene {
+  const group = new THREE.Group();
+  group.name = 'building';
+  const plan = solvePlan(project, opts.levelId);
+  const faces = findFaces(project, opts.levelId);
+  const roomOutlines = new Map<string, RoomOutline>();
+  for (const r of Object.values(project.rooms)) {
+    if (r.levelId !== opts.levelId) continue;
+    const o = roomOutline(faces, r.seed);
+    if (o) roomOutlines.set(r.id, o);
+  }
+  const roomPolys = [...roomOutlines.entries()].map(([id, o]) => ({ id, poly: o.centre }));
+
+  const matFor = (key: string, fallbackId: string) => {
+    const id = surfaceMaterialId(project, key) ?? fallbackId;
+    return getMaterial(project.materials[id] ?? project.materials[fallbackId], opts.onTextureReady);
+  };
+  const addMesh = (b: MeshBuilder, key: string, fallbackId: string, info: Omit<SurfaceInfo, 'key'>) => {
+    if (b.empty()) return;
+    const mesh = new THREE.Mesh(b.geometry(), matFor(key, fallbackId));
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData.surface = { key, ...info } satisfies SurfaceInfo;
+    mesh.name = key;
+    group.add(mesh);
+    return mesh;
+  };
+
+  // ---- Walls -------------------------------------------------------------------------------
+  for (const ws of plan.walls.values()) {
+    const w = ws.wall;
+    const height = opts.cutHeight !== undefined ? Math.min(w.height, opts.cutHeight) : w.height;
+    for (const side of ['L', 'R'] as const) {
+      const s = side === 'L' ? 1 : -1;
+      const range = side === 'L' ? ws.leftRange : ws.rightRange;
+      const u0 = Math.min(range[0], range[1]);
+      const u1 = Math.max(range[0], range[1]);
+      if (u1 - u0 < 0.5) continue;
+      const roomId = roomOnSide(ws, side, roomPolys);
+      const room = roomId ? project.rooms[roomId] : undefined;
+      const wet = room ? WET.test(room.name) : false;
+      const off = mul(ws.normal, (s * w.thickness) / 2);
+      const holes: [number, number][][] = [];
+      for (const o of ws.openings) {
+        const a = Math.max(u0 + 1, o.offset - o.width / 2);
+        const b = Math.min(u1 - 1, o.offset + o.width / 2);
+        const lo = Math.max(1, o.sill);
+        const hi = Math.min(height - 1, o.sill + o.height);
+        if (b - a < 2 || hi - lo < 2) continue;
+        // Doors reach the floor: make the hole touch v=0 by using a notch in the outline instead.
+        holes.push([[a, o.sill <= 0 ? 0 : lo], [b, o.sill <= 0 ? 0 : lo], [b, hi], [a, hi]]);
+      }
+      // Door holes that touch the floor are cut out of the outline (earcut needs holes inside).
+      const floorCuts = holes.filter((h) => h[0][1] === 0).sort((p, q) => p[0][0] - q[0][0]);
+      const innerHoles = holes.filter((h) => h[0][1] !== 0);
+      const outer: [number, number][] = [[u0, 0]];
+      for (const c of floorCuts) {
+        outer.push([c[0][0], 0], [c[0][0], c[2][1]], [c[1][0], c[2][1]], [c[1][0], 0]);
+      }
+      outer.push([u1, 0], [u1, height], [u0, height]);
+      const b = new MeshBuilder();
+      const normal3 = new THREE.Vector3(ws.normal.x * s, 0, ws.normal.y * s);
+      b.polygon(
+        outer, innerHoles,
+        (u, v) => P(add(add(w.a, mul(ws.dir, u)), off), v),
+        normal3,
+        (u, v) => [(side === 'L' ? u : -u) * M, v * M],
+      );
+      addMesh(b, `wall:${w.id}:${side}`, wet ? DEFAULT_SURFACES.wetWall : DEFAULT_SURFACES.wall, {
+        kind: 'wall', id: w.id, label: `${room?.name ?? 'Outside'} wall`,
+      });
+    }
+
+    // Reveals (jambs, heads, sills) of openings, using the wall's paint.
+    const rev = new MeshBuilder();
+    const L = mul(ws.normal, w.thickness / 2);
+    const R = mul(ws.normal, -w.thickness / 2);
+    for (const o of ws.openings) {
+      const a = o.offset - o.width / 2;
+      const b2 = o.offset + o.width / 2;
+      const lo = o.sill;
+      const hi = Math.min(height, o.sill + o.height);
+      const at = (u: number, side: Vec2) => add(add(w.a, mul(ws.dir, u)), side);
+      const t = w.thickness * M;
+      // Jambs.
+      const dirN = new THREE.Vector3(ws.dir.x, 0, ws.dir.y);
+      rev.quad([P(at(a, L), lo), P(at(a, R), lo), P(at(a, R), hi), P(at(a, L), hi)], dirN, [[0, lo * M], [t, lo * M], [t, hi * M], [0, hi * M]]);
+      rev.quad([P(at(b2, L), lo), P(at(b2, R), lo), P(at(b2, R), hi), P(at(b2, L), hi)], dirN.clone().negate(), [[0, lo * M], [t, lo * M], [t, hi * M], [0, hi * M]]);
+      // Head.
+      if (hi < height - 1) {
+        rev.quad([P(at(a, L), hi), P(at(b2, L), hi), P(at(b2, R), hi), P(at(a, R), hi)], new THREE.Vector3(0, -1, 0), [[a * M, 0], [b2 * M, 0], [b2 * M, t], [a * M, t]]);
+      }
+      // Sill (windows).
+      if (lo > 0) {
+        rev.quad([P(at(a, L), lo), P(at(b2, L), lo), P(at(b2, R), lo), P(at(a, R), lo)], new THREE.Vector3(0, 1, 0), [[a * M, 0], [b2 * M, 0], [b2 * M, t], [a * M, t]]);
+      }
+    }
+    addMesh(rev, `wall:${w.id}:L`, DEFAULT_SURFACES.wall, { kind: 'reveal', id: w.id, label: 'Opening reveal' });
+
+    // Wall top (visible in cutaway / dollhouse views).
+    const top = new MeshBuilder();
+    const fp = ws.footprint.map((p) => [p.x, p.y] as [number, number]);
+    top.polygon(fp, [], (x, y) => P({ x, y }, height), new THREE.Vector3(0, 1, 0), (x, y) => [x * M, y * M]);
+    const topMesh = addMesh(top, `walltop:${w.id}`, 'concrete-screed', { kind: 'top', id: w.id, label: 'Wall top' });
+    if (topMesh) {
+      (topMesh as THREE.Mesh).material = cutMaterial(w.type === 'rc') as THREE.Material;
+      topMesh.castShadow = false;
+    }
+
+    // Free wall ends get end caps.
+    for (const end of [ws.startA, ws.endB]) {
+      if (end.degree !== 1) continue;
+      const cap = new MeshBuilder();
+      const outward = end === ws.startA ? mul(ws.dir, -1) : ws.dir;
+      cap.quad([P(end.left, 0), P(end.right, 0), P(end.right, height), P(end.left, height)], new THREE.Vector3(outward.x, 0, outward.y), [[0, 0], [w.thickness * M, 0], [w.thickness * M, height * M], [0, height * M]]);
+      addMesh(cap, `wall:${w.id}:L`, DEFAULT_SURFACES.wall, { kind: 'reveal', id: w.id, label: 'Wall end' });
+    }
+
+    // Thresholds under doors and open passages.
+    for (const o of ws.openings) {
+      if (o.sill > 0) continue;
+      const th = new MeshBuilder();
+      const a = o.offset - o.width / 2;
+      const b2 = o.offset + o.width / 2;
+      const at = (u: number, side: Vec2) => add(add(w.a, mul(ws.dir, u)), side);
+      const corners = [at(a, L), at(b2, L), at(b2, R), at(a, R)];
+      th.quad(corners.map((c) => P(c, 0)), new THREE.Vector3(0, 1, 0), corners.map((c) => [c.x * M, c.y * M] as [number, number]));
+      const roomId = roomOnSide(ws, 'L', roomPolys) ?? roomOnSide(ws, 'R', roomPolys);
+      addMesh(th, roomId ? `room:${roomId}:floor` : `threshold:${o.id}`, DEFAULT_SURFACES.floor, { kind: 'threshold', id: o.id, label: 'Threshold' });
+    }
+
+    for (const o of ws.openings) group.add(buildOpening(project, ws, o));
+  }
+
+  // ---- Floors and ceilings --------------------------------------------------------------------
+  for (const [roomId, outline] of roomOutlines) {
+    const room = project.rooms[roomId];
+    const wet = WET.test(room.name);
+    const pts = outline.inner.map((p) => [p.x, p.y] as [number, number]);
+    const floor = new MeshBuilder();
+    floor.polygon(pts, [], (x, y) => P({ x, y }, room.floorOffset), new THREE.Vector3(0, 1, 0), (x, y) => [x * M, -y * M]);
+    addMesh(floor, `room:${roomId}:floor`, wet ? DEFAULT_SURFACES.wetFloor : DEFAULT_SURFACES.floor, { kind: 'floor', id: roomId, label: `${room.name} floor` });
+    if (!opts.hideCeilings && opts.cutHeight === undefined) {
+      const ceil = new MeshBuilder();
+      ceil.polygon(pts, [], (x, y) => P({ x, y }, room.ceilingHeight), new THREE.Vector3(0, -1, 0), (x, y) => [x * M, y * M]);
+      addMesh(ceil, `room:${roomId}:ceiling`, DEFAULT_SURFACES.ceiling, { kind: 'ceiling', id: roomId, label: `${room.name} ceiling` });
+    }
+  }
+  return { group, roomOutlines, solved: plan.walls };
+}
+
+let cutMats: Record<string, THREE.MeshBasicMaterial> = {};
+function cutMaterial(structural: boolean) {
+  const k = structural ? 'rc' : 'other';
+  if (!cutMats[k]) cutMats[k] = new THREE.MeshBasicMaterial({ color: structural ? 0x4a4f57 : 0x8a8f96 });
+  return cutMats[k];
+}
+
+// ---- Doors and windows ----------------------------------------------------------------------
+
+function box(w: number, h: number, d: number, mat: THREE.Material) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+
+function buildOpening(project: Project, ws: WallSolved, o: Opening): THREE.Group {
+  const g = new THREE.Group();
+  g.name = `opening:${o.id}`;
+  const w = ws.wall;
+  const centre = add(w.a, mul(ws.dir, o.offset));
+  g.position.copy(P(centre, o.sill));
+  // Local frame: x along the wall, z along the wall normal (towards L side), y up.
+  g.rotation.y = -Math.atan2(ws.dir.y, ws.dir.x);
+  const frameMat = getMaterial(project.materials[o.frameMaterialId ?? DEFAULT_SURFACES.frame]);
+  const leafMat = getMaterial(project.materials[o.leafMaterialId ?? DEFAULT_SURFACES.doorLeaf]);
+  const W = o.width * M;
+  const H = o.height * M;
+  const T = w.thickness * M;
+  const info: SurfaceInfo = { key: `opening:${o.id}:frame`, kind: 'opening', id: o.id, label: o.kind };
+  const tag = (m: THREE.Object3D) => {
+    m.traverse((c) => (c.userData.surface = info));
+    return m;
+  };
+  if (o.kind === 'window') {
+    const f = 0.05;
+    const depth = 0.07;
+    g.add(tag(at(box(W, f, depth, frameMat), 0, f / 2, 0)));
+    g.add(tag(at(box(W, f, depth, frameMat), 0, H - f / 2, 0)));
+    g.add(tag(at(box(f, H, depth, frameMat), -W / 2 + f / 2, H / 2, 0)));
+    g.add(tag(at(box(f, H, depth, frameMat), W / 2 - f / 2, H / 2, 0)));
+    const panes = o.style === 'sliding' ? 2 : o.width > 900 ? 2 : 1;
+    for (let i = 1; i < panes; i++) g.add(tag(at(box(f * 0.8, H, depth, frameMat), -W / 2 + (W * i) / panes, H / 2, 0)));
+    const glass = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff, roughness: 0.02, transmission: 1, thickness: 0.006, ior: 1.52, transparent: true,
+      opacity: 0.15 + (1 - o.glassTransmittance) * 0.5, metalness: 0,
+    });
+    glass.userData.isGlass = true;
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(W - 2 * f, H - 2 * f), glass);
+    pane.position.set(0, H / 2, 0);
+    pane.userData.surface = info;
+    pane.userData.glassTransmittance = o.glassTransmittance;
+    g.add(pane);
+    const pane2 = pane.clone();
+    pane2.rotation.y = Math.PI;
+    g.add(pane2);
+  } else if (o.kind === 'door') {
+    const f = 0.04;
+    const depth = Math.min(T, 0.12) + 0.01;
+    // Architrave-less frame.
+    g.add(tag(at(box(f, H, depth, frameMat), -W / 2 + f / 2, H / 2, 0)));
+    g.add(tag(at(box(f, H, depth, frameMat), W / 2 - f / 2, H / 2, 0)));
+    g.add(tag(at(box(W, f, depth, frameMat), 0, H - f / 2, 0)));
+    const leafW = W - 2 * f;
+    const leafH = H - f - 0.01;
+    const lt = 0.04;
+    const sliding = o.style === 'sliding' || o.style === 'pocket';
+    if (sliding) {
+      const leaf = box(leafW / 2 + 0.05, leafH, lt, leafMat);
+      leaf.position.set(-leafW / 4, leafH / 2, T / 2 + lt);
+      g.add(tag(leaf));
+    } else {
+      // Hinged leaf, shown ajar so the room beyond stays visible.
+      const hinge = new THREE.Group();
+      const sx = o.flipX ? 1 : -1;
+      const sz = o.flipY ? -1 : 1;
+      hinge.position.set((sx * leafW) / 2, 0, (sz * T) / 2);
+      const leaf = box(leafW, leafH, lt, leafMat);
+      leaf.position.set((-sx * leafW) / 2, leafH / 2, (sz * lt) / 2);
+      hinge.add(tag(leaf));
+      const handle = box(0.12, 0.02, 0.05, getMaterial(project.materials['metal-chrome']));
+      handle.position.set(-sx * (leafW - 0.07), 1.0, sz * (lt + 0.02));
+      hinge.add(handle);
+      hinge.rotation.y = sx * sz * (70 * Math.PI) / 180;
+      g.add(hinge);
+    }
+  }
+  return g;
+}
+
+function at(m: THREE.Object3D, x: number, y: number, z: number) {
+  m.position.set(x, y, z);
+  return m;
+}
