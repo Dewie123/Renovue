@@ -15,7 +15,6 @@ interface UIState {
   selection: Selection | null;
   levelId: string;
   hideCeilings: boolean;
-  cutaway: boolean;
   /** Path-traced physically accurate rendering. */
   accurate: boolean;
   /** 3D shows the home after the renovation, before it, or the changes highlighted. */
@@ -41,7 +40,6 @@ export const useUI = create<UIState>((set) => ({
   selection: null,
   levelId: 'level-1',
   hideCeilings: true,
-  cutaway: false,
   accurate: false,
   phase: 'proposed',
   accurateQuality: 'good',

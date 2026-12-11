@@ -333,15 +333,6 @@ input.numfield { font-variant-numeric: tabular-nums; }
   .pb-btn:not(.icon) { padding: 2px 5px; }
   .pb-seg button { padding: 0 6px; }
 }
-/* 3D camera strip, floating at the top-left of the 3D view. */
-.cam-strip {
-  position: absolute; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 2px; padding: 4px;
-  background: #1e1f22e6; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px #0006;
-}
-.cam-strip button { width: 52px; height: 26px; padding: 0; background: transparent; border: 1px solid transparent; border-radius: 5px; color: #cfd3d8; font-size: 11.5px; }
-.cam-strip button:hover { background: var(--panel2); border-color: var(--line); }
-.cam-strip button.on { background: #1d2f4a; border-color: #2f5590; color: #fff; }
-.cam-sep { height: 1px; background: var(--line); margin: 3px 4px; }
 
 /* Scrollbars: slim, dark and rounded to match the UI (Electron/Chromium). The thumb is faint
    until the scrolling area is hovered, and the track is invisible. */

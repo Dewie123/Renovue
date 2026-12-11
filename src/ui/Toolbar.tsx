@@ -99,7 +99,6 @@ export function Toolbar() {
           { label: 'Walk at eye height', checked: ui.navMode === 'walk', onClick: () => ui.set({ navMode: ui.navMode === 'walk' ? 'orbit' : 'walk' }) },
           { heading: '3D show' },
           { label: 'Ceilings', checked: !ui.hideCeilings, onClick: () => ui.set({ hideCeilings: !ui.hideCeilings }) },
-          { label: 'Cutaway walls at 1.2 m', checked: ui.cutaway, onClick: () => ui.set({ cutaway: !ui.cutaway }) },
         ] as Item[] : []),
       ],
     },

@@ -13,7 +13,7 @@ export function Viewport3D() {
   const [stats, setStats] = useState<ViewportStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const project = useProject((s) => s.project);
-  const { levelId, hideCeilings, cutaway, navMode, accurate, accurateQuality, phase, select, set } = useUI();
+  const { levelId, hideCeilings, navMode, accurate, accurateQuality, phase, select, set } = useUI();
 
   useEffect(() => {
     if (!host.current) return;
@@ -36,8 +36,8 @@ export function Viewport3D() {
   }, []);
 
   useEffect(() => {
-    vp.current?.update(project, { levelId, hideCeilings, cutHeight: cutaway ? 1200 : undefined, phase });
-  }, [project, levelId, hideCeilings, cutaway, phase]);
+    vp.current?.update(project, { levelId, hideCeilings, phase });
+  }, [project, levelId, hideCeilings, phase]);
 
   useEffect(() => {
     if (vp.current && vp.current.getNavMode() !== navMode) vp.current.setNavMode(navMode);
@@ -85,10 +85,12 @@ export function Viewport3D() {
   const bar = (
     <PaneBar
       title="3D view" pane="3d"
-      right={<>
+      left={<>
+        <button className="pb-btn" onClick={() => vp.current?.standardView('top')} title="Top view: look straight down">Top</button>
+        <Toggle on={navMode === 'walk'} onClick={() => set({ navMode: navMode === 'walk' ? 'orbit' : 'walk' })} title="Walk through at eye height: W A S D to move, drag to look">Walk</Toggle>
         <Toggle on={!hideCeilings} onClick={() => set({ hideCeilings: !hideCeilings })} title="Show ceilings (false ceilings, coves)">Ceilings</Toggle>
-        <Toggle on={cutaway} onClick={() => set({ cutaway: !cutaway })} title="Cut walls at 1.2 m to see into rooms">Cutaway</Toggle>
-        <Sep />
+      </>}
+      right={<>
         <Segmented
           value={phase} onChange={(v) => set({ phase: v })} title="Which version of the home to show"
           options={[
@@ -136,11 +138,6 @@ export function Viewport3D() {
           {vp.current?.isAccurateFromAbove() && <div className="sub">Viewed from above the ceiling: daylight may enter through the open top. Use Walk or an interior view for true results.</div>}
         </div>
       )}
-      {/* Camera controls float inside the view so the header stays one line in split layout. */}
-      <div className="cam-strip" role="toolbar" aria-label="3D camera">
-        <button onClick={() => vp.current?.standardView('top')} title="Top view: look straight down">Top</button>
-        <button className={navMode === 'walk' ? 'on' : ''} aria-pressed={navMode === 'walk'} onClick={() => set({ navMode: navMode === 'walk' ? 'orbit' : 'walk' })} title="Walk through at eye height: W A S D, drag to look">Walk</button>
-      </div>
       {navMode === 'walk' && <div className="viewport-hint">Walk: W A S D / arrows to move, drag to look, Shift to go faster</div>}
     </div>
     </div>
