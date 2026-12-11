@@ -1,6 +1,6 @@
 {
   "name": "renovue",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Accurate, to-scale 3D renovation visualiser for Singapore homes",
   "type": "module",
