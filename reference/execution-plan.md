@@ -1,0 +1,181 @@
+# Realistic 3D view: execution plan
+
+The working plan for making Renovue's 3D view realistic and for the four themed sample homes.
+Read this before starting each stage and tick items off as they land, so the work stays on track.
+The design briefs for the themes are in [themes.md](themes.md).
+
+## Goal
+
+A homeowner or interior designer draws their floor plan in the 2D plan and sees, in the 3D view,
+what the home will really look like. The 3D view must carry the **feel** of a design: its light,
+its materials and its mood. Target quality: the reference renders the owner supplied (an offline
+interior render of a living room, and the four theme images).
+
+## Decisions already made (do not reopen without the owner)
+
+| Topic | Decision |
+|---|---|
+| Live view and stills | Both matter. The live view must look realistic while orbiting and walking; a final still must look better again. |
+| Render photo | Only when the user deliberately asks: a button, a confirmation, a progress bar, then a viewer with download. It may take long if needed. The old always-on "Accurate" mode stays removed (it was slow, noisy and not good enough). |
+| Hardware | The live view must run on ordinary laptops without a dedicated graphics card: quality scales automatically. |
+| Daylight | Time-of-day control comes back with a new engine (the old shadows and window light were not realistic enough). Users set which way the home faces with a compass. |
+| Furniture | Loose furniture is allowed, listed in the Carpentry panel. As much variety as possible by default. |
+| Skirting | Settings exist but only under a selected room; make skirting clickable and add profiles. |
+| Sample presets | Delete the seeded preset. Create four themed presets, each a different HDB size: Wabi-sabi Japandi 2-room, Warm Modern Vintage 3-room, Modern Organic 4-room, Contemporary Luxury 5-room. Layouts follow real HDB floor plans. |
+| Themes | Capture the feel, vibe and theme. Furniture and layout need not copy the reference images. |
+| 3D bar | No new controls on the 3D pane bar (it is sized to fit one row). New controls go in the Camera popover, menus or panels. |
+
+## How to work
+
+- **One stage at a time, in order.** Each stage ends with: type check clean, tests passing, a
+  before / after screenshot set, a commit, a push and a Test release.
+- **Judge by pictures.** Every rendering change is checked with fixed camera views in the sample
+  home (scripts in the session scratchpad drive Chrome with WebGPU). Keep the same views across
+  stages so progress is comparable. Look at each screenshot before claiming an improvement.
+- **Measure speed.** Record frames per second before and after each effect (Developer Readouts).
+  Nothing ships that makes orbiting stutter on the development PC; the light quality tier must
+  hold on integrated graphics.
+- **Commits:** written as the owner, verbose and precise, no assistant attribution lines.
+- **Versions:** plain vX.Y.Z. Small change: `pnpm release:test`. Large change (most stages here):
+  `pnpm release:test -- --bump minor`. Never bump the first number.
+- **Old files keep opening.** Any change to the project format gets a migration and a test.
+- **Compare view** creates its own viewports: check it after every rendering change.
+- **Other sessions** may be editing UI files. Tell them before touching `uiStore.ts`, `app.css`,
+  `Inspector.tsx`, `Plan2D.tsx`; pull before each stage.
+- **READMEs** (this repo and renovue-releases) are updated with each stage.
+- **Free only.** No paid assets, services or licences. Third-party models and textures must be
+  public domain (CC0) and recorded in a credits file.
+
+## Stage 1: live view realism and visual fixes
+
+The largest visible jump. Everything here helps every later stage.
+
+- [ ] 1.1 **Baseline.** Fixed camera views of the sample home (living room two ways, kitchen,
+      bedroom, bathroom, a top view), screenshots and frame rates saved as the "before" set.
+- [ ] 1.2 **Post-processing pipeline.** Move the viewport to a render pipeline that can run
+      screen effects (three.js ships these for WebGPU). Must also work in the compare panes and
+      for thumbnails / exports.
+- [ ] 1.3 **Ambient occlusion**: soft darkening in corners, under carpentry, where walls meet
+      floor and ceiling.
+- [ ] 1.4 **Bounce light**: replace the single flat ambient value with screen-space indirect
+      light, so colour and brightness spread between surfaces. Keep a low flat term as a floor.
+- [ ] 1.5 **Reflections**: an environment for glossy materials plus screen-space reflections on
+      floors, glass and stone, scaled by each material's roughness.
+- [ ] 1.6 **Exposure and tone**: white paint must read as white. Re-tune auto exposure (it meters
+      to mid-grey today) and the default tone curve; check dark and bright schemes.
+- [ ] 1.7 **Light fittings that look lit**: glowing lamp surfaces, bloom on bright sources,
+      visible pools and scallops on walls from downlights.
+- [ ] 1.8 **Shadows**: softer, steadier shadows; remove obvious light leaks; make the 10-shadow
+      budget less visible (choose which lights cast by importance to the current view).
+- [ ] 1.9 **Smooth edges**: temporal anti-aliasing so thin lines and textures stop shimmering.
+- [ ] 1.10 **Quality tiers**: High (all effects), Medium, Low (no screen-space bounce or
+      reflections). Chosen automatically from the graphics adapter and measured frame time, with a
+      manual override in Settings.
+- [ ] 1.11 **Outside the windows**: a sky / backdrop instead of the app's checkerboard, in the
+      live view (the transparent background stays for top-down "drawing" views if it reads better).
+- [ ] 1.12 **Skirting**: clickable in 3D and plan to open its settings; profiles (flat, bevelled,
+      shadow gap, none); clean returns at openings and corners instead of a raw stub.
+- [ ] 1.13 **Small geometry fixes**: door frames with real depth and colour, softened edges on
+      carpentry, anything else that the baseline screenshots show breaking the illusion.
+- [ ] 1.14 **Material pass**: plank and tile scale, colour saturation, roughness values of the
+      default finishes so they look like their real counterparts.
+
+*Done when:* the baseline views look clearly more real side by side, whites are white, no
+checkerboard is visible from inside, orbiting is smooth on High, Low runs acceptably with effects
+off, compare view and exports still work. Release as a middle-number bump.
+
+## Stage 2: daylight
+
+- [ ] 2.1 Sun position for Singapore from date and time (code exists; re-check it).
+- [ ] 2.2 Sun shadows that are sharp near the window and soften with distance, sized to the home.
+- [ ] 2.3 Sky light entering through the glass as a real sky, replacing the per-window spotlights.
+- [ ] 2.4 Sunlit patches bounce light back into the room (works with 1.4).
+- [ ] 2.5 Sky and weather: sunny, partly cloudy, overcast; warm low sun in the morning and evening;
+      night.
+- [ ] 2.6 Compass: set which way the home faces on the plan.
+- [ ] 2.7 Controls: time-of-day slider and weather in the Camera popover (not the 3D bar); each
+      preset stores its own default time and weather.
+- [ ] 2.8 Daylight on by default, so a newly drawn plan with no fittings already looks good.
+- [ ] 2.9 Curtains and blinds filter light (sheers glow, heavy curtains block).
+
+*Done when:* a sunlit room shows a believable sun patch with soft-edged shadows, an overcast room
+is evenly and softly lit, evening shows warm fittings against a dark window, and the owner's
+earlier complaint (unrealistic shadows and window light) no longer applies.
+
+## Stage 3: furniture, decor and materials
+
+- [ ] 3.1 **Survey free model libraries** (public domain only): what exists for sofas, chairs,
+      beds, tables, lamps, plants, decor; file sizes; record licences. Decide per item: ready-made
+      model or built in code.
+- [ ] 3.2 **Catalogue structure**: furniture groups inside the Carpentry panel (Seating, Tables,
+      Beds, Storage, Lighting pieces, Rugs and curtains, Decor, Plants), with thumbnails, placing,
+      rotating, resizing where it makes sense, and material slots.
+- [ ] 3.3 **Build the pieces** listed under "Shared catalogue and material gaps" in themes.md,
+      most-used first, then the theme-specific ones.
+- [ ] 3.4 **Materials**: travertine, marble, onyx (plus a backlit version), split-face stone,
+      plaster, microcement, walnut, oak, ash, bouclé, velvet, leather, linen, jute, brass / bronze,
+      tinted glass, paper. Fabric needs a soft sheen, not a plastic one.
+- [ ] 3.5 **Lamps are lights**: a table lamp, pendant or lantern placed from the catalogue also
+      lights the room.
+- [ ] 3.6 **Exports**: loose furniture is left out of carpentry quantities and costs (listed
+      separately if at all).
+- [ ] 3.7 Project format: migration and tests for any new fields.
+
+*Done when:* each theme's "needs from the catalogue" and "needs from the material library" lists
+in themes.md can be satisfied from the defaults.
+
+## Stage 4: Render photo
+
+- [ ] 4.1 **Trial first.** Build the smallest still renderer that handles the sample living room
+      with fittings and daylight; measure time and quality on the RTX 4070 Ti; show the owner the
+      result against the live view. Decide the engine from that evidence.
+- [ ] 4.2 Engine: light sampled deliberately (small bright fittings, windows), all material types
+      supported, denoising guided by surface colour and direction.
+- [ ] 4.3 Flow: Render photo → choose size and quality → confirm → progress bar with time
+      remaining and cancel → viewer → download.
+- [ ] 4.4 Photos kept with the project so they can be viewed again later.
+- [ ] 4.5 Fallback when the machine cannot run it: explain plainly, offer a high-quality capture
+      of the live view instead.
+
+*Done when:* a still of the sample living room stands next to the owner's reference render without
+embarrassment: soft bounce light, no noise, correct materials.
+
+## Stage 5: four themed sample homes
+
+- [ ] 5.1 **Research** real HDB floor plans for 2-room Flexi, 3-room, 4-room and 5-room flats:
+      room arrangement, typical dimensions, door and window positions, household shelter, service
+      yard. Research each style from written sources to back up the briefs.
+- [ ] 5.2 Draw the four layouts to scale as presets (walls, doors, windows, rooms).
+- [ ] 5.3 Finish, furnish and light each one from its brief in themes.md: every room, not only
+      the living room.
+- [ ] 5.4 Set each preset's default camera, time of day and weather; capture its thumbnail.
+- [ ] 5.5 Delete the old seeded preset; the sample opens on one of the four.
+- [ ] 5.6 **Theme check** for each: with the label hidden, does the view read as its theme and
+      feel like its reference? Compare side by side with the reference image and fix what is off
+      (palette, materials, light, clutter level) before calling it done.
+- [ ] 5.7 Compare view across the four works and looks good.
+
+*Done when:* the four presets each pass the theme check in the live view, and a Render photo of
+each is good enough to show a client.
+
+## Known risks and open questions
+
+- **Screen-space bounce and reflections have limits.** They only know what is on screen, so they
+  can flicker or miss light from behind the camera. If the live view cannot reach the needed
+  quality this way, the fallback is to pre-compute the lighting once per design change (baked
+  light). Decide after 1.4 with screenshots, not in advance.
+- **Shader limits.** WebGPU allows 16 texture samplers per material stage; the current code
+  already budgets shadows around this. New effects must fit or be restructured.
+- **Performance on laptops** is unmeasured. Stage 1.10 needs a real integrated-graphics test, or
+  at least a throttled one.
+- **Render photo engine** is undecided until the trial (4.1). Time per photo is unknown.
+- **Free model availability** is unverified. Anything not clearly public domain is built in code.
+- **Installer size** grows with models and textures; keep an eye on it and compress.
+- **Fabric and plants** are the hardest things to make look real; expect iteration.
+
+## Progress log
+
+Add a line when a stage item lands or a decision changes.
+
+- 2026-12-12: Plan written. Theme briefs written (themes.md). No code changed yet; waiting for the
+  owner's go-ahead to start stage 1.

@@ -14,3 +14,10 @@ __pycache__/
 .venv/
 /tmp/
 .claude/worktrees/
+
+# Third-party reference images: kept on this PC, not committed
+reference/*.jpg
+reference/*.jpeg
+reference/*.jfif
+reference/*.png
+reference/*.webp
