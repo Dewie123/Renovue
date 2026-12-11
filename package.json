@@ -12,7 +12,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "electron": "electron ."
+    "electron": "electron .",
+    "dist": "pnpm build && electron-builder --win nsis",
+    "dist:dir": "pnpm build && electron-builder --win --dir"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -42,10 +44,49 @@
     "@vitejs/plugin-react": "^6.3.1",
     "concurrently": "^10.1.0",
     "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "playwright": "^1.66.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2",
     "wait-on": "^9.5.1"
+  },
+  "author": "Dewie123",
+  "build": {
+    "appId": "com.dewie123.renoview",
+    "productName": "3Drenoview",
+    "copyright": "Copyright © 2026 Dewie123",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "3Drenoview"
+    },
+    "fileAssociations": [
+      {
+        "ext": "json",
+        "name": "3Drenoview project",
+        "description": "3Drenoview project",
+        "role": "Editor"
+      }
+    ]
   }
 }

@@ -12,7 +12,7 @@ export function Viewport3D() {
   const [stats, setStats] = useState<ViewportStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const project = useProject((s) => s.project);
-  const { levelId, hideCeilings, cutaway, navMode, ortho, accurate, accurateQuality, select } = useUI();
+  const { levelId, hideCeilings, cutaway, navMode, ortho, accurate, accurateQuality, phase, select } = useUI();
 
   useEffect(() => {
     if (!host.current) return;
@@ -35,8 +35,8 @@ export function Viewport3D() {
   }, []);
 
   useEffect(() => {
-    vp.current?.update(project, { levelId, hideCeilings, cutHeight: cutaway ? 1200 : undefined });
-  }, [project, levelId, hideCeilings, cutaway]);
+    vp.current?.update(project, { levelId, hideCeilings, cutHeight: cutaway ? 1200 : undefined, phase });
+  }, [project, levelId, hideCeilings, cutaway, phase]);
 
   useEffect(() => {
     if (vp.current && vp.current.getNavMode() !== navMode) vp.current.setNavMode(navMode);

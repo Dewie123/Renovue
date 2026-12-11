@@ -4,7 +4,7 @@ import CameraControls from 'camera-controls';
 import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
 import { ceilingHeightAt, stripLights } from '../geometry/custom3d';
 import type { Project } from '../model/types';
-import { buildScene, type BuiltScene, type SurfaceInfo } from '../geometry/build3d';
+import { buildScene, setOverlayExposure, type BuiltScene, type SurfaceInfo } from '../geometry/build3d';
 import { roomOnSide } from '../geometry/plan';
 import { autoEv100, buildLights, estimateIndoorLux, exposureFromEv, sunState, whiteBalanceK } from './lighting';
 import { SG } from '../model/presets';
@@ -32,6 +32,7 @@ export interface ViewOptions {
   levelId: string;
   hideCeilings: boolean;
   cutHeight?: number;
+  phase?: 'proposed' | 'existing' | 'changes';
 }
 
 export interface ViewportStats {
@@ -319,6 +320,7 @@ export class Viewport {
   private applyEv(ev: number) {
     this.stats.ev100 = ev;
     this.renderer.toneMappingExposure = exposureFromEv(ev);
+    setOverlayExposure(this.renderer.toneMappingExposure);
     const bg = this.scene.background as THREE.Color | null;
     if (bg?.isColor) bg.copy(this.skyBase).multiplyScalar(1 / this.renderer.toneMappingExposure);
     this.needsRender = true;

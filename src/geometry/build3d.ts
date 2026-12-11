@@ -18,6 +18,8 @@ export interface BuildOptions {
   hideCeilings: boolean;
   /** Cut walls at this height (mm) for a plan-style cutaway; undefined = full height. */
   cutHeight?: number;
+  /** proposed = after renovation; existing = before (no new walls / customisations); changes = proposed + ghosts. */
+  phase?: 'proposed' | 'existing' | 'changes';
   onTextureReady?: () => void;
 }
 
@@ -42,8 +44,9 @@ export interface BuiltScene {
 export function buildScene(project: Project, opts: BuildOptions): BuiltScene {
   const group = new THREE.Group();
   group.name = 'building';
-  const plan = solvePlan(project, opts.levelId);
-  const faces = findFaces(project, opts.levelId);
+  const view = opts.phase === 'existing' ? 'existing' : 'proposed';
+  const plan = solvePlan(project, opts.levelId, view);
+  const faces = findFaces(project, opts.levelId, view);
   const roomOutlines = new Map<string, RoomOutline>();
   for (const r of Object.values(project.rooms)) {
     if (r.levelId !== opts.levelId) continue;
@@ -188,7 +191,7 @@ export function buildScene(project: Project, opts: BuildOptions): BuiltScene {
     }
   }
   // ---- Renovation customisations ---------------------------------------------------------
-  buildCustomisations({
+  if (view === 'proposed') buildCustomisations({
     project, levelId: opts.levelId, roomOutlines, solved: plan.walls,
     matFor: (key, fallback) => matFor(key, fallback) as THREE.Material,
     hideCeilings: opts.hideCeilings, cutHeight: opts.cutHeight,
@@ -199,7 +202,8 @@ export function buildScene(project: Project, opts: BuildOptions): BuiltScene {
     const r = roomPolys.find((rp) => pointInPolygon(p, rp.poly));
     return r ? project.rooms[r.id].floorOffset : 0;
   };
-  group.add(buildElectrical(project, opts.levelId, plan.walls, floorOf));
+  if (view === 'proposed') group.add(buildElectrical(project, opts.levelId, plan.walls, floorOf));
+  if (opts.phase === 'changes') group.add(buildPhaseGhosts(project, opts.levelId));
   return { group, roomOutlines, solved: plan.walls };
 }
 
@@ -384,4 +388,34 @@ function buildWindow(
 function at(m: THREE.Object3D, x: number, y: number, z: number) {
   m.position.set(x, y, z);
   return m;
+}
+
+const ghostDemolish = new THREE.MeshBasicMaterial({ color: 0xe5484d, transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false });
+const ghostNew = new THREE.MeshBasicMaterial({ color: 0x2fbf71, transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false });
+
+/** Overlays are display colours: undo the camera exposure so they read the same at any EV. */
+export function setOverlayExposure(exposure: number) {
+  const k = 1 / Math.max(1e-6, exposure);
+  ghostDemolish.color.setHex(0xe5484d).multiplyScalar(k * 0.6);
+  ghostNew.color.setHex(0x2fbf71).multiplyScalar(k * 0.6);
+}
+
+/** Changes view: walls to be hacked as red ghosts, new walls wrapped in a green tint. */
+function buildPhaseGhosts(project: Project, levelId: string): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'phase-ghosts';
+  for (const w of Object.values(project.walls)) {
+    if (w.levelId !== levelId || w.phase === 'existing') continue;
+    const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+    if (len < 1) continue;
+    const grow = w.phase === 'new' ? 6 : 0;
+    const m = new THREE.Mesh(new THREE.BoxGeometry((len + grow) * M, (w.height + grow) * M, (w.thickness + grow) * M), w.phase === 'new' ? ghostNew : ghostDemolish);
+    m.position.set(((w.a.x + w.b.x) / 2) * M, ((w.height + grow) / 2) * M, ((w.a.y + w.b.y) / 2) * M);
+    m.rotation.y = -Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x);
+    m.userData.surface = { key: `wall:${w.id}:L`, kind: 'wall', id: w.id, label: w.phase === 'new' ? 'New wall' : 'Wall to be hacked' } satisfies SurfaceInfo;
+    m.userData.isGhost = true;
+    m.renderOrder = 2;
+    g.add(m);
+  }
+  return g;
 }

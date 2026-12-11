@@ -18,6 +18,8 @@ interface UIState {
   cutaway: boolean;
   /** Path-traced physically accurate rendering. */
   accurate: boolean;
+  /** 3D shows the home after the renovation, before it, or the changes highlighted. */
+  phase: 'proposed' | 'existing' | 'changes';
   accurateQuality: 'draft' | 'good' | 'best';
   layout: 'split' | 'plan' | '3d';
   navMode: 'orbit' | 'walk';
@@ -42,6 +44,7 @@ export const useUI = create<UIState>((set) => ({
   hideCeilings: true,
   cutaway: false,
   accurate: false,
+  phase: 'proposed',
   accurateQuality: 'good',
   layout: 'split',
   navMode: 'orbit',

@@ -84,9 +84,13 @@ export interface PlanSolution {
   nodes: { point: Vec2; degree: number }[];
 }
 
-export function solvePlan(project: Project, levelId?: string): PlanSolution {
+/** Which walls exist in a view: after the renovation (default) or before it. */
+export type PhaseView = 'proposed' | 'existing';
+const inPhase = (w: Wall, view: PhaseView) => (view === 'existing' ? w.phase !== 'new' : w.phase !== 'demolish');
+
+export function solvePlan(project: Project, levelId?: string, view: PhaseView = 'proposed'): PlanSolution {
   const walls = Object.values(project.walls).filter((w) => !levelId || w.levelId === levelId);
-  const visible = walls.filter((w) => w.phase !== 'demolish');
+  const visible = walls.filter((w) => inPhase(w, view));
   const nodes = nodeIndex(visible);
   const corners = new Map<string, { a?: WallEnd; b?: WallEnd }>();
   const nodeList: PlanSolution['nodes'] = [];
@@ -151,9 +155,9 @@ export interface RoomOutline {
 
 interface HalfEdge { from: string; to: string; wallId: string; angle: number; used: boolean }
 
-export function findFaces(project: Project, levelId?: string): RoomOutline[] {
+export function findFaces(project: Project, levelId?: string, view: PhaseView = 'proposed'): RoomOutline[] {
   const walls = Object.values(project.walls).filter(
-    (w) => (!levelId || w.levelId === levelId) && w.phase !== 'demolish' && dist(w.a, w.b) > 1,
+    (w) => (!levelId || w.levelId === levelId) && inPhase(w, view) && dist(w.a, w.b) > 1,
   );
   const pts = new Map<string, Vec2>();
   const out = new Map<string, HalfEdge[]>();
