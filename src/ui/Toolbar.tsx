@@ -72,7 +72,7 @@ export function Toolbar() {
         { label: 'Redo', shortcut: 'Ctrl+Y', disabled: !future.length, onClick: redo },
         { sep: true },
         {
-          label: 'Version history', shortcut: 'Ctrl+Alt+Shift+H', checked: ui.historyOpen,
+          label: 'History', shortcut: 'Ctrl+Alt+Shift+H', checked: ui.historyOpen,
           title: 'See every version of this project, preview any of them and restore it',
           onClick: () => { if (ui.historyOpen) useProject.getState().previewVersion(null); ui.set({ historyOpen: !ui.historyOpen }); },
         },

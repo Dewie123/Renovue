@@ -1,4 +1,4 @@
-// Version history (Edit → Version history): a permanent, append-only timeline of every change to
+// Version history (Edit → History): a permanent, append-only timeline of every change to
 // the project, saved in the .reno file. Unlike the undo stack it never forgets: Ctrl+Z, Ctrl+Y and
 // restoring an old version are themselves recorded as steps, so any state the project has been in
 // stays reachable.

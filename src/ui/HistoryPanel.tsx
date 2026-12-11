@@ -1,4 +1,4 @@
-// Version history (Edit → Version history), in the style of Google Docs: the project's versions,
+// History (Edit → History), in the style of Google Docs: the project's versions,
 // newest first under date headings, each expandable into its individual steps. Clicking a version
 // or step previews it in the plan and 3D view with its changes outlined; "Restore this version"
 // makes it the current design as a new step, so nothing is ever lost.
@@ -90,11 +90,11 @@ export function HistoryPanel() {
 
   let lastDay = '';
   return (
-    <aside className="inspector history-panel" aria-label="Version history">
+    <aside className="inspector history-panel" aria-label="History">
       <header className="hist-head">
         <History size={16} />
-        <h2>Version history</h2>
-        <button className="icon-btn" onClick={close} title="Close version history (Esc)" aria-label="Close"><X size={16} /></button>
+        <h2>History</h2>
+        <button className="icon-btn" onClick={close} title="Close history (Esc)" aria-label="Close"><X size={16} /></button>
       </header>
       <div className="hist-tools">
         <label className="check"><input type="checkbox" checked={ui.historyHighlight} onChange={(e) => ui.set({ historyHighlight: e.target.checked })} /> Highlight changes</label>
