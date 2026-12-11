@@ -79,6 +79,7 @@ export function Viewport3D() {
       const c = useProject.getState().project.ceilings[info.id];
       if (c) select({ type: 'room', id: c.roomId });
     }
+    else if (info.kind === 'builtin') select({ type: 'builtin', id: info.id, key: info.key });
     else select({ type: 'surface', id: info.id, key: info.key });
   };
 

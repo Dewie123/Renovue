@@ -36,7 +36,7 @@ export function App() {
         ui.select(null);
       } else if (!ctrl && ui.navMode !== 'walk') {
         const map: Record<string, Parameters<typeof ui.setTool>[0]> = {
-          v: 'select', w: 'wall', r: 'room', d: 'door', n: 'window', l: 'light', e: 'electrical', m: 'measure',
+          v: 'select', w: 'wall', r: 'room', d: 'door', n: 'window', l: 'light', e: 'electrical', m: 'measure', b: 'builtin',
         };
         const tool = map[e.key.toLowerCase()];
         if (tool) ui.setTool(tool);

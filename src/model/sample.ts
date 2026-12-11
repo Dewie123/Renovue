@@ -1,5 +1,5 @@
 // A sample 2-bedroom-style flat used for first launch and as the golden test scene.
-import type { Ceiling, ElectricalKind, ElectricalPoint, Light, Opening, Project, Room, Wall, WallFeature, WindowTreatment } from './types';
+import type { BuiltIn, Ceiling, ElectricalKind, ElectricalPoint, Light, Opening, Project, Room, Wall, WallFeature, WindowTreatment } from './types';
 import { DEFAULT_MATERIALS, ELECTRICAL_PRESETS, LIGHT_PRESETS, OPENING_DEFAULTS, SG, SKIRTING_DEFAULT, WALL_PRESETS } from './presets';
 
 const L1 = 'level-1';
@@ -86,17 +86,17 @@ function electrical(): Record<string, ElectricalPoint> {
     mk('e-liv-tv', 'tv', 'w-mid-t', 1500, 'L', 1100, [], 'TV'),
     mk('e-liv-tvs', 'socket-13a-twin', 'w-mid-t', 1500, 'L', 1250),
     mk('e-liv-data', 'data', 'w-mid-t', 1500, 'L', 300),
-    mk('e-liv-ac', 'aircon', 'w-top-l', 4500, 'L'),
+    mk('e-liv-ac', 'aircon', 'w-top-l', 4850, 'L'), // beside the fan coil, clear of the curtain stack
     mk('e-liv-s2', 'socket-usb', 'w-bot-l', 1500, 'L'),
     // Bedroom
     mk('e-bed-sw', 'switch-1g', 'w-mid-t', 2420, 'R', undefined, ['l-bed-1'], 'Bedroom light'),
     mk('e-bed-s1', 'socket-usb', 'w-right-t', 900, 'L', 600, [], 'Bedside'),
     mk('e-bed-s2', 'socket-usb', 'w-right-t', 2900, 'L', 600, [], 'Bedside'),
-    mk('e-bed-ac', 'aircon', 'w-top-r', 3400, 'L'),
+    mk('e-bed-ac', 'aircon', 'w-top-r', 3800, 'L'),
     // Kitchen
     mk('e-kit-sw', 'switch-1g', 'w-mid-b', 2350, 'R', undefined, ['l-kit-1', 'l-kit-2'], 'Kitchen lights'),
-    mk('e-kit-s1', 'socket-13a-twin', 'w-bath', 1300, 'L', 1100, [], 'Counter'),
-    mk('e-kit-s2', 'socket-13a-twin', 'w-bath', 2600, 'L', 1100, [], 'Counter'),
+    mk('e-kit-s1', 'socket-13a-twin', 'w-bath', 900, 'L', 1100, [], 'Counter'), // prep area, clear of the hob and sink
+    mk('e-kit-s2', 'socket-13a-twin', 'w-bath', 1350, 'L', 1100, [], 'Counter'),
     mk('e-kit-ck', 'cooker', 'w-bath', 1950, 'L', 300, [], 'Hob'),
     mk('e-kit-wh', 'water-heater', 'w-cross-l', 1700, 'L', undefined, [], 'Bath water heater'),
     // Bathroom (switch outside, in the bedroom)
@@ -140,6 +140,45 @@ function treatments(): Record<string, WindowTreatment> {
   return Object.fromEntries(list.map((t) => [t.id, t]));
 }
 
+
+function builtins(): Record<string, BuiltIn> {
+  // Positions are the back-left corner on the finished wall face (see builtinSchema.ts);
+  // rotation turns the width axis: 0 = +x, 90 = +y, 180 = −x, −90 = −y (plan, y down).
+  const mk = (
+    id: string, kind: BuiltIn['kind'], name: string, x: number, y: number, rotation: number,
+    width: number, depth: number, height: number, elevation: number, wallId: string, side: 'L' | 'R',
+    params: BuiltIn['params'] = {}, materials: BuiltIn['materials'] = {},
+  ): BuiltIn => ({ id, levelId: L1, kind, name, position: { x, y }, rotation, width, depth, height, elevation, wallId, side, materials, params, phase: 'new' });
+  const kitchenFronts = { front: 'laminate-sage', plinth: 'laminate-sage', handle: 'metal-brass' };
+  const list: BuiltIn[] = [
+    // Kitchen: I-run on the bathroom partition (face x = 6955), counter at 900 so the splashback
+    // (900–1500) starts at the worktop. Gas hob over the cooker point, oven under, sink by the window.
+    mk('b-kit-base', 'kitchen-base', 'Kitchen base run', 6955, 4400, 90, 2500, 600, 900, 0, 'w-bath', 'L',
+      { hob: 'gas-3', hobAt: 1350, ovenUnder: true, sink: 'single', sinkAt: 2100, sinkMount: 'undermount', drawerUnits: 1, handle: 'bar' },
+      { ...kitchenFronts, top: 'quartz-calacatta' }),
+    mk('b-kit-wall1', 'kitchen-wall', 'Wall cabinets', 6955, 4400, 90, 900, 350, 700, 1500, 'w-bath', 'L', { handle: 'bar', led: true }, kitchenFronts),
+    mk('b-kit-hood', 'cooker-hood', 'Cooker hood', 6955, 5300, 90, 900, 500, 1000, 1550, 'w-bath', 'L', { style: 'chimney' }),
+    mk('b-kit-wall2', 'kitchen-wall', 'Wall cabinets (dish rack)', 6955, 6200, 90, 700, 350, 700, 1500, 'w-bath', 'L', { handle: 'bar', dishRack: true, led: true }, kitchenFronts),
+    // Fridge in a housing against the living-room partition, clear of the kitchen opening.
+    mk('b-kit-fridge', 'fridge', 'Fridge housing', 5045, 4600, -90, 700, 700, 2200, 0, 'w-mid-b', 'R', { fridgeHeight: 1800, panels: true, handle: 'bar' }, kitchenFronts),
+    // Bedroom: full-height swing wardrobe with a top cabinet on the partition to the kitchen.
+    mk('b-bed-wardrobe', 'wardrobe', 'Wardrobe', 7570, 3755, 180, 1700, 600, 2600, 0, 'w-cross-l', 'R', { doors: 'swing', topCabinet: 450, handle: 'bar' }, { front: 'laminate-oak', plinth: 'laminate-oak', handle: 'metal-black' }),
+    mk('b-bed-ac', 'aircon', 'Bedroom fan coil', 7800, 100, 0, 900, 230, 300, 2030, 'w-top-r', 'L'),
+    // Living: floating TV console under the fluted feature wall, shoe cabinet by the main door.
+    mk('b-liv-tv', 'tv-console', 'TV console', 4943, 600, 90, 1800, 400, 350, 250, 'w-mid-t', 'L', { floating: true, niche: true, handle: 'none' }, { front: 'laminate-walnut', carcass: 'laminate-walnut' }),
+    mk('b-liv-shoe', 'shoe-cabinet', 'Shoe cabinet', 100, 6880, -90, 900, 380, 1100, 150, 'w-left', 'L', { handle: 'jpull' }, { front: 'laminate-white', top: 'laminate-oak' }),
+    mk('b-liv-ac', 'aircon', 'Living fan coil', 3900, 100, 0, 850, 230, 300, 2050, 'w-top-l', 'L'),
+    // Bathroom (floor −30): vanity + mirror cabinet and wall-hung WC on the partition, shower at the end.
+    mk('b-bath-vanity', 'vanity', 'Vanity', 7045, 4700, -90, 800, 480, 500, 350, 'w-bath', 'R', { basin: 'vessel', fronts: 'drawers', handle: 'jpull' }, { front: 'laminate-oak' }),
+    mk('b-bath-mirror', 'mirror-cabinet', 'Mirror cabinet', 7045, 4700, -90, 800, 140, 700, 1150, 'w-bath', 'R', { led: true }),
+    mk('b-bath-wc', 'wc', 'WC', 7045, 5440, -90, 380, 540, 400, 0, 'w-bath', 'R', { type: 'wall-hung', flushAt: 1050 }),
+    mk('b-bath-shower', 'shower', 'Shower', 8900, 6900, 180, 1855, 1000, 2000, 0, 'w-bot-r', 'L', { layout: 'straight', door: 'swing', glass: 10, mixer: true, drain: 'linear' }, { tap: 'metal-matt-black', frame: 'metal-matt-black' }),
+    mk('b-bath-rail', 'towel-rail', 'Towel rail', 8430, 3845, 0, 450, 80, 40, 1200, 'w-cross-r', 'L', { style: 'double' }),
+    mk('b-bath-heater', 'water-heater', 'Storage water heater', 8900, 4200, 90, 700, 400, 400, 2150, 'w-right-b', 'L', { type: 'storage' }),
+  ];
+  return Object.fromEntries(list.map((b) => [b.id, b]));
+}
+
 export function sampleProject(): Project {
   return {
     schema: 1,
@@ -156,6 +195,7 @@ export function sampleProject(): Project {
     ceilings: ceilings(),
     features: features(),
     treatments: treatments(),
+    builtins: builtins(),
     schemes: [
       {
         id: 'scheme-a', name: 'Scheme A',
@@ -179,7 +219,7 @@ export function sampleProject(): Project {
 export function emptyProject(): Project {
   const p = sampleProject();
   return {
-    ...p, name: 'Untitled home', walls: {}, openings: {}, rooms: {}, lights: {},
+    ...p, name: 'Untitled home', walls: {}, openings: {}, rooms: {}, lights: {}, builtins: {},
     schemes: [{ id: 'scheme-a', name: 'Scheme A', surfaces: {} }],
   };
 }

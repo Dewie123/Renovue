@@ -11,6 +11,7 @@ import {
 } from '../model/commands';
 import { useUI } from './uiStore';
 import { PaneBar, Sep, Toggle } from './PaneBar';
+import { BuiltinsLayer, dragBuiltin, hitBuiltin, placeBuiltinAt } from './PlanBuiltins';
 import type { ElectricalKind } from '../model/types';
 
 interface View { ox: number; oy: number; s: number } // screen = (world - o) * s; s = px per mm
@@ -38,7 +39,7 @@ export function Plan2D() {
   const [measure, setMeasure] = useState<Vec2[]>([]);
   const [typed, setTyped] = useState('');
   const [showDims, setShowDims] = useState(true);
-  const drag = useRef<null | { kind: 'pan' | 'node' | 'wall' | 'opening' | 'light' | 'room'; id?: string; start: Vec2; last: Vec2; screen: Vec2; view: View; node?: Vec2 }>(null);
+  const drag = useRef<null | { kind: 'pan' | 'node' | 'wall' | 'opening' | 'light' | 'room' | 'builtin'; id?: string; start: Vec2; last: Vec2; screen: Vec2; view: View; node?: Vec2 }>(null);
   const fitted = useRef(false);
 
   const project = useProject((s) => s.project);
@@ -183,6 +184,8 @@ export function Plan2D() {
         if (along < o.width / 2 && across < ws.wall.thickness / 2 + tol) return { type: 'opening' as const, id: o.id };
       }
     }
+    const bi = hitBuiltin(project, levelId, p);
+    if (bi) return { type: 'builtin' as const, id: bi };
     for (const ws of plan.walls.values()) {
       const c = closestOnSegment(p, ws.wall.a, ws.wall.b);
       if (c.distance < ws.wall.thickness / 2 + tol) return { type: 'wall' as const, id: ws.wall.id };
@@ -292,6 +295,10 @@ export function Plan2D() {
       ui.select({ type: 'electrical', id });
       return;
     }
+    if (tool === 'builtin') {
+      ui.select({ type: 'builtin', id: placeBuiltinAt(project, levelId, w, ui.builtinKind, view.s, plan.walls) });
+      return;
+    }
     if (tool === 'roomLabel') {
       const name = prompt('Room name', 'Room');
       if (name) addRoomLabel(w, levelId, name);
@@ -351,6 +358,10 @@ export function Plan2D() {
       if (dg.kind === 'light' && dg.id) {
         const p = { x: Math.round(w.x / 10) * 10, y: Math.round(w.y / 10) * 10 };
         useProject.getState().update('Move light', (d) => void (d.lights[dg.id!].position = p), `light-${dg.id}`);
+        return;
+      }
+      if (dg.kind === 'builtin' && dg.id) {
+        dragBuiltin(dg.id, dg.start, w, view.s, e.shiftKey, plan.walls);
         return;
       }
       if (dg.kind === 'room' && dg.id) {
@@ -600,6 +611,8 @@ export function Plan2D() {
             );
           }),
         )}
+
+        <BuiltinsLayer project={project} levelId={levelId} toScreen={toScreen} scale={view.s} selectedId={sel?.type === 'builtin' ? sel.id : undefined} ghostAt={ui.tool === 'builtin' ? cursor : null} solved={plan.walls} />
 
         {/* Wall dimensions (internal face lengths) */}
         {showDims && view.s > 0.02 &&

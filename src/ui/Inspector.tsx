@@ -12,6 +12,7 @@ import { useUI } from './uiStore';
 import { MaterialSwatch } from './MaterialSwatch';
 import { describeKey } from './SidePanel';
 import { CeilingDesign, FaceFeatures, FeatureProps, GlazingEditor, OpeningTreatments, SkirtingEditor, TreatmentProps } from './CustomProps';
+import { BuiltinCatalogue, BuiltinProps } from './BuiltinProps';
 
 function Num({ label, value, onChange, step = 10, min, max, unit = 'mm' }: {
   label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; unit?: string;
@@ -40,6 +41,7 @@ export function Inspector() {
       {sel?.type === 'electrical' && project.electrical[sel.id] && <ElectricalProps id={sel.id} />}
       {sel?.type === 'feature' && project.features[sel.id] && <FeatureProps id={sel.id} />}
       {sel?.type === 'treatment' && project.treatments[sel.id] && <TreatmentProps id={sel.id} />}
+      {sel?.type === 'builtin' && project.builtins?.[sel.id] && <BuiltinProps b={project.builtins[sel.id]} />}
       {sel && sel.type !== 'surface' && (
         <button className="danger" onClick={() => { deleteSelection(sel); ui.select(null); }}>Delete</button>
       )}
@@ -94,6 +96,7 @@ function ToolOptions() {
           </select>
         </label>
       )}
+      {ui.tool === 'builtin' && <BuiltinCatalogue />}
       {ui.tool === 'select' && <div className="hint">Select something in the plan or the 3D view to see its properties.</div>}
     </div>
   );

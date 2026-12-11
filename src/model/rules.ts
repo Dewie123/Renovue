@@ -5,6 +5,7 @@ import type { ElectricalKind, Project } from './types';
 import { findFaces, roomOutline, solvePlan } from '../geometry/plan';
 import { pointInPolygon } from '../geometry/vec';
 import { PLATE_SIZE } from './electricalSpec';
+import { checkBuiltins } from './builtinRules';
 
 export type Severity = 'error' | 'warning' | 'info';
 
@@ -13,7 +14,7 @@ export interface Issue {
   severity: Severity;
   title: string;
   detail: string;
-  target?: { type: 'electrical' | 'light' | 'room' | 'wall' | 'opening'; id: string };
+  target?: { type: 'electrical' | 'light' | 'room' | 'wall' | 'opening' | 'builtin'; id: string };
 }
 
 const WET = /bath|toilet|wc|shower|powder/i;
@@ -151,6 +152,8 @@ export function checkProject(project: Project, levelId: string): Issue[] {
       issues.push({ id: `r-open-${r.id}`, severity: 'error', title: `${r.name} is not enclosed`, detail: 'Its walls do not form a closed loop, so there is no floor, ceiling or area. Join the wall ends.', target: { type: 'room', id: r.id } });
     }
   }
+
+  issues.push(...checkBuiltins(project, levelId, plan, rooms));
 
   const order: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
   return issues.sort((a, b) => order[a.severity] - order[b.severity]);

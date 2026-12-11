@@ -16,6 +16,7 @@ const TOOLS: { id: Tool; label: string; key: string; group: 'select' | 'build' |
   { id: 'opening', label: 'Opening (no leaf)', key: '', group: 'place' },
   { id: 'light', label: 'Light fitting', key: 'L', group: 'place' },
   { id: 'electrical', label: 'Electrical point', key: 'E', group: 'place' },
+  { id: 'builtin', label: 'Built-in (carpentry, kitchen, bathroom)', key: 'B', group: 'place' },
   { id: 'roomLabel', label: 'Name room', key: '', group: 'annotate' },
   { id: 'measure', label: 'Measure', key: 'M', group: 'annotate' },
 ];
