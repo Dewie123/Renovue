@@ -213,9 +213,9 @@ details.mat-group > summary:hover { color: var(--text); }
 .rulers text { font-size: 9.5px; fill: #44443f; }
 .rulers .ruler-cursor { stroke: #ec4899; stroke-width: 1.5; }
 .rulers .ruler-unit { font-size: 8px; fill: #888; }
-.plan-overlay { position: absolute; right: 8px; top: 30px; display: flex; gap: 4px; align-items: center; }
-.plan-overlay button { background: #fff; color: #333; border-color: #ccc; }
-.plan-overlay button.active { background: var(--accent); color: #fff; }
+
+
+
 .scale-readout { color: #555; font-size: 11px; background: #fffc; padding: 2px 6px; border-radius: 3px; font-variant-numeric: tabular-nums; }
 .typed-length { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: #1d4ed8; color: #fff; padding: 5px 12px; border-radius: 4px; font-weight: 600; }
 
@@ -298,3 +298,47 @@ button.accent.active { background: #b5862f; border-color: #d9a441; color: #fff; 
 /* Numeric fields (NumberField): compact inside label rows, full width in stacked labels. */
 label.num > input.numfield { display: inline-block; width: 90px; flex: none; margin: 0; text-align: right; }
 input.numfield { font-variant-numeric: tabular-nums; }
+
+/* View panes: a header strip with that view's own controls over the view itself. */
+.pane { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.pane-body { position: relative; flex: 1; min-height: 0; }
+.pane-bar {
+  container-type: inline-size; overflow: hidden;
+  display: flex; align-items: center; flex-wrap: nowrap; gap: 4px 8px; padding: 4px 6px; min-height: 34px;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.pane-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding: 0 4px; white-space: nowrap; }
+.pane-controls { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; white-space: nowrap; }
+.pane-controls.right { margin-left: auto; }
+.pb-btn { padding: 2px 8px; height: 24px; background: transparent; border: 1px solid transparent; border-radius: 4px; color: #cfd3d8; }
+.pb-btn:hover { background: var(--panel2); border-color: var(--line); }
+.pb-btn.icon { width: 24px; padding: 0; font-size: 14px; line-height: 1; }
+.pb-btn.on { background: #1d2f4a; border-color: #2f5590; color: #fff; }
+.pb-btn.on.accent { background: var(--accent); border-color: var(--accent); }
+.pb-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; background: var(--bg); }
+.pb-seg button { height: 22px; padding: 0 8px; border: none; border-radius: 0; background: transparent; color: var(--muted); }
+.pb-seg button + button { border-left: 1px solid var(--line); }
+.pb-seg button:hover { color: var(--text); }
+.pb-seg button.on { background: var(--panel2); color: #fff; box-shadow: inset 0 -2px 0 var(--accent); }
+.pb-sep { width: 1px; height: 18px; background: var(--line); margin: 0 2px; }
+.pb-readout { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 44px; text-align: center; }
+.pb-readout.coords { min-width: 150px; text-align: right; }
+.pb-select { height: 24px; padding: 0 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
+
+/* Narrow panes (split layout): drop the title and the cursor readout, keep every control. */
+@container (max-width: 560px) {
+  .pane-title, .pb-readout.coords { display: none; }
+  .pane-controls { gap: 2px; }
+  .pb-sep { margin: 0; }
+  .pb-btn:not(.icon) { padding: 2px 5px; }
+  .pb-seg button { padding: 0 6px; }
+}
+/* 3D camera strip, floating at the top-left of the 3D view. */
+.cam-strip {
+  position: absolute; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 2px; padding: 4px;
+  background: #1e1f22e6; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px #0006;
+}
+.cam-strip button { width: 52px; height: 26px; padding: 0; background: transparent; border: 1px solid transparent; border-radius: 5px; color: #cfd3d8; font-size: 11.5px; }
+.cam-strip button:hover { background: var(--panel2); border-color: var(--line); }
+.cam-strip button.on { background: #1d2f4a; border-color: #2f5590; color: #fff; }
+.cam-sep { height: 1px; background: var(--line); margin: 3px 4px; }

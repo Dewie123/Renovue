@@ -53,7 +53,12 @@ export function Toolbar() {
       label: t.label, shortcut: t.key || undefined, radio: true, checked: ui.tool === t.id, onClick: () => ui.setTool(t.id),
     }));
 
-  const menus: MenuDef[] = [
+  // Menus follow the layout: 3D-only controls disappear with the 3D view, and drawing tools
+  // (which work in the plan) disappear when only the 3D view is open.
+  const has2d = ui.layout !== '3d';
+  const has3d = ui.layout !== 'plan';
+
+  const allMenus: (MenuDef & { show?: boolean })[] = [
     {
       id: 'file', label: 'File', items: [
         { label: 'New empty project', onClick: () => newProject(false) },
@@ -75,7 +80,7 @@ export function Toolbar() {
       ],
     },
     {
-      id: 'draw', label: 'Draw', items: [
+      id: 'draw', label: 'Draw', show: has2d, items: [
         ...tool('select'),
         { heading: 'Structure' }, ...tool('build'),
         { heading: 'Place on walls & ceilings' }, ...tool('place'),
@@ -88,19 +93,21 @@ export function Toolbar() {
         { label: '2D plan + 3D', radio: true, checked: ui.layout === 'split', onClick: () => ui.set({ layout: 'split' }) },
         { label: '2D plan only', radio: true, checked: ui.layout === 'plan', onClick: () => ui.set({ layout: 'plan' }) },
         { label: '3D only', radio: true, checked: ui.layout === '3d', onClick: () => ui.set({ layout: '3d' }) },
-        { heading: 'Camera' },
-        { label: 'Top view', onClick: () => getViewport()?.standardView('top') },
-        { label: 'Isometric view', onClick: () => getViewport()?.standardView('iso') },
-        { label: 'Fit all', onClick: () => getViewport()?.fitAll() },
-        { label: 'Orthographic', checked: ui.ortho, onClick: () => ui.set({ ortho: !ui.ortho }) },
-        { label: 'Walk at eye height', checked: ui.navMode === 'walk', onClick: () => ui.set({ navMode: ui.navMode === 'walk' ? 'orbit' : 'walk' }) },
-        { heading: 'Show' },
-        { label: 'Ceilings', checked: !ui.hideCeilings, onClick: () => ui.set({ hideCeilings: !ui.hideCeilings }) },
-        { label: 'Cutaway walls at 1.2 m', checked: ui.cutaway, onClick: () => ui.set({ cutaway: !ui.cutaway }) },
+        ...(has3d ? [
+          { heading: '3D camera' },
+          { label: 'Top view', onClick: () => getViewport()?.standardView('top') },
+          { label: 'Isometric view', onClick: () => getViewport()?.standardView('iso') },
+          { label: 'Fit all', onClick: () => getViewport()?.fitAll() },
+          { label: 'Orthographic', checked: ui.ortho, onClick: () => ui.set({ ortho: !ui.ortho }) },
+          { label: 'Walk at eye height', checked: ui.navMode === 'walk', onClick: () => ui.set({ navMode: ui.navMode === 'walk' ? 'orbit' : 'walk' }) },
+          { heading: '3D show' },
+          { label: 'Ceilings', checked: !ui.hideCeilings, onClick: () => ui.set({ hideCeilings: !ui.hideCeilings }) },
+          { label: 'Cutaway walls at 1.2 m', checked: ui.cutaway, onClick: () => ui.set({ cutaway: !ui.cutaway }) },
+        ] as Item[] : []),
       ],
     },
     {
-      id: 'render', label: 'Render', items: [
+      id: 'render', label: 'Render', show: has3d, items: [
         { heading: 'Show the home' },
         { label: 'After renovation', radio: true, checked: ui.phase === 'proposed', onClick: () => ui.set({ phase: 'proposed' }) },
         { label: 'Before (existing)', radio: true, checked: ui.phase === 'existing', onClick: () => ui.set({ phase: 'existing' }) },
@@ -113,7 +120,7 @@ export function Toolbar() {
       ],
     },
     {
-      id: 'light', label: 'Daylight', items: [
+      id: 'light', label: 'Daylight', show: has3d, items: [
         { label: 'Natural light through windows', checked: dl.enabled, onClick: () => setDaylight({ enabled: !dl.enabled }) },
         { heading: 'Time of day' },
         ...TIME_PRESETS.map((p): Item => ({
@@ -127,6 +134,7 @@ export function Toolbar() {
     },
   ];
 
+  const menus = allMenus.filter((m) => m.show !== false);
   const activeTool = TOOLS.find((t) => t.id === ui.tool);
 
   return (
@@ -166,13 +174,13 @@ export function Toolbar() {
       <div className="quick">
         <button disabled={!past.length} onClick={undo} title="Undo (Ctrl+Z)">↶</button>
         <button disabled={!future.length} onClick={redo} title="Redo (Ctrl+Y)">↷</button>
-        <span className="chip" title="Current drawing tool — change it in the Draw menu or with its key">
-          {activeTool?.label ?? ui.tool}{activeTool?.key ? <kbd>{activeTool.key}</kbd> : null}
-        </span>
-        {ui.phase !== 'proposed' && <span className="chip warn">{ui.phase === 'existing' ? 'Before' : 'Changes'}</span>}
-        <button className={ui.accurate ? 'active accent' : ''} onClick={() => ui.set({ accurate: !ui.accurate })} title="Path-traced render (quality in the Render menu)">Accurate</button>
+        {has2d && (
+          <span className="chip" title="Current drawing tool — change it in the Draw menu or with its key">
+            {activeTool?.label ?? ui.tool}{activeTool?.key ? <kbd>{activeTool.key}</kbd> : null}
+          </span>
+        )}
       </div>
-      <div className="quick daylight">
+      {has3d && <div className="quick daylight">
         <label title="Natural light through the windows">
           <input type="checkbox" checked={dl.enabled} onChange={(e) => setDaylight({ enabled: e.target.checked })} /> ☀
         </label>
@@ -181,7 +189,7 @@ export function Toolbar() {
           onChange={(e) => setDaylight({ hour: Number(e.target.value) })} title="Time of day (presets in the Daylight menu)"
         />
         <span className="time">{formatHour(dl.hour)}</span>
-      </div>
+      </div>}
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} />}
     </div>
   );

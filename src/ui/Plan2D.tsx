@@ -10,6 +10,7 @@ import {
   addElectrical, addLight, addOpening, addRectRoom, addRoomLabel, addWall, deleteSelection, moveNode, moveWall,
 } from '../model/commands';
 import { useUI } from './uiStore';
+import { PaneBar, Sep, Toggle } from './PaneBar';
 import type { ElectricalKind } from '../model/types';
 
 interface View { ox: number; oy: number; s: number } // screen = (world - o) * s; s = px per mm
@@ -379,6 +380,17 @@ export function Plan2D() {
     if (ui.tool === 'wall') setChain([]);
   };
 
+  /** Zoom by a factor about the centre of the drawing area (toolbar buttons). */
+  const zoomBy = (factor: number) => {
+    const mx = (size.w + RULER) / 2;
+    const my = (size.h + RULER) / 2;
+    const s = Math.max(0.005, Math.min(3, view.s * factor));
+    setView({ s, ox: view.ox + mx / view.s - mx / s, oy: view.oy + my / view.s - my / s });
+  };
+  // Drawing scale at 96 dpi: one screen px = 25.4/96 mm of paper.
+  const scaleN = 1 / (view.s * (25.4 / 96));
+  const niceScale = scaleN >= 10 ? Math.round(scaleN / 5) * 5 : Math.round(scaleN * 10) / 10;
+
   const onWheel = (e: React.WheelEvent) => {
     const r = svgRef.current!.getBoundingClientRect();
     const mx = e.clientX - r.left;
@@ -484,6 +496,20 @@ export function Plan2D() {
   }
 
   return (
+    <div className="pane">
+    <PaneBar
+      title="2D plan" pane="plan"
+      left={<>
+        <button className="pb-btn icon" onClick={() => zoomBy(1 / 1.25)} title="Zoom out (or scroll)">−</button>
+        <span className="pb-readout" title="Screen drawing scale (at 96 dpi)">1:{niceScale.toLocaleString()}</span>
+        <button className="pb-btn icon" onClick={() => zoomBy(1.25)} title="Zoom in (or scroll)">+</button>
+        <button className="pb-btn" onClick={fit} title="Zoom to fit the whole plan">Fit</button>
+        <Sep />
+        <Toggle on={showDims} onClick={() => setShowDims(!showDims)} title="Show wall face dimensions">Dimensions</Toggle>
+      </>}
+      right={<span className="pb-readout coords">{cursor ? `x ${fmt(cursor.x)}  y ${fmt(cursor.y)} mm` : ''}</span>}
+    />
+    <div className="pane-body">
     <div className="plan2d">
       <svg
         ref={svgRef}
@@ -725,12 +751,9 @@ export function Plan2D() {
         {/* Rulers */}
         <Rulers view={view} size={size} cursor={snap?.p ?? cursor} />
       </svg>
-      <div className="plan-overlay">
-        <button onClick={fit} title="Zoom to fit">Fit</button>
-        <button className={showDims ? 'active' : ''} onClick={() => setShowDims(!showDims)}>Dimensions</button>
-        <span className="scale-readout">{cursor ? `x ${fmt(cursor.x)}  y ${fmt(cursor.y)} mm` : ''}</span>
-      </div>
       {typed && <div className="typed-length">Length: {typed} mm (centre line) — Enter to apply. Adjust a face length exactly in the wall inspector.</div>}
+    </div>
+    </div>
     </div>
   );
 }

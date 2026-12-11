@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Viewport, type ViewportStats } from '../render/viewport';
 import { useProject } from '../model/store';
 import { useUI } from './uiStore';
+import { PaneBar, Segmented, Sep, Toggle } from './PaneBar';
 
 let shared: Viewport | null = null;
 export const getViewport = () => shared;
@@ -12,7 +13,7 @@ export function Viewport3D() {
   const [stats, setStats] = useState<ViewportStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const project = useProject((s) => s.project);
-  const { levelId, hideCeilings, cutaway, navMode, ortho, accurate, accurateQuality, phase, select } = useUI();
+  const { levelId, hideCeilings, cutaway, navMode, ortho, accurate, accurateQuality, phase, select, set } = useUI();
 
   useEffect(() => {
     if (!host.current) return;
@@ -84,7 +85,38 @@ export function Viewport3D() {
     else select({ type: 'surface', id: info.id, key: info.key });
   };
 
+  const bar = (
+    <PaneBar
+      title="3D view" pane="3d"
+      right={<>
+        <Toggle on={!hideCeilings} onClick={() => set({ hideCeilings: !hideCeilings })} title="Show ceilings (false ceilings, coves)">Ceilings</Toggle>
+        <Toggle on={cutaway} onClick={() => set({ cutaway: !cutaway })} title="Cut walls at 1.2 m to see into rooms">Cutaway</Toggle>
+        <Sep />
+        <Segmented
+          value={phase} onChange={(v) => set({ phase: v })} title="Which version of the home to show"
+          options={[
+            { v: 'existing', label: 'Before', title: 'The home as it is today' },
+            { v: 'proposed', label: 'After', title: 'The home after renovation' },
+            { v: 'changes', label: 'Changes', title: 'Red: hacked / removed · Green: new' },
+          ]}
+        />
+        <Sep />
+        <Toggle on={accurate} accent onClick={() => set({ accurate: !accurate })} title="Path-traced render: real bounce light, soft shadows, reflections. Refines while the camera is still.">Accurate</Toggle>
+        {accurate && (
+          <select className="pb-select" value={accurateQuality} onChange={(e) => set({ accurateQuality: e.target.value as 'draft' | 'good' | 'best' })} title="Samples per pixel before denoising">
+            <option value="draft">Draft</option>
+            <option value="good">Good</option>
+            <option value="best">Best</option>
+          </select>
+        )}
+      </>}
+    />
+  );
+
   return (
+    <div className="pane">
+    {bar}
+    <div className="pane-body">
     <div className="viewport3d">
       <div ref={host} className="viewport3d-canvas" onPointerDown={onPointerDown} onPointerUp={onPointerUp} />
       {error && <div className="viewport-error">3D view failed to start: {error}</div>}
@@ -107,7 +139,18 @@ export function Viewport3D() {
           {vp.current?.isAccurateFromAbove() && <div className="sub">Viewed from above the ceiling: daylight may enter through the open top. Use Walk or an interior view for true results.</div>}
         </div>
       )}
+      {/* Camera controls float inside the view so the header stays one line in split layout. */}
+      <div className="cam-strip" role="toolbar" aria-label="3D camera">
+        <button onClick={() => vp.current?.standardView('top')} title="Top view: look straight down">Top</button>
+        <button onClick={() => vp.current?.standardView('iso')} title="Isometric dollhouse view from a corner">Iso</button>
+        <button onClick={() => vp.current?.fitAll()} title="Frame the whole home">Fit</button>
+        <span className="cam-sep" />
+        <button className={ortho ? 'on' : ''} aria-pressed={ortho} onClick={() => set({ ortho: !ortho })} title={ortho ? 'Orthographic (no perspective). Click for perspective.' : 'Perspective. Click for orthographic (true proportions).'}>{ortho ? 'Ortho' : 'Persp'}</button>
+        <button className={navMode === 'walk' ? 'on' : ''} aria-pressed={navMode === 'walk'} onClick={() => set({ navMode: navMode === 'walk' ? 'orbit' : 'walk' })} title="Walk through at eye height: W A S D, drag to look">Walk</button>
+      </div>
       {navMode === 'walk' && <div className="viewport-hint">Walk: W A S D / arrows to move, drag to look, Shift to go faster</div>}
+    </div>
+    </div>
     </div>
   );
 }
