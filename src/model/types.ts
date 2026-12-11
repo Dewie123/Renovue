@@ -50,6 +50,13 @@ export const Opening = z.object({
   glassTransmittance: z.number().min(0).max(1).default(0.7),
   frameMaterialId: z.string().optional(),
   leafMaterialId: z.string().optional(),
+  /** Glazing type (windows, glass doors). Sets the look; glassTransmittance sets the light through. */
+  glass: z.enum(['clear', 'low-e', 'tinted-grey', 'tinted-bronze', 'frosted', 'reflective']).default('clear'),
+  /** Pane divisions (mullions/transoms). 0 = automatic from the style and width. */
+  panesX: z.number().int().min(0).max(12).default(0),
+  panesY: z.number().int().min(0).max(8).default(0),
+  /** Visible frame face width, mm. */
+  frameWidth: z.number().min(20).max(150).default(50),
 });
 export type Opening = z.infer<typeof Opening>;
 
@@ -62,6 +69,9 @@ export const Room = z.object({
   ceilingHeight: z.number().positive(),
   /** Height of the finished floor above the level datum (step-downs in wet areas are negative). */
   floorOffset: z.number().default(0),
+  /** Skirting along the walls (gaps left at doors and openings). Height 0 = none. */
+  skirting: z.object({ height: z.number().min(0), depth: z.number().min(0), materialId: z.string() })
+    .default({ height: 80, depth: 12, materialId: 'skirting-white' }),
 });
 export type Room = z.infer<typeof Room>;
 
@@ -98,6 +108,8 @@ export const Material = z.object({
   metalness: z.number().min(0).max(1).default(0),
   /** Clear-coat for polished tiles and lacquers. */
   clearcoat: z.number().min(0).max(1).default(0),
+  /** Fraction of light passing straight through (sheer fabric 0.5-0.7, light-filtering 0.1-0.3, blackout 0). */
+  openness: z.number().min(0).max(1).default(0),
   /** Albedo texture as a data URL or asset path. Represents ONE tile/plank/repeat unless pattern=none. */
   map: z.string().optional(),
   normalMap: z.string().optional(),
@@ -240,20 +252,92 @@ export const SceneObject = z.object({
 });
 export type SceneObject = z.infer<typeof SceneObject>;
 
+/**
+ * False ceiling design for one room (gypsum board on a suspended frame).
+ * - flat: the whole ceiling dropped to `height`.
+ * - perimeter: a band `band` wide around every wall at `height`, the centre stays at slab level.
+ * - lbox: a band along the chosen walls only (hides aircon trunking, forms a curtain pelmet).
+ * - island: a dropped panel in the middle, `band` in from the walls.
+ * A cove (perimeter / lbox / island) is an upturned lip on the band edge hiding an LED strip
+ * that washes the upper ceiling.
+ */
 export const Ceiling = z.object({
   id: z.string(),
-  levelId: z.string(),
-  kind: z.enum(['flat', 'lbox', 'cove', 'bulkhead']),
-  /** Outline polygon in plan. */
-  points: z.array(Vec2).min(3),
-  /** Height of the underside above floor. */
+  roomId: z.string(),
+  kind: z.enum(['flat', 'perimeter', 'lbox', 'island']),
+  /** Underside of the false ceiling above the finished floor, mm. */
   height: z.number().positive(),
-  /** Depth of the drop / box. */
-  depth: z.number().positive(),
-  /** Cove recess width for cove ceilings. */
-  coveWidth: z.number().default(150),
+  /** Band width (perimeter / lbox) or inset from the walls (island), mm. */
+  band: z.number().min(100).default(600),
+  /** Wall ids the L-box runs along (lbox only). */
+  walls: z.array(z.string()).default([]),
+  cove: z.boolean().default(false),
+  /** Height of the cove lip above the band, mm. */
+  coveLip: z.number().min(50).default(120),
+  /** Hidden LED strip in the cove. */
+  coveLumensPerM: z.number().min(0).default(800),
+  coveCct: z.number().min(1800).max(8000).default(3000),
+  coveOn: z.boolean().default(true),
+  materialId: z.string().default('paint-ceiling'),
 });
 export type Ceiling = z.infer<typeof Ceiling>;
+
+/** Wall feature on one face of a wall: a finish zone or a built-up treatment. */
+export const WallFeature = z.object({
+  id: z.string(),
+  wallId: z.string(),
+  side: z.enum(['L', 'R']),
+  kind: z.enum(['finish', 'slats', 'fluted', 'panelled', 'shelf']),
+  /** Along-wall extent from wall.a, mm. */
+  start: z.number(),
+  end: z.number(),
+  /** Vertical extent above the floor, mm. */
+  bottom: z.number().min(0),
+  top: z.number().positive(),
+  /** Projection from the wall face, mm (finish thickness, slat depth, panel depth). */
+  depth: z.number().min(0).default(10),
+  materialId: z.string(),
+  /** Backing behind slats / grooves. */
+  backMaterialId: z.string().optional(),
+  /** Slat or flute width, mm. */
+  module: z.number().positive().default(40),
+  /** Gap between slats, mm. */
+  gap: z.number().min(0).default(20),
+  /** Panelled: number of panels across and down. */
+  panelsX: z.number().int().min(1).default(3),
+  panelsY: z.number().int().min(1).default(1),
+  /** LED strip along the top edge (backlit feature). */
+  ledLumensPerM: z.number().min(0).default(0),
+  ledCct: z.number().default(3000),
+  label: z.string().default(''),
+});
+export type WallFeature = z.infer<typeof WallFeature>;
+
+export const TreatmentKind = z.enum(['curtain', 'sheer', 'day-night', 'roller', 'zebra', 'venetian', 'vertical', 'roman']);
+export type TreatmentKind = z.infer<typeof TreatmentKind>;
+
+/** Curtains and blinds dressing an opening. */
+export const WindowTreatment = z.object({
+  id: z.string(),
+  openingId: z.string(),
+  kind: TreatmentKind,
+  /** Ceiling track (floor-length) or mounted just above the window. */
+  mount: z.enum(['ceiling', 'wall', 'recess']).default('ceiling'),
+  /** Curtains: to floor or to sill. */
+  drop: z.enum(['floor', 'sill']).default('floor'),
+  /** Extra width each side of the opening, mm. */
+  overlap: z.number().min(0).default(150),
+  /** 0 = fully closed, 1 = fully open (drawn back / raised). */
+  open: z.number().min(0).max(1).default(0.7),
+  /** Venetian / vertical slat tilt, degrees (0 = open, 80 = nearly shut). */
+  tilt: z.number().min(0).max(85).default(20),
+  materialId: z.string(),
+  /** Second layer for day-night curtains (the sheer). */
+  sheerMaterialId: z.string().default('fabric-sheer-white'),
+  /** Which side of the wall it hangs on; defaults to the room side. */
+  side: z.enum(['auto', 'L', 'R']).default('auto'),
+});
+export type WindowTreatment = z.infer<typeof WindowTreatment>;
 
 export const Project = z.object({
   schema: z.literal(1),
@@ -268,6 +352,8 @@ export const Project = z.object({
   electrical: z.record(z.string(), ElectricalPoint).default({}),
   objects: z.record(z.string(), SceneObject).default({}),
   ceilings: z.record(z.string(), Ceiling).default({}),
+  features: z.record(z.string(), WallFeature).default({}),
+  treatments: z.record(z.string(), WindowTreatment).default({}),
   schemes: z.array(Scheme).min(1),
   activeSchemeId: z.string(),
   environment: Environment,

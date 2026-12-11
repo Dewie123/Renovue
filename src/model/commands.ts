@@ -2,7 +2,7 @@
 import type { Draft } from 'immer';
 import type { ElectricalKind, Light, LightKind, Opening, OpeningKind, Project, Vec2, Wall, WallType } from './types';
 import { newId, useProject } from './store';
-import { ELECTRICAL_PRESETS, LIGHT_PRESETS, SG, WALL_PRESETS } from './presets';
+import { ELECTRICAL_PRESETS, LIGHT_PRESETS, OPENING_DEFAULTS, SG, SKIRTING_DEFAULT, WALL_PRESETS } from './presets';
 import { closestOnSegment, dist, dot, norm, sub } from '../geometry/vec';
 
 const SNAP = 2; // mm: endpoints closer than this are the same node
@@ -99,14 +99,14 @@ export function addRectRoom(p0: Vec2, p1: Vec2, spec: WallSpec, levelId: string,
     }
     for (const id of created) if (d.walls[id]) splitNewWall(d, d.walls[id]);
     const rid = newId('r');
-    d.rooms[rid] = { id: rid, levelId, name, seed: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, ceilingHeight: SG.ceilingHeight, floorOffset: 0 };
+    d.rooms[rid] = { id: rid, levelId, name, seed: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, ceilingHeight: SG.ceilingHeight, floorOffset: 0, skirting: { ...SKIRTING_DEFAULT } };
   });
 }
 
 export function addRoomLabel(seed: Vec2, levelId: string, name: string) {
   useProject.getState().update('Name room', (d) => {
     const id = newId('r');
-    d.rooms[id] = { id, levelId, name, seed: { ...seed }, ceilingHeight: SG.ceilingHeight, floorOffset: 0 };
+    d.rooms[id] = { id, levelId, name, seed: { ...seed }, ceilingHeight: SG.ceilingHeight, floorOffset: 0, skirting: { ...SKIRTING_DEFAULT } };
   });
 }
 
@@ -165,7 +165,7 @@ export function addOpening(wallId: string, kind: OpeningKind, offset: number, wi
     const off = Math.max(half + 20, Math.min(L - half - 20, offset));
     const o: Opening = {
       id, wallId, kind, style, offset: off, width: Math.min(width, L - 40), height, sill, flipX: false, flipY: false,
-      glassTransmittance: kind === 'window' ? 0.7 : 0,
+      glassTransmittance: kind === 'window' ? 0.7 : 0, ...OPENING_DEFAULTS,
     };
     d.openings[id] = o;
   });

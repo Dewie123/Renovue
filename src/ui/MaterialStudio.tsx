@@ -29,7 +29,7 @@ export function MaterialStudio({ initial, onClose, applyTo }: { initial: Materia
   const [flatten, setFlatten] = useState(0.6);
   const [pickingWhite, setPickingWhite] = useState(false);
   const [m, setM] = useState<Material>(() => initial ?? {
-    id: newId('mat'), name: 'New material', category: 'tile', color: '#cccccc', roughness: 0.6, metalness: 0, clearcoat: 0,
+    id: newId('mat'), name: 'New material', category: 'tile', color: '#cccccc', roughness: 0.6, metalness: 0, clearcoat: 0, openness: 0,
     sizeW: 600, sizeH: 600, pattern: 'stack', groutWidth: 2, groutColor: '#b8b4ac', variation: 0.04, rotation: 0,
   });
   const [processed, setProcessed] = useState<HTMLCanvasElement | null>(null);

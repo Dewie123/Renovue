@@ -8,6 +8,7 @@ import type { Project } from '../model/types';
 import { buildScene } from '../geometry/build3d';
 import { buildLights, sunState, whiteBalanceK } from './lighting';
 import { SG } from '../model/presets';
+import { ceilingHeightAt, stripLights } from '../geometry/custom3d';
 
 export interface AccurateStatus {
   stage: 'idle' | 'building' | 'compiling' | 'rendering' | 'denoising' | 'complete' | 'unsupported' | 'error';
@@ -170,14 +171,9 @@ export class AccurateRenderer {
     this.maxCeiling = maxCeil || SG.ceilingHeight / 1000;
     this.scene.add(built.group);
 
-    const ceilingOf = () => SG.ceilingHeight;
     const wbK = whiteBalanceK(project, levelId);
-    const lights = buildLights(project, levelId, (l) => {
-      for (const [id, o] of built.roomOutlines) {
-        if (inside(l.position, o.centre)) return project.rooms[id].ceilingHeight;
-      }
-      return ceilingOf();
-    }, 0, wbK);
+    const strips = stripLights(project, levelId, built.roomOutlines, built.solved);
+    const lights = buildLights(project, levelId, (l) => ceilingHeightAt(project, built.roomOutlines, l.position) ?? SG.ceilingHeight, 0, wbK, strips);
     // Physical source sizes give correct soft shadows; the emissive discs would double count.
     lights.group.traverse((o) => {
       const any = o as any;
@@ -282,14 +278,4 @@ export class AccurateRenderer {
     this.env.dispose();
     this.meterTarget.dispose();
   }
-}
-
-function inside(p: { x: number; y: number }, poly: { x: number; y: number }[]) {
-  let r = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i];
-    const b = poly[j];
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) r = !r;
-  }
-  return r;
 }

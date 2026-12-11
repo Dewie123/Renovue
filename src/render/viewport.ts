@@ -1,12 +1,17 @@
 // The 3D viewport: WebGPU renderer, CAD-style camera, walk mode, scene rebuilds, picking.
 import * as THREE from 'three/webgpu';
 import CameraControls from 'camera-controls';
+import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
+import { ceilingHeightAt, stripLights } from '../geometry/custom3d';
 import type { Project } from '../model/types';
 import { buildScene, type BuiltScene, type SurfaceInfo } from '../geometry/build3d';
 import { roomOnSide } from '../geometry/plan';
 import { autoEv100, buildLights, estimateIndoorLux, exposureFromEv, sunState, whiteBalanceK } from './lighting';
 import { SG } from '../model/presets';
 import type { AccurateQuality, AccurateRenderer, AccurateStatus } from './accurate';
+
+// Linearly transformed cosines for rectangular area lights (LED strips in coves).
+THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());
 
 CameraControls.install({
   THREE: {
@@ -365,14 +370,11 @@ export class Viewport {
 
     const rooms = Object.values(project.rooms).filter((r) => r.levelId === opts.levelId);
     const roomOutlines = this.building.roomOutlines;
-    const ceilingOf = (l: { position: { x: number; y: number } }) => {
-      for (const [id, o] of roomOutlines) {
-        if (pointIn(l.position, o.centre)) return project.rooms[id].ceilingHeight;
-      }
-      return SG.ceilingHeight;
-    };
+    const ceilingOf = (l: { position: { x: number; y: number } }) =>
+      ceilingHeightAt(project, roomOutlines, l.position) ?? SG.ceilingHeight;
     const wbK = whiteBalanceK(project, opts.levelId);
-    const lights = buildLights(project, opts.levelId, ceilingOf, 10, wbK);
+    const strips = stripLights(project, opts.levelId, roomOutlines, this.building.solved);
+    const lights = buildLights(project, opts.levelId, ceilingOf, 10, wbK, strips);
     this.lights = lights.group;
     this.scene.add(this.lights);
 
@@ -556,14 +558,4 @@ export class Viewport {
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
-}
-
-function pointIn(p: { x: number; y: number }, poly: { x: number; y: number }[]) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i];
-    const b = poly[j];
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-  }
-  return inside;
 }

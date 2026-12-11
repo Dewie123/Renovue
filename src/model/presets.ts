@@ -69,7 +69,7 @@ export const TILE_SIZES = [
 type MatSeed = Partial<Material> & Pick<Material, 'id' | 'name' | 'category' | 'color' | 'roughness'>;
 
 const mat = (m: MatSeed): Material => ({
-  metalness: 0, clearcoat: 0, sizeW: 1000, sizeH: 1000, pattern: 'none', groutWidth: 2,
+  metalness: 0, clearcoat: 0, openness: 0, sizeW: 1000, sizeH: 1000, pattern: 'none', groutWidth: 2,
   groutColor: '#bdb8ae', variation: 0.04, rotation: 0, ...m,
 });
 
@@ -135,6 +135,35 @@ export const DEFAULT_MATERIALS: Material[] = [
   mat({ id: 'fabric-linen', name: 'Fabric – natural linen', category: 'fabric', color: '#d6cdbd', roughness: 0.95 }),
   mat({ id: 'fabric-grey', name: 'Fabric – mid grey', category: 'fabric', color: '#8a8a88', roughness: 0.95 }),
   mat({ id: 'glass-clear', name: 'Glass – clear', category: 'glass', color: '#ffffff', roughness: 0.02 }),
+  // Frames
+  mat({ id: 'frame-white', name: 'Powder-coat white (frames)', category: 'metal', color: '#ecebe7', roughness: 0.45, metalness: 0.1 }),
+  mat({ id: 'frame-champagne', name: 'Anodised champagne (frames)', category: 'metal', color: '#c8b48f', roughness: 0.35, metalness: 0.8 }),
+  mat({ id: 'frame-woodgrain', name: 'Woodgrain aluminium (frames)', category: 'metal', color: '#7a5639', roughness: 0.55, metalness: 0.1 }),
+  // Skirting
+  mat({ id: 'skirting-white', name: 'Skirting – white PVC/MDF', category: 'plastic', color: '#efeee9', roughness: 0.45 }),
+  mat({ id: 'skirting-oak', name: 'Skirting – oak veneer', category: 'timber', color: '#b08a60', roughness: 0.5 }),
+  mat({ id: 'skirting-black', name: 'Skirting – black aluminium', category: 'metal', color: '#202020', roughness: 0.45, metalness: 0.4 }),
+  // Curtains and blinds
+  mat({ id: 'fabric-sheer-white', name: 'Sheer – white voile', category: 'fabric', color: '#f4f2ec', roughness: 1, openness: 0.6 }),
+  mat({ id: 'fabric-sheer-linen', name: 'Sheer – linen look', category: 'fabric', color: '#e3dccf', roughness: 1, openness: 0.5 }),
+  mat({ id: 'fabric-dimout-linen', name: 'Curtain – linen dim-out', category: 'fabric', color: '#cfc5b3', roughness: 0.95, openness: 0.05 }),
+  mat({ id: 'fabric-blackout-grey', name: 'Curtain – blackout charcoal', category: 'fabric', color: '#55565a', roughness: 0.95 }),
+  mat({ id: 'fabric-blackout-beige', name: 'Curtain – blackout beige', category: 'fabric', color: '#c9b89c', roughness: 0.95 }),
+  mat({ id: 'fabric-velvet-green', name: 'Curtain – velvet olive', category: 'fabric', color: '#5d6346', roughness: 0.8 }),
+  mat({ id: 'blind-roller-white', name: 'Roller blind – white screen 5%', category: 'fabric', color: '#e9e7e1', roughness: 0.9, openness: 0.05 }),
+  mat({ id: 'blind-roller-grey', name: 'Roller blind – grey blackout', category: 'fabric', color: '#8d8c88', roughness: 0.9 }),
+  mat({ id: 'blind-zebra-beige', name: 'Zebra blind – beige', category: 'fabric', color: '#d8cdb9', roughness: 0.9, openness: 0.3 }),
+  mat({ id: 'blind-venetian-white', name: 'Venetian – white aluminium 25 mm', category: 'metal', color: '#efeeea', roughness: 0.4, metalness: 0.2 }),
+  mat({ id: 'blind-venetian-timber', name: 'Venetian – basswood 50 mm', category: 'timber', color: '#a57d55', roughness: 0.55 }),
+  // Feature walls
+  mat({ id: 'slat-oak', name: 'Timber slats – oak', category: 'timber', color: '#b48d62', roughness: 0.5 }),
+  mat({ id: 'slat-walnut', name: 'Timber slats – walnut', category: 'timber', color: '#5f412d', roughness: 0.5 }),
+  mat({ id: 'felt-black', name: 'Acoustic felt – black', category: 'fabric', color: '#1e1e1f', roughness: 1 }),
+  mat({ id: 'fluted-white', name: 'Fluted panel – white', category: 'plastic', color: '#eeede8', roughness: 0.55 }),
+  mat({ id: 'fluted-oak', name: 'Fluted panel – oak veneer', category: 'timber', color: '#b89268', roughness: 0.5 }),
+  mat({ id: 'wallpaper-grasscloth', name: 'Wallpaper – grasscloth sand', category: 'wallpaper', color: '#c7b694', roughness: 0.9 }),
+  mat({ id: 'stone-travertine', name: 'Travertine slab – honed', category: 'stone', color: '#d9cbb3', roughness: 0.5, sizeW: 1200, sizeH: 600, pattern: 'stack', groutWidth: 1, groutColor: '#c4b59c', variation: 0.08 }),
+  mat({ id: 'paint-limewash-clay', name: 'Limewash – clay', category: 'paint', color: '#b99c84', lrv: 40, roughness: 0.95 }),
 ];
 
 /** Floor finish families shown in the floor material picker. */
@@ -144,6 +173,10 @@ export const FLOOR_TYPES = [
   { id: 'cement', label: 'Cement (screed / microcement / terrazzo)', categories: ['concrete'] },
   { id: 'timber', label: 'Timber / laminate', categories: ['timber', 'laminate'] },
 ] as const;
+
+/** Defaults for fields added to openings and rooms. */
+export const OPENING_DEFAULTS = { glass: 'clear', panesX: 0, panesY: 0, frameWidth: 50 } as const;
+export const SKIRTING_DEFAULT = { height: 80, depth: 12, materialId: 'skirting-white' };
 
 export const DEFAULT_SURFACES = {
   wall: 'paint-white',

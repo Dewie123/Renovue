@@ -1,6 +1,6 @@
 // A sample 2-bedroom-style flat used for first launch and as the golden test scene.
-import type { ElectricalKind, ElectricalPoint, Light, Opening, Project, Room, Wall } from './types';
-import { DEFAULT_MATERIALS, ELECTRICAL_PRESETS, LIGHT_PRESETS, SG, WALL_PRESETS } from './presets';
+import type { Ceiling, ElectricalKind, ElectricalPoint, Light, Opening, Project, Room, Wall, WallFeature, WindowTreatment } from './types';
+import { DEFAULT_MATERIALS, ELECTRICAL_PRESETS, LIGHT_PRESETS, OPENING_DEFAULTS, SG, SKIRTING_DEFAULT, WALL_PRESETS } from './presets';
 
 const L1 = 'level-1';
 
@@ -33,24 +33,24 @@ function walls(): Record<string, Wall> {
 
 function openings(): Record<string, Opening> {
   const list: Opening[] = [
-    { id: 'o-main', wallId: 'w-left', kind: 'door', style: 'main', offset: 1500, width: 900, height: 2100, sill: 0, flipX: false, flipY: false, glassTransmittance: 0 },
-    { id: 'o-bed', wallId: 'w-mid-t', kind: 'door', style: 'swing', offset: 3000, width: 800, height: 2100, sill: 0, flipX: false, flipY: true, glassTransmittance: 0 },
-    { id: 'o-kitchen', wallId: 'w-mid-b', kind: 'opening', style: 'opening', offset: 1600, width: 1200, height: 2100, sill: 0, flipX: false, flipY: false, glassTransmittance: 0 },
-    { id: 'o-bath', wallId: 'w-cross-r', kind: 'door', style: 'swing', offset: 1000, width: 750, height: 2100, sill: 0, flipX: false, flipY: false, glassTransmittance: 0 },
-    { id: 'o-win-living', wallId: 'w-top-l', kind: 'window', style: 'sliding', offset: 2500, width: 2400, height: 2000, sill: 300, flipX: false, flipY: false, glassTransmittance: 0.7 },
-    { id: 'o-win-bed', wallId: 'w-top-r', kind: 'window', style: 'casement', offset: 2000, width: 1500, height: 1200, sill: 900, flipX: false, flipY: false, glassTransmittance: 0.7 },
-    { id: 'o-win-kitchen', wallId: 'w-bot-m', kind: 'window', style: 'casement', offset: 1000, width: 1200, height: 1000, sill: 1050, flipX: false, flipY: false, glassTransmittance: 0.7 },
-    { id: 'o-win-bath', wallId: 'w-right-b', kind: 'window', style: 'tophung', offset: 1600, width: 600, height: 600, sill: 1500, flipX: false, flipY: false, glassTransmittance: 0.5 },
+    { id: 'o-main', wallId: 'w-left', kind: 'door', style: 'main', offset: 1500, width: 900, height: 2100, sill: 0, flipX: false, flipY: false, glassTransmittance: 0, ...OPENING_DEFAULTS },
+    { id: 'o-bed', wallId: 'w-mid-t', kind: 'door', style: 'swing', offset: 3000, width: 800, height: 2100, sill: 0, flipX: false, flipY: true, glassTransmittance: 0, ...OPENING_DEFAULTS },
+    { id: 'o-kitchen', wallId: 'w-mid-b', kind: 'opening', style: 'opening', offset: 1600, width: 1200, height: 2100, sill: 0, flipX: false, flipY: false, glassTransmittance: 0, ...OPENING_DEFAULTS },
+    { id: 'o-bath', wallId: 'w-cross-r', kind: 'door', style: 'swing', offset: 1000, width: 750, height: 2100, sill: 0, flipX: false, flipY: false, glassTransmittance: 0, ...OPENING_DEFAULTS },
+    { id: 'o-win-living', wallId: 'w-top-l', kind: 'window', style: 'sliding', offset: 2500, width: 2400, height: 2000, sill: 300, flipX: false, flipY: false, glassTransmittance: 0.7, ...OPENING_DEFAULTS },
+    { id: 'o-win-bed', wallId: 'w-top-r', kind: 'window', style: 'casement', offset: 2000, width: 1500, height: 1200, sill: 900, flipX: false, flipY: false, glassTransmittance: 0.7, ...OPENING_DEFAULTS },
+    { id: 'o-win-kitchen', wallId: 'w-bot-m', kind: 'window', style: 'casement', offset: 1000, width: 1200, height: 1000, sill: 1050, flipX: false, flipY: false, glassTransmittance: 0.7, ...OPENING_DEFAULTS },
+    { id: 'o-win-bath', wallId: 'w-right-b', kind: 'window', style: 'tophung', offset: 1600, width: 600, height: 600, sill: 1500, flipX: false, flipY: false, glassTransmittance: 0.5, ...OPENING_DEFAULTS },
   ];
   return Object.fromEntries(list.map((o) => [o.id, o]));
 }
 
 function rooms(): Record<string, Room> {
   const list: Room[] = [
-    { id: 'r-living', levelId: L1, name: 'Living / Dining', seed: { x: 2500, y: 3500 }, ceilingHeight: SG.ceilingHeight, floorOffset: 0 },
-    { id: 'r-bed', levelId: L1, name: 'Bedroom', seed: { x: 7000, y: 1900 }, ceilingHeight: SG.ceilingHeight, floorOffset: 0 },
-    { id: 'r-kitchen', levelId: L1, name: 'Kitchen', seed: { x: 6000, y: 5400 }, ceilingHeight: SG.ceilingHeight, floorOffset: 0 },
-    { id: 'r-bath', levelId: L1, name: 'Bathroom', seed: { x: 8000, y: 5400 }, ceilingHeight: SG.ceilingHeight, floorOffset: -30 },
+    { id: 'r-living', levelId: L1, name: 'Living / Dining', seed: { x: 2500, y: 3500 }, ceilingHeight: SG.ceilingHeight, floorOffset: 0, skirting: { ...SKIRTING_DEFAULT } },
+    { id: 'r-bed', levelId: L1, name: 'Bedroom', seed: { x: 7000, y: 1900 }, ceilingHeight: SG.ceilingHeight, floorOffset: 0, skirting: { ...SKIRTING_DEFAULT } },
+    { id: 'r-kitchen', levelId: L1, name: 'Kitchen', seed: { x: 6000, y: 5400 }, ceilingHeight: SG.ceilingHeight, floorOffset: 0, skirting: { ...SKIRTING_DEFAULT } },
+    { id: 'r-bath', levelId: L1, name: 'Bathroom', seed: { x: 8000, y: 5400 }, ceilingHeight: SG.ceilingHeight, floorOffset: -30, skirting: { ...SKIRTING_DEFAULT, height: 0 } },
   ];
   return Object.fromEntries(list.map((r) => [r.id, r]));
 }
@@ -105,6 +105,41 @@ function electrical(): Record<string, ElectricalPoint> {
   return Object.fromEntries(list.map((e) => [e.id, e]));
 }
 
+function ceilings(): Record<string, Ceiling> {
+  const base = { band: 600, walls: [] as string[], cove: true, coveLip: 120, coveLumensPerM: 800, coveCct: 3000, coveOn: true, materialId: 'paint-ceiling' };
+  const list: Ceiling[] = [
+    // Living: perimeter false ceiling at 2.4 m with a cove LED washing the 2.6 m slab.
+    { ...base, id: 'c-living', roomId: 'r-living', kind: 'perimeter', height: 2400 },
+    // Bedroom: L-box along the window wall (curtain pelmet / aircon trunking), no cove.
+    { ...base, id: 'c-bed', roomId: 'r-bed', kind: 'lbox', height: 2350, band: 450, walls: ['w-top-r'], cove: false },
+  ];
+  return Object.fromEntries(list.map((c) => [c.id, c]));
+}
+
+function features(): Record<string, WallFeature> {
+  const base = { depth: 12, module: 40, gap: 20, panelsX: 3, panelsY: 1, ledLumensPerM: 0, ledCct: 3000, label: '' };
+  const list: WallFeature[] = [
+    // TV feature wall: oak fluted panel full height, with a backlit LED at the top.
+    { ...base, id: 'f-tv', wallId: 'w-mid-t', side: 'L', kind: 'fluted', start: 300, end: 2700, bottom: 0, top: 2400, depth: 12, module: 30, materialId: 'fluted-oak', label: 'TV feature wall', ledLumensPerM: 400 },
+    // Kitchen splashback between counter and wall cabinets.
+    { ...base, id: 'f-splash', wallId: 'w-bath', side: 'L', kind: 'finish', start: 600, end: 3100, bottom: 900, top: 1500, depth: 10, materialId: 'tile-subway-white', label: 'Splashback' },
+    // Bedroom headboard wall: walnut slats on black felt.
+    { ...base, id: 'f-bed', wallId: 'w-right-t', side: 'L', kind: 'slats', start: 900, end: 2900, bottom: 0, top: 2350, depth: 20, module: 40, gap: 15, materialId: 'slat-walnut', backMaterialId: 'felt-black', label: 'Headboard slats' },
+  ];
+  return Object.fromEntries(list.map((f) => [f.id, f]));
+}
+
+function treatments(): Record<string, WindowTreatment> {
+  const base = { mount: 'ceiling' as const, drop: 'floor' as const, overlap: 150, open: 0.7, tilt: 20, sheerMaterialId: 'fabric-sheer-white', side: 'auto' as const };
+  const list: WindowTreatment[] = [
+    { ...base, id: 't-living', openingId: 'o-win-living', kind: 'day-night', materialId: 'fabric-dimout-linen', open: 0.75 },
+    { ...base, id: 't-bed', openingId: 'o-win-bed', kind: 'curtain', materialId: 'fabric-blackout-grey', open: 0.8 },
+    { ...base, id: 't-kitchen', openingId: 'o-win-kitchen', kind: 'roller', mount: 'recess', materialId: 'blind-roller-white', open: 0.35 },
+    { ...base, id: 't-bath', openingId: 'o-win-bath', kind: 'venetian', mount: 'recess', materialId: 'blind-venetian-white', open: 0, tilt: 35 },
+  ];
+  return Object.fromEntries(list.map((t) => [t.id, t]));
+}
+
 export function sampleProject(): Project {
   return {
     schema: 1,
@@ -118,7 +153,9 @@ export function sampleProject(): Project {
     lights: lights(),
     electrical: electrical(),
     objects: {},
-    ceilings: {},
+    ceilings: ceilings(),
+    features: features(),
+    treatments: treatments(),
     schemes: [
       {
         id: 'scheme-a', name: 'Scheme A',

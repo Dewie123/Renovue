@@ -38,9 +38,16 @@ function buildMaterial(m: Material, onTextureReady?: () => void): THREE.MeshPhys
     metalness: m.metalness,
     clearcoat: m.clearcoat,
     clearcoatRoughness: 0.05,
-    side: THREE.FrontSide,
+    side: m.category === 'fabric' ? THREE.DoubleSide : THREE.FrontSide,
   });
   mat.name = m.name;
+  if (m.openness > 0) {
+    // Light-transmitting fabric (sheers, screens): seen-through in proportion to its openness.
+    mat.transparent = true;
+    mat.opacity = 1 - m.openness * 0.85;
+    mat.depthWrite = false;
+    mat.userData.openness = m.openness;
+  }
   const usesPattern = m.pattern !== 'none';
   if (m.category === 'glass') {
     mat.transparent = true;

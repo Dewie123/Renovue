@@ -232,6 +232,9 @@ export function buildElectrical(
     }
     const pl = electricalPlacement(e, solved);
     if (!pl) continue;
+    // Sit on top of any wall feature (tiles, fluted panel, slats) covering this spot.
+    const build = featureBuildUp(project, e);
+    pl.face = { x: pl.face.x + pl.normal.x * build, y: pl.face.y + pl.normal.y * build };
     const depth = 0.01;
     const plate = new THREE.Group();
     const body = new THREE.Mesh(new THREE.BoxGeometry(w * M, h * M, depth), bodyMaterial);
@@ -247,4 +250,17 @@ export function buildElectrical(
     group.add(plate);
   }
   return group;
+}
+
+/** Thickness (mm) that wall features add over the wall face at an electrical point. */
+export function featureBuildUp(project: Project, e: ElectricalPoint): number {
+  let t = 0;
+  for (const f of Object.values(project.features)) {
+    if (f.wallId !== e.wallId || f.side !== e.side) continue;
+    if (e.offset < f.start || e.offset > f.end || e.elevation < f.bottom || e.elevation > f.top) continue;
+    const d = Math.max(f.depth, 2);
+    const total = f.kind === 'fluted' ? 6 + d : f.kind === 'slats' ? 3 + d : f.kind === 'panelled' ? 3 : f.kind === 'shelf' ? 0 : d;
+    t = Math.max(t, total);
+  }
+  return t;
 }

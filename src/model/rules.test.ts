@@ -37,7 +37,7 @@ describe('design checks', () => {
   it('flags lights without switches and unenclosed rooms', () => {
     const p = sampleProject();
     for (const e of Object.values(p.electrical)) e.controls = [];
-    p.rooms['r-x'] = { id: 'r-x', levelId: L1, name: 'Store', seed: { x: 20000, y: 20000 }, ceilingHeight: 2600, floorOffset: 0 };
+    p.rooms['r-x'] = { id: 'r-x', levelId: L1, name: 'Store', seed: { x: 20000, y: 20000 }, ceilingHeight: 2600, floorOffset: 0, skirting: { height: 80, depth: 12, materialId: 'skirting-white' } };
     const issues = checkProject(p, L1);
     expect(issues.filter((i) => i.id.startsWith('l-nosw-')).length).toBe(Object.keys(p.lights).length);
     expect(issues.find((i) => i.id === 'r-open-r-x')?.severity).toBe('error');

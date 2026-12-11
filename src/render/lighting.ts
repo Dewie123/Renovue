@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import type { Daylight, Light, Project, Room } from '../model/types';
 import { balanceHex, lightRgb, WB_NEUTRAL } from './color';
+import type { StripLight } from '../geometry/custom3d';
 
 const M = 0.001;
 
@@ -18,7 +19,9 @@ export interface LightBuildResult {
   totalLumens: number;
 }
 
-export function buildLights(project: Project, levelId: string, ceilingOf: (l: Light) => number, maxShadows = 10, wbK = WB_NEUTRAL): LightBuildResult {
+export function buildLights(
+  project: Project, levelId: string, ceilingOf: (l: Light) => number, maxShadows = 10, wbK = WB_NEUTRAL, strips: StripLight[] = [],
+): LightBuildResult {
   const group = new THREE.Group();
   group.name = 'lights';
   let total = 0;
@@ -73,6 +76,11 @@ export function buildLights(project: Project, levelId: string, ceilingOf: (l: Li
       }
     }
     group.add(holder);
+  }
+  for (const s of strips) {
+    if (s.lumens <= 0) continue;
+    group.add(stripLight(s, wbK));
+    total += s.lumens;
   }
   return { group, totalLumens: total };
 }
@@ -202,4 +210,27 @@ export function autoEv100(avgLux: number) {
 /** three.js exposure multiplier from EV100 (saturation-based sensitivity). */
 export function exposureFromEv(ev100: number) {
   return 1 / (1.2 * Math.pow(2, ev100));
+}
+
+/** Strip height used for LED tape light sources, m. */
+const STRIP_H = 0.03;
+
+/**
+ * A linear LED strip (cove or backlit feature) as a one-sided rectangular area light: local X
+ * along the strip, emitting along `facing`. Luminance L = flux / (pi * area) (Lambertian).
+ */
+function stripLight(s: StripLight, wbK: number): THREE.RectAreaLight {
+  const a = new THREE.Vector3(...s.a);
+  const b = new THREE.Vector3(...s.b);
+  const len = Math.max(0.01, a.distanceTo(b));
+  const light = new THREE.RectAreaLight(0xffffff, s.lumens / (Math.PI * len * STRIP_H), len, STRIP_H);
+  light.color.setRGB(...lightRgb(s.cct, wbK), THREE.LinearSRGBColorSpace);
+  const z = new THREE.Vector3(...s.facing).normalize().negate(); // lights emit along -Z
+  const x = b.clone().sub(a).normalize();
+  x.addScaledVector(z, -x.dot(z)).normalize();
+  const y = new THREE.Vector3().crossVectors(z, x);
+  light.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+  light.position.copy(a).add(b).multiplyScalar(0.5);
+  light.name = `strip:${s.id}`;
+  return light;
 }
