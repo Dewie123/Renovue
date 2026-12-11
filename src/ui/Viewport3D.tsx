@@ -73,6 +73,7 @@ export function Viewport3D() {
     vp.current?.highlight(object);
     if (info.key.startsWith('light:')) select({ type: 'light', id: info.id });
     else if (info.kind === 'opening') select({ type: 'opening', id: info.id });
+    else if (info.kind === 'electrical') select({ type: 'electrical', id: info.id });
     else select({ type: 'surface', id: info.id, key: info.key });
   };
 

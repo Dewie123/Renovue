@@ -166,3 +166,13 @@ label.num .unit { color: var(--muted); font-size: 11px; min-width: 22px; }
 .viewport-accurate { position: absolute; right: 8px; top: 8px; max-width: 320px; background: #000b; padding: 5px 9px; border-radius: 4px; font-size: 11px; color: #e8e8e8; pointer-events: none; }
 .viewport-accurate .sub { margin-top: 3px; color: #f3c27a; }
 button.accent.active { background: #b5862f; border-color: #d9a441; color: #fff; }
+.checks .check-item { display: flex; gap: 8px; width: 100%; text-align: left; background: #23262b; border: 1px solid #30343a; border-left: 3px solid #666; border-radius: 4px; padding: 6px 8px; margin: 4px 0; color: #ddd; cursor: pointer; font-size: 12px; }
+.checks .check-item:hover { background: #2b2f35; }
+.checks .check-item.error { border-left-color: #e5484d; }
+.checks .check-item.warning { border-left-color: #f0a830; }
+.checks .check-item.info { border-left-color: #4c8dff; }
+.checks .check-icon { flex: none; width: 16px; }
+.checks .check-title { display: block; font-weight: 600; }
+.checks .check-detail { display: block; color: #9aa0a8; font-size: 11px; margin-top: 2px; }
+.checks .checks-ok { color: #6fcf97; margin-top: 8px; }
+.switch-controls .check-row { display: flex; gap: 6px; align-items: center; font-size: 12px; }

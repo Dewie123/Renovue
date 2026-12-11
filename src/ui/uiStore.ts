@@ -29,7 +29,7 @@ interface UIState {
   windowPreset: number;
   lightKind: 'downlight' | 'spot' | 'pendant' | 'ceiling' | 'wall' | 'strip' | 'track' | 'lamp';
   electricalKind: string;
-  leftPanel: 'materials' | 'library' | 'schemes' | 'lighting' | 'views' | 'none';
+  leftPanel: 'materials' | 'library' | 'schemes' | 'lighting' | 'views' | 'checks' | 'none';
   setTool: (t: Tool) => void;
   select: (s: Selection | null) => void;
   set: (p: Partial<UIState>) => void;

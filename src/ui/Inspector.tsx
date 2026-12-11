@@ -295,7 +295,35 @@ function ElectricalProps({ id }: { id: string }) {
       <Num label="Along wall" value={e.offset} onChange={(v) => set({ offset: v })} />
       <label>Side <select value={e.side} onChange={(ev) => set({ side: ev.target.value as 'L' | 'R' })}><option value="L">A</option><option value="R">B</option></select></label>
       <label>Label <input value={e.label} onChange={(ev) => set({ label: ev.target.value })} /></label>
+      {e.kind.startsWith('switch') && <SwitchControls id={id} />}
       <div className="hint">Default height source: {ELECTRICAL_PRESETS[e.kind].source}. Confirm with your licensed electrical worker.</div>
+    </div>
+  );
+}
+
+/** Which lights a switch controls (one gang per group in reality; here a simple set). */
+function SwitchControls({ id }: { id: string }) {
+  const update = useProject((s) => s.update);
+  const e = useProject((s) => s.project.electrical[id]);
+  const lights = useProject((s) => s.project.lights);
+  const toggle = (lightId: string) =>
+    update('Switch controls', (d) => {
+      const c = d.electrical[id].controls;
+      const i = c.indexOf(lightId);
+      if (i >= 0) c.splice(i, 1);
+      else c.push(lightId);
+    });
+  const list = Object.values(lights).filter((l) => l.levelId === e.levelId);
+  return (
+    <div className="switch-controls">
+      <div className="section-title">Controls</div>
+      {list.length === 0 && <div className="hint">No lights placed yet.</div>}
+      {list.map((l) => (
+        <label key={l.id} className="check-row">
+          <input type="checkbox" checked={e.controls.includes(l.id)} onChange={() => toggle(l.id)} />
+          {l.name || l.kind} · {l.lumens} lm · ({Math.round(l.position.x)}, {Math.round(l.position.y)})
+        </label>
+      ))}
     </div>
   );
 }

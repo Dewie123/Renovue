@@ -5,7 +5,8 @@ import type { Opening, Project, Vec2 } from '../model/types';
 import { DEFAULT_SURFACES } from '../model/presets';
 import { surfaceMaterialId } from '../model/store';
 import { findFaces, roomOnSide, roomOutline, solvePlan, type WallSolved, type RoomOutline } from './plan';
-import { add, mul } from './vec';
+import { add, mul, pointInPolygon } from './vec';
+import { buildElectrical } from './electrical3d';
 import { getMaterial } from '../render/materials';
 
 const M = 0.001; // mm -> m
@@ -21,7 +22,7 @@ export interface BuildOptions {
 
 export interface SurfaceInfo {
   key: string; // surface key used by schemes
-  kind: 'wall' | 'floor' | 'ceiling' | 'reveal' | 'threshold' | 'opening' | 'top' | 'object';
+  kind: 'wall' | 'floor' | 'ceiling' | 'reveal' | 'threshold' | 'opening' | 'top' | 'object' | 'electrical';
   id: string; // owning element id
   label: string;
 }
@@ -251,6 +252,12 @@ export function buildScene(project: Project, opts: BuildOptions): BuiltScene {
       addMesh(ceil, `room:${roomId}:ceiling`, DEFAULT_SURFACES.ceiling, { kind: 'ceiling', id: roomId, label: `${room.name} ceiling` });
     }
   }
+  // ---- Electrical points ------------------------------------------------------------------
+  const floorOf = (p: Vec2) => {
+    const r = roomPolys.find((rp) => pointInPolygon(p, rp.poly));
+    return r ? project.rooms[r.id].floorOffset : 0;
+  };
+  group.add(buildElectrical(project, opts.levelId, plan.walls, floorOf));
   return { group, roomOutlines, solved: plan.walls };
 }
 

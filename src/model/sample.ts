@@ -1,6 +1,6 @@
 // A sample 2-bedroom-style flat used for first launch and as the golden test scene.
-import type { Light, Opening, Project, Room, Wall } from './types';
-import { DEFAULT_MATERIALS, LIGHT_PRESETS, SG, WALL_PRESETS } from './presets';
+import type { ElectricalKind, ElectricalPoint, Light, Opening, Project, Room, Wall } from './types';
+import { DEFAULT_MATERIALS, ELECTRICAL_PRESETS, LIGHT_PRESETS, SG, WALL_PRESETS } from './presets';
 
 const L1 = 'level-1';
 
@@ -73,6 +73,38 @@ function lights(): Record<string, Light> {
   return Object.fromEntries(list.map((l) => [l.id, l]));
 }
 
+function electrical(): Record<string, ElectricalPoint> {
+  const mk = (
+    id: string, kind: ElectricalKind, wallId: string, offset: number, side: 'L' | 'R', elevation?: number, controls: string[] = [], label = '',
+  ): ElectricalPoint => ({
+    id, levelId: L1, kind, wallId, offset, side, elevation: elevation ?? ELECTRICAL_PRESETS[kind].elevation, controls, label,
+  });
+  const list = [
+    // Living / dining
+    mk('e-liv-sw', 'switch-2g', 'w-left', 2150, 'L', undefined, ['l-liv-1', 'l-liv-2', 'l-liv-3', 'l-liv-4'], 'Living lights'),
+    mk('e-liv-s1', 'socket-13a-twin', 'w-left', 4200, 'L'),
+    mk('e-liv-tv', 'tv', 'w-mid-t', 1500, 'L', 1100, [], 'TV'),
+    mk('e-liv-tvs', 'socket-13a-twin', 'w-mid-t', 1500, 'L', 1250),
+    mk('e-liv-data', 'data', 'w-mid-t', 1500, 'L', 300),
+    mk('e-liv-ac', 'aircon', 'w-top-l', 4500, 'L'),
+    mk('e-liv-s2', 'socket-usb', 'w-bot-l', 1500, 'L'),
+    // Bedroom
+    mk('e-bed-sw', 'switch-1g', 'w-mid-t', 2420, 'R', undefined, ['l-bed-1'], 'Bedroom light'),
+    mk('e-bed-s1', 'socket-usb', 'w-right-t', 900, 'L', 600, [], 'Bedside'),
+    mk('e-bed-s2', 'socket-usb', 'w-right-t', 2900, 'L', 600, [], 'Bedside'),
+    mk('e-bed-ac', 'aircon', 'w-top-r', 3400, 'L'),
+    // Kitchen
+    mk('e-kit-sw', 'switch-1g', 'w-mid-b', 2350, 'R', undefined, ['l-kit-1', 'l-kit-2'], 'Kitchen lights'),
+    mk('e-kit-s1', 'socket-13a-twin', 'w-bath', 1300, 'L', 1100, [], 'Counter'),
+    mk('e-kit-s2', 'socket-13a-twin', 'w-bath', 2600, 'L', 1100, [], 'Counter'),
+    mk('e-kit-ck', 'cooker', 'w-bath', 1950, 'L', 300, [], 'Hob'),
+    mk('e-kit-wh', 'water-heater', 'w-cross-l', 1700, 'L', undefined, [], 'Bath water heater'),
+    // Bathroom (switch outside, in the bedroom)
+    mk('e-bath-sw', 'switch-1g', 'w-cross-r', 1550, 'R', undefined, ['l-bath-1'], 'Bathroom light'),
+  ];
+  return Object.fromEntries(list.map((e) => [e.id, e]));
+}
+
 export function sampleProject(): Project {
   return {
     schema: 1,
@@ -84,7 +116,7 @@ export function sampleProject(): Project {
     rooms: rooms(),
     materials: Object.fromEntries(DEFAULT_MATERIALS.map((m) => [m.id, m])),
     lights: lights(),
-    electrical: {},
+    electrical: electrical(),
     objects: {},
     ceilings: {},
     schemes: [

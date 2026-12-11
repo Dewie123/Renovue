@@ -7,6 +7,7 @@ import { useUI } from './uiStore';
 import { MaterialSwatch } from './MaterialSwatch';
 import { getViewport } from './Viewport3D';
 import { MaterialStudio } from './MaterialStudio';
+import { ChecksTab } from './ChecksTab';
 
 const CATEGORY_LABELS: Record<MaterialCategory, string> = {
   paint: 'Paint', tile: 'Tiles', stone: 'Stone / quartz', timber: 'Timber', vinyl: 'Vinyl (SPC/LVT)', laminate: 'Laminate',
@@ -16,7 +17,7 @@ const CATEGORY_LABELS: Record<MaterialCategory, string> = {
 export function SidePanel() {
   const ui = useUI();
   const tabs = [
-    ['materials', 'Materials'], ['schemes', 'Schemes'], ['lighting', 'Lighting'], ['views', 'Views'],
+    ['materials', 'Materials'], ['schemes', 'Schemes'], ['lighting', 'Lighting'], ['views', 'Views'], ['checks', 'Checks'],
   ] as const;
   if (ui.leftPanel === 'none') {
     return (
@@ -38,6 +39,7 @@ export function SidePanel() {
         {ui.leftPanel === 'schemes' && <SchemesTab />}
         {ui.leftPanel === 'lighting' && <LightingTab />}
         {ui.leftPanel === 'views' && <ViewsTab />}
+        {ui.leftPanel === 'checks' && <ChecksTab />}
       </div>
     </div>
   );
