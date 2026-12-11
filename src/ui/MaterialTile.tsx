@@ -3,7 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Material } from '../model/types';
 import { useProject } from '../model/store';
-import { deleteMaterial, duplicateMaterial, materialUsage } from '../model/materialOps';
+import { deleteMaterial, duplicateMaterial, materialUsage, USE_GROUP_LABEL, type UseGroup } from '../model/materialOps';
+import { Dialog } from './Dialog';
+import { toastUndo } from './Toast';
+import { Copy, Paintbrush, Pencil, Trash2, X } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { MaterialSwatch } from './MaterialSwatch';
 import { draggedMaterial, MATERIAL_MIME } from './dropTarget';
 
@@ -12,10 +16,12 @@ export function MaterialTile({ m, active, canApply, onApply, onEdit }: {
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [confirm, setConfirm] = useState(false);
-  // Unused: delete straight away (Ctrl+Z restores). In use: warn first, listing where.
+  // Unused: delete straight away, with an Undo notice. In use: warn first, listing where.
   const requestDelete = () => {
-    if (materialUsage(useProject.getState().project, m.id).length === 0) deleteMaterial(m.id);
-    else setConfirm(true);
+    if (materialUsage(useProject.getState().project, m.id).length === 0) {
+      deleteMaterial(m.id);
+      toastUndo(`Deleted “${m.name}”`);
+    } else setConfirm(true);
   };
   const size = m.sizeW && m.pattern !== 'none' ? ` · ${m.sizeW}×${m.sizeH} mm` : '';
 
@@ -48,7 +54,7 @@ export function MaterialTile({ m, active, canApply, onApply, onEdit }: {
             draggable={false}
             onClick={(e) => { e.stopPropagation(); requestDelete(); }}
             onDoubleClick={(e) => e.stopPropagation()}
-          >✕</button>
+          ><X size={12} strokeWidth={2.5} /></button>
         </span>
         <span className="mat-name">{m.name}</span>
       </div>
@@ -56,11 +62,11 @@ export function MaterialTile({ m, active, canApply, onApply, onEdit }: {
         <ContextMenu
           x={menu.x} y={menu.y} onClose={() => setMenu(null)}
           items={[
-            { label: 'Apply to selection', disabled: !canApply, onClick: onApply },
-            { label: 'Edit…', onClick: onEdit },
-            { label: 'Duplicate', onClick: () => duplicateMaterial(m.id) },
+            { label: 'Apply to selection', icon: <Paintbrush size={14} />, disabled: !canApply, onClick: onApply },
+            { label: 'Edit…', icon: <Pencil size={14} />, onClick: onEdit },
+            { label: 'Duplicate', icon: <Copy size={14} />, onClick: () => duplicateMaterial(m.id) },
             { sep: true },
-            { label: 'Delete', danger: true, onClick: requestDelete },
+            { label: 'Delete', icon: <Trash2 size={14} />, danger: true, onClick: requestDelete },
           ]}
         />
       )}
@@ -69,7 +75,7 @@ export function MaterialTile({ m, active, canApply, onApply, onEdit }: {
   );
 }
 
-type MenuItem = { sep: true } | { label: string; onClick: () => void; disabled?: boolean; danger?: boolean };
+type MenuItem = { sep: true } | { label: string; onClick: () => void; disabled?: boolean; danger?: boolean; icon?: ReactNode };
 
 export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -96,6 +102,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
           key={i} role="menuitem" className={`menu-item${it.danger ? ' danger' : ''}`} disabled={it.disabled}
           onClick={() => { onClose(); it.onClick(); }}
         >
+          <span className="mi-icon">{it.icon}</span>
           <span className="label">{it.label}</span>
         </button>
       ))}
@@ -103,37 +110,42 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
   );
 }
 
+const GROUP_ORDER: UseGroup[] = ['surfaces', 'builtins', 'elements', 'defaults'];
+
 /** Confirmation that says exactly what happens to the places the material is used. */
 function DeleteMaterialDialog({ m, onClose }: { m: Material; onClose: () => void }) {
   const project = useProject((s) => s.project);
   const uses = materialUsage(project, m.id);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [onClose]);
+  const total = uses.reduce((n, u) => n + u.count, 0);
+  const groups = GROUP_ORDER.map((g) => ({ g, items: uses.filter((u) => u.group === g) })).filter((x) => x.items.length);
   return (
-    <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal small" role="dialog" aria-label="Delete material">
-        <div className="confirm-head">
-          <MaterialSwatch m={m} size={44} />
-          <div>
-            <div className="confirm-title">Delete “{m.name}”?</div>
-            <div className="hint">It is in use. Deleting it removes it from these surfaces in the plan and the 3D view; they are left with no finish (bare grey) until you choose a new one.</div>
-          </div>
-        </div>
-        {uses.length > 0 && (
-          <ul className="usage-list">
-            {uses.slice(0, 8).map((u, i) => <li key={i}>{u.where}</li>)}
-            {uses.length > 8 && <li>…and {uses.length - 8} more</li>}
-          </ul>
-        )}
-        <div className="confirm-actions">
-          <button onClick={onClose} autoFocus>Cancel</button>
-          <button className="danger-btn" onClick={() => { deleteMaterial(m.id); onClose(); }}>Delete and remove from surfaces</button>
-        </div>
-        <div className="hint">You can undo this with Ctrl+Z.</div>
+    <Dialog
+      title={`Delete “${m.name}”?`} icon={<MaterialSwatch m={m} size={36} />} onClose={onClose} size="sm"
+      className="delete-material"
+      actions={<>
+        <button onClick={onClose}>Cancel</button>
+        <button className="danger-btn" onClick={() => {
+          deleteMaterial(m.id);
+          onClose();
+          toastUndo(`Deleted “${m.name}” and removed it from ${total} place${total === 1 ? '' : 's'}`);
+        }}>Remove from {total} place{total === 1 ? '' : 's'}</button>
+      </>}
+    >
+      <p className="dlg-lead">
+        This finish is in use. Those places will be left with <b>no finish</b> (bare grey in the plan and 3D)
+        until you pick a new one. You can undo this.
+      </p>
+      <div className="use-groups">
+        {groups.map(({ g, items }) => (
+          <details key={g} className="use-group" open={groups.length <= 2 || g === 'surfaces'}>
+            <summary>
+              <span>{USE_GROUP_LABEL[g]}</span>
+              <span className="count">{items.reduce((n, u) => n + u.count, 0)}</span>
+            </summary>
+            <ul>{items.map((u, i) => <li key={i}>{u.where}</li>)}</ul>
+          </details>
+        ))}
       </div>
-    </div>
+    </Dialog>
   );
 }

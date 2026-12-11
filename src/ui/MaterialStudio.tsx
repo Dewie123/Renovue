@@ -8,6 +8,10 @@ import { correct, averageColor, FINISH_PRESETS, rectify, toDataUrl, whiteBalance
 import { lrvOf, srgbToHex } from '../render/color';
 import { MaterialSwatch } from './MaterialSwatch';
 import { TILE_SIZES } from '../model/presets';
+import { Dialog } from './Dialog';
+import { ImagePlus, Palette, Pipette } from 'lucide-react';
+
+type StudioTab = 'basics' | 'photo' | 'pattern' | 'finish';
 
 const PATTERNS: { id: PatternType; label: string }[] = [
   { id: 'none', label: 'Continuous (no joints)' },
@@ -29,6 +33,7 @@ export function MaterialStudio({ initial, onClose, applyTo }: { initial: Materia
   const [exposure, setExposure] = useState(1);
   const [flatten, setFlatten] = useState(0.6);
   const [pickingWhite, setPickingWhite] = useState(false);
+  const [tab, setTab] = useState<StudioTab>(initial?.map ? 'photo' : 'basics');
   const [m, setM] = useState<Material>(() => initial ?? {
     id: newId('mat'), name: 'New material', category: 'tile', color: '#cccccc', roughness: 0.6, metalness: 0, clearcoat: 0, openness: 0,
     sizeW: 600, sizeH: 600, pattern: 'stack', groutWidth: 2, groutColor: '#b8b4ac', variation: 0.04, rotation: 0,
@@ -79,7 +84,8 @@ export function MaterialStudio({ initial, onClose, applyTo }: { initial: Materia
       ctx.arc(p.x * scale, p.y * scale, 6, 0, Math.PI * 2);
       ctx.fill();
     });
-  }, [img, quad, scale]);
+    // tab: the canvas only exists while the Photo tab is shown, so redraw when it reappears.
+  }, [img, quad, scale, tab]);
 
   // Rectify + correct whenever inputs change.
   useEffect(() => {
@@ -142,135 +148,168 @@ export function MaterialStudio({ initial, onClose, applyTo }: { initial: Materia
 
   const preview = useMemo(() => m, [m]);
   const isPaint = m.category === 'paint';
+  const tabs: { id: StudioTab; label: string }[] = isPaint
+    ? [{ id: 'basics', label: 'Colour' }, { id: 'finish', label: 'Finish & cost' }]
+    : [{ id: 'basics', label: 'Basics' }, { id: 'photo', label: 'Photo' }, { id: 'pattern', label: 'Size & pattern' }, { id: 'finish', label: 'Finish & cost' }];
+  const shown = tabs.some((t) => t.id === tab) ? tab : 'basics';
 
   return (
-    <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal studio">
-        <div className="modal-title">Material Studio {initial ? `– ${initial.name}` : ''}</div>
-        <div className="studio-body">
-          <div className="studio-left">
-            {!isPaint && (
+    <Dialog
+      size="lg" className="studio" onClose={onClose}
+      icon={<Palette size={18} />}
+      title={initial ? `Edit material – ${initial.name}` : 'New material'}
+      actions={<>
+        <span className="dlg-actions-note">{m.notes ?? ''}</span>
+        <button onClick={onClose}>Cancel</button>
+        <button className="primary" onClick={save}>{initial ? 'Save changes' : applyTo ? 'Add & apply' : 'Add to library'}</button>
+      </>}
+    >
+      <div className="studio-body">
+        <aside className="studio-preview">
+          <MaterialSwatch m={preview} size={300} />
+          <div className="studio-caption">1.2 m × 1.2 m at true scale</div>
+          {processed && (
+            <div className="studio-sample">
+              <img src={processed.toDataURL()} alt="Corrected sample" />
+              <div className="studio-caption">Corrected sample</div>
+            </div>
+          )}
+        </aside>
+        <section className="studio-main">
+          <div className="tabs-underline" role="tablist">
+            {tabs.map((t) => (
+              <button key={t.id} role="tab" aria-selected={shown === t.id} className={shown === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+                {t.label}{t.id === 'photo' && m.map ? <span className="tab-dot" /> : null}
+              </button>
+            ))}
+          </div>
+          <div className="studio-tab">
+            {shown === 'basics' && (
               <>
-                <div className="hint">
-                  1. Load a photo of ONE tile, plank or panel (or a continuous sample). Shoot square-on in soft, even daylight, no flash.
-                  2. Drag the four blue corners onto the sample's edges. 3. Enter its real size. 4. Click "Pick white/grey" and click a neutral white or grey area (e.g. a sheet of white paper in the photo) to correct the colour.
+                <label>Name <input value={m.name} onChange={(e) => setM({ ...m, name: e.target.value })} /></label>
+                <div className="form-grid">
+                  <label>Category
+                    <select value={m.category} onChange={(e) => setM({ ...m, category: e.target.value as MaterialCategory, pattern: e.target.value === 'paint' ? 'none' : m.pattern })}>
+                      {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </label>
+                  <label>Brand <input value={m.brand ?? ''} onChange={(e) => setM({ ...m, brand: e.target.value })} /></label>
+                  <label>Code <input value={m.code ?? ''} onChange={(e) => setM({ ...m, code: e.target.value })} /></label>
                 </div>
-                <input type="file" accept="image/*" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
-                {img && (
-                  <canvas
-                    ref={canvasRef}
-                    className={`studio-canvas ${pickingWhite ? 'picking' : ''}`}
-                    onPointerDown={onDown}
-                    onPointerMove={onMove}
-                    onPointerUp={onUp}
-                  />
-                )}
-                {img && (
-                  <div className="row">
-                    <button className={pickingWhite ? 'active' : ''} onClick={() => setPickingWhite(!pickingWhite)}>Pick white/grey</button>
-                    <button onClick={() => setWb([1, 1, 1])}>Reset colour</button>
-                  </div>
-                )}
+                {isPaint ? (
+                  <>
+                    <div className="form-grid">
+                      <label>Colour <input type="color" value={m.color} onChange={(e) => setM({ ...m, color: e.target.value, map: undefined })} /></label>
+                      <label>Hex <input value={m.color} onChange={(e) => /^#[0-9a-f]{6}$/i.test(e.target.value) && setM({ ...m, color: e.target.value })} /></label>
+                      <label>LRV <NumberField min={0} max={100} value={m.lrv ?? Math.round(lrvOf(m.color))} onCommit={(v) => setM({ ...m, lrv: v })} /></label>
+                    </div>
+                    <p className="hint">Enter the manufacturer's colour (hex from the colour card) and its LRV (light reflectance value) from the spec sheet.</p>
+                  </>
+                ) : !m.map ? (
+                  <>
+                    <label className="inline">Colour (no photo) <input type="color" value={m.color} onChange={(e) => setM({ ...m, color: e.target.value })} /></label>
+                    <p className="hint">For a true-to-life finish, add a photo of the sample in the Photo tab.</p>
+                  </>
+                ) : null}
+              </>
+            )}
+            {shown === 'photo' && (
+              <>
+                <ol className="steps">
+                  <li>Load a photo of <b>one</b> tile, plank or panel. Shoot square-on in soft daylight, no flash.</li>
+                  <li>Drag the four blue corners onto the sample's edges.</li>
+                  <li>Enter its real size in <b>Size &amp; pattern</b>.</li>
+                  <li>Click <b>Pick white/grey</b>, then a neutral white or grey area (e.g. white paper in the photo).</li>
+                </ol>
+                <label
+                  className={`dropzone${img ? ' small' : ''}`}
+                  onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                  onDrop={(e) => { e.preventDefault(); e.stopPropagation(); const f = e.dataTransfer.files[0]; if (f?.type.startsWith('image/')) onFile(f); }}
+                >
+                  <ImagePlus size={img ? 16 : 22} />
+                  <span>{img ? 'Choose another photo' : 'Choose a photo, or drop one here'}</span>
+                  <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+                </label>
                 {img && (
                   <>
-                    <label>Brightness {exposure.toFixed(2)}×<input type="range" min={0.4} max={2.5} step={0.01} value={exposure} onChange={(e) => setExposure(Number(e.target.value))} /></label>
-                    <label>Remove uneven lighting {Math.round(flatten * 100)}%<input type="range" min={0} max={1} step={0.05} value={flatten} onChange={(e) => setFlatten(Number(e.target.value))} /></label>
+                    <canvas
+                      ref={canvasRef}
+                      className={`studio-canvas ${pickingWhite ? 'picking' : ''}`}
+                      onPointerDown={onDown}
+                      onPointerMove={onMove}
+                      onPointerUp={onUp}
+                    />
+                    <div className="row">
+                      <button className={pickingWhite ? 'active' : ''} onClick={() => setPickingWhite(!pickingWhite)}><Pipette size={14} /> Pick white/grey</button>
+                      <button onClick={() => setWb([1, 1, 1])}>Reset colour</button>
+                    </div>
+                    <div className="form-grid two">
+                      <label>Brightness {exposure.toFixed(2)}×<input type="range" min={0.4} max={2.5} step={0.01} value={exposure} onChange={(e) => setExposure(Number(e.target.value))} /></label>
+                      <label>Remove uneven lighting {Math.round(flatten * 100)}%<input type="range" min={0} max={1} step={0.05} value={flatten} onChange={(e) => setFlatten(Number(e.target.value))} /></label>
+                    </div>
                   </>
                 )}
               </>
             )}
-            {isPaint && (
-              <div className="hint">Paint: enter the manufacturer's colour (hex / RGB from the colour card) and its LRV (light reflectance value) from the spec sheet.</div>
-            )}
-          </div>
-          <div className="studio-right">
-            <label>Name <input value={m.name} onChange={(e) => setM({ ...m, name: e.target.value })} /></label>
-            <div className="row">
-              <label>Category
-                <select value={m.category} onChange={(e) => setM({ ...m, category: e.target.value as MaterialCategory, pattern: e.target.value === 'paint' ? 'none' : m.pattern })}>
-                  {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </label>
-              <label>Brand <input value={m.brand ?? ''} onChange={(e) => setM({ ...m, brand: e.target.value })} /></label>
-              <label>Code <input value={m.code ?? ''} onChange={(e) => setM({ ...m, code: e.target.value })} /></label>
-            </div>
-            {isPaint ? (
-              <div className="row">
-                <label>Colour <input type="color" value={m.color} onChange={(e) => setM({ ...m, color: e.target.value, map: undefined })} /></label>
-                <label>Hex <input value={m.color} onChange={(e) => /^#[0-9a-f]{6}$/i.test(e.target.value) && setM({ ...m, color: e.target.value })} /></label>
-                <label>LRV <NumberField min={0} max={100} value={m.lrv ?? Math.round(lrvOf(m.color))} onCommit={(v) => setM({ ...m, lrv: v })} /></label>
-              </div>
-            ) : (
+            {shown === 'pattern' && (
               <>
-                <div className="row">
+                <div className="form-grid two">
                   <label>Real width (mm) <NumberField min={1} value={m.sizeW} onCommit={(v) => setM({ ...m, sizeW: v })} /></label>
                   <label>Real height (mm) <NumberField min={1} value={m.sizeH} onCommit={(v) => setM({ ...m, sizeH: v })} /></label>
                 </div>
-                <div className="row chips">
+                <div className="chip-row">
                   {TILE_SIZES.map(([w, h]) => (
-                    <button key={`${w}x${h}`} onClick={() => setM({ ...m, sizeW: h, sizeH: w })}>{w}×{h}</button>
+                    <button key={`${w}x${h}`} className={m.sizeW === h && m.sizeH === w ? 'chip on' : 'chip'} onClick={() => setM({ ...m, sizeW: h, sizeH: w })}>{w}×{h}</button>
                   ))}
                 </div>
-                <label>Layout pattern
-                  <select value={m.pattern} onChange={(e) => setM({ ...m, pattern: e.target.value as PatternType })}>
-                    {PATTERNS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-                  </select>
-                </label>
+                <div className="form-grid two">
+                  <label>Layout pattern
+                    <select value={m.pattern} onChange={(e) => setM({ ...m, pattern: e.target.value as PatternType })}>
+                      {PATTERNS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                    </select>
+                  </label>
+                  <label>Rotation (°) <NumberField step={45} value={m.rotation} onCommit={(v) => setM({ ...m, rotation: v })} /></label>
+                </div>
                 {m.pattern !== 'none' && (
-                  <div className="row">
+                  <div className="form-grid">
                     <label>Grout / joint (mm) <NumberField step={0.5} min={0} value={m.groutWidth} onCommit={(v) => setM({ ...m, groutWidth: v })} /></label>
                     <label>Grout colour <input type="color" value={m.groutColor} onChange={(e) => setM({ ...m, groutColor: e.target.value })} /></label>
                     <label>Tile variation <input type="range" min={0} max={0.25} step={0.01} value={m.variation} onChange={(e) => setM({ ...m, variation: Number(e.target.value) })} /></label>
                   </div>
                 )}
-                {!m.map && (
-                  <label>Colour (no photo) <input type="color" value={m.color} onChange={(e) => setM({ ...m, color: e.target.value })} /></label>
-                )}
-                <label>Rotation (°) <NumberField step={45} value={m.rotation} onCommit={(v) => setM({ ...m, rotation: v })} /></label>
               </>
             )}
-            <label>Finish
-              <select
-                value={FINISH_PRESETS.find((f) => Math.abs(f.roughness - m.roughness) < 0.01)?.id ?? 'custom'}
-                onChange={(e) => {
-                  const f = FINISH_PRESETS.find((x) => x.id === e.target.value);
-                  if (f) setM({ ...m, roughness: f.roughness, clearcoat: f.clearcoat });
-                }}
-              >
-                {FINISH_PRESETS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
-                <option value="custom">Custom</option>
-              </select>
-            </label>
-            <label>Roughness {m.roughness.toFixed(2)}<input type="range" min={0} max={1} step={0.01} value={m.roughness} onChange={(e) => setM({ ...m, roughness: Number(e.target.value) })} /></label>
-            <div className="row">
-              <label>Price (S$) <input type="number" value={m.price ?? ''} onChange={(e) => setM({ ...m, price: e.target.value ? Number(e.target.value) : undefined })} /></label>
-              <label>per
-                <select value={m.priceUnit ?? 'm2'} onChange={(e) => setM({ ...m, priceUnit: e.target.value as Material['priceUnit'] })}>
-                  <option value="m2">m²</option><option value="piece">piece</option><option value="litre">litre</option><option value="m">m</option>
-                </select>
-              </label>
-              <label>Supplier <input value={m.supplier ?? ''} onChange={(e) => setM({ ...m, supplier: e.target.value })} /></label>
-            </div>
-            <div className="studio-preview">
-              <div>
-                <div className="hint">1.2 m × 1.2 m at true scale</div>
-                <MaterialSwatch m={preview} size={220} />
-              </div>
-              {processed && (
-                <div>
-                  <div className="hint">Corrected sample</div>
-                  <img src={processed.toDataURL()} style={{ maxWidth: 200, maxHeight: 200 }} />
+            {shown === 'finish' && (
+              <>
+                <div className="form-grid two">
+                  <label>Finish
+                    <select
+                      value={FINISH_PRESETS.find((f) => Math.abs(f.roughness - m.roughness) < 0.01)?.id ?? 'custom'}
+                      onChange={(e) => {
+                        const f = FINISH_PRESETS.find((x) => x.id === e.target.value);
+                        if (f) setM({ ...m, roughness: f.roughness, clearcoat: f.clearcoat });
+                      }}
+                    >
+                      {FINISH_PRESETS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+                      <option value="custom">Custom</option>
+                    </select>
+                  </label>
+                  <label>Roughness {m.roughness.toFixed(2)}<input type="range" min={0} max={1} step={0.01} value={m.roughness} onChange={(e) => setM({ ...m, roughness: Number(e.target.value) })} /></label>
                 </div>
-              )}
-            </div>
-            {m.notes && <div className="hint">{m.notes}</div>}
+                <div className="form-grid">
+                  <label>Price (S$) <input type="number" value={m.price ?? ''} onChange={(e) => setM({ ...m, price: e.target.value ? Number(e.target.value) : undefined })} /></label>
+                  <label>per
+                    <select value={m.priceUnit ?? 'm2'} onChange={(e) => setM({ ...m, priceUnit: e.target.value as Material['priceUnit'] })}>
+                      <option value="m2">m²</option><option value="piece">piece</option><option value="litre">litre</option><option value="m">m</option>
+                    </select>
+                  </label>
+                  <label>Supplier <input value={m.supplier ?? ''} onChange={(e) => setM({ ...m, supplier: e.target.value })} /></label>
+                </div>
+              </>
+            )}
           </div>
-        </div>
-        <div className="modal-actions">
-          <button onClick={onClose}>Cancel</button>
-          <button className="primary" onClick={save}>{initial ? 'Save changes' : applyTo ? 'Add & apply' : 'Add to library'}</button>
-        </div>
+        </section>
       </div>
-    </div>
+    </Dialog>
   );
 }

@@ -1,5 +1,6 @@
 import { isProjectFile, newProject, openDroppedFile, openProject, saveProject } from './fileio';
 import { DialogHost } from './Dialog';
+import { ToastHost } from './Toast';
 import { MATERIAL_MIME } from './dropTarget';
 import { useEffect } from 'react';
 import { useProject } from '../model/store';
@@ -96,6 +97,7 @@ export function App() {
       </div>
       <StatusBar />
       <DialogHost />
+      <ToastHost />
     </div>
   );
 }
