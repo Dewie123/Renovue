@@ -1,16 +1,22 @@
 // Build and publish a Renovue release to the public releases repo (Dewie123/renovue-releases).
 //
-//   node scripts/release.mjs test                    Renovue Test pre-release (tag test-latest, replaced each time)
-//   node scripts/release.mjs production [--bump minor|major|patch]
+//   node scripts/release.mjs test [--bump patch|minor]
+//                                                     Renovue Test build (release tag test-latest, replaced each time)
+//   node scripts/release.mjs production [--bump patch|minor]
 //                                                     Renovue release vX.Y.Z (full release, "Latest")
 //   node scripts/release.mjs test --build-only        build the Test installer locally, publish nothing
 //   ... --skip-checks                                 skip typecheck + tests (not recommended)
 //
-// Production: the first time a version is released, it is released as-is (0.1.0); after that the
-// version is bumped (patch by default), committed as "Release vX.Y.Z", tagged vX.Y.Z and pushed,
-// so every published installer corresponds to a tagged commit in the source repo.
-// Test: version <next>-test.<UTC yyyymmddHHMM> (e.g. 0.1.1-test.202612121530), not committed;
-// the release notes record the exact source commit.
+// Versions (the owner's rule, 2026-12-12): plain X.Y.Z on every build, Test and production alike,
+// never a "-test.<date>" suffix. Numbering started at 1.0.0.
+//   patch (default) X.Y.Z+1   small changes
+//   minor           X.Y+1.0   large changes
+//   major           X+1.0.0   ONLY when the owner decides; needs --bump major --owner-approved
+// Test: package.json's version is released as-is if it was never released (no tag vX.Y.Z yet),
+// otherwise it is bumped. Either way it is committed as "Release vX.Y.Z", tagged and pushed, so
+// every installer matches a tagged commit.
+// Production: promotes the newest tested version (package.json) as-is; if that version already
+// has a production release, it is bumped and tagged first, the same way.
 //
 // Authentication: the GitHub credential this PC already uses for git (Git Credential Manager),
 // read with `git credential fill`. It is never printed or written anywhere.
@@ -26,13 +32,14 @@ const API = 'https://api.github.com';
 const args = process.argv.slice(2);
 const channel = args[0];
 if (channel !== 'test' && channel !== 'production') {
-  console.error('Usage: node scripts/release.mjs <test|production> [--bump patch|minor|major] [--build-only] [--skip-checks]');
+  console.error('Usage: node scripts/release.mjs <test|production> [--bump patch|minor] [--build-only] [--skip-checks]');
   process.exit(2);
 }
 const buildOnly = args.includes('--build-only');
 const skipChecks = args.includes('--skip-checks');
 const bumpArg = args.includes('--bump') ? args[args.indexOf('--bump') + 1] : 'patch';
 if (!['patch', 'minor', 'major'].includes(bumpArg)) fail(`--bump must be patch, minor or major (got ${bumpArg})`);
+if (bumpArg === 'major' && !args.includes('--owner-approved')) fail('A major version (X.0.0) is the owner\'s decision. Add --owner-approved once they have asked for it.');
 
 function fail(msg) { console.error(`\n✖ ${msg}`); process.exit(1); }
 function step(msg) { console.log(`\n▶ ${msg}`); }
@@ -68,18 +75,6 @@ if (!skipChecks) {
   run('pnpm', ['exec', 'vitest', 'run']);
 }
 
-// ---- Version ------------------------------------------------------------------------------------
-const released = tagExists(`v${pkg.version}`);
-let version;
-if (channel === 'production') {
-  version = released ? bump(pkg.version, bumpArg) : pkg.version;
-} else {
-  const d = new Date();
-  const stamp = `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}${String(d.getUTCHours()).padStart(2, '0')}${String(d.getUTCMinutes()).padStart(2, '0')}`;
-  version = `${released ? bump(pkg.version, 'patch') : pkg.version}-test.${stamp}`;
-}
-console.log(`\n  channel ${channel}, version ${version}`);
-
 // ---- Token (not needed for --build-only) ----------------------------------------------------------
 let token = '';
 if (!buildOnly) {
@@ -98,18 +93,35 @@ async function gh(method, url, body, headers = {}, tolerate = []) {
   return res.status === 204 ? {} : res.json();
 }
 
-// ---- Production: commit the version and tag it before building ---------------------------------
+// ---- Version (plain X.Y.Z, see the top of this file) ----------------------------------------------
+const tagged = tagExists(`v${pkg.version}`);
+let version;
+if (channel === 'test') {
+  version = tagged ? bump(pkg.version, bumpArg) : pkg.version;
+} else {
+  // Promote the newest tested version, unless it already has a production release.
+  const live = buildOnly ? null : await gh('GET', `/repos/${OWNER}/${REPO}/releases/tags/v${pkg.version}`);
+  version = live ? bump(pkg.version, bumpArg) : pkg.version;
+}
+if (!/^\d+\.\d+\.\d+$/.test(version)) fail(`Version must be plain X.Y.Z (got ${version}).`);
+console.log(`\n  channel ${channel}, version ${version}`);
+
+// ---- Commit the version and tag it before building ----------------------------------------------
 const prevTag = (() => { try { return git('describe', '--tags', '--abbrev=0', '--match', 'v*'); } catch { return null; } })();
-if (channel === 'production' && !buildOnly) {
+if (!buildOnly) {
   if (version !== pkg.version) {
     step(`Version ${pkg.version} → ${version}`);
     pkg.version = version;
     writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
     git('add', 'package.json');
-    git('commit', '-m', `Release v${version}`, '-m', `Bumps the app version for the v${version} production release (scripts/release.mjs).`);
+    git('commit', '-m', `Release v${version}`, '-m', `Sets the app version to ${version} for the ${channel === 'test' ? 'Renovue Test' : 'production'} release (scripts/release.mjs).`);
   }
-  git('tag', '-a', `v${version}`, '-m', `Renovue ${version}`);
-  git('push', 'origin', 'main', `v${version}`);
+  if (!tagExists(`v${version}`)) {
+    git('tag', '-a', `v${version}`, '-m', `Renovue ${version}`);
+    git('push', 'origin', 'main', `v${version}`);
+  } else {
+    git('push', 'origin', 'main');
+  }
 }
 
 // ---- Build --------------------------------------------------------------------------------------

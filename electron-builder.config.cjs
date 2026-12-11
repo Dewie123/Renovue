@@ -54,7 +54,9 @@ module.exports = {
   },
   // Generates resources/app-update.yml (where the installed app looks for updates). Uploading is
   // done by scripts/release.mjs, never by electron-builder itself (--publish never).
-  publish: [{ provider: 'generic', url: test ? `${RELEASES}/download/test-latest` : `${RELEASES}/latest/download` }],
+  // channel: Test builds now have plain X.Y.Z versions, so the feed can't be told apart by a
+  // '-test' suffix any more; naming the channel keeps Test on test.yml and production on latest.yml.
+  publish: [{ provider: 'generic', url: test ? `${RELEASES}/download/test-latest` : `${RELEASES}/latest/download`, channel: test ? 'test' : 'latest' }],
   fileAssociations: test ? [] : [
     { ext: 'reno', name: 'Renovue project', description: 'Renovue project', role: 'Editor' },
   ],
