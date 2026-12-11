@@ -625,3 +625,44 @@ input.numfield { font-variant-numeric: tabular-nums; }
   animation: tool-drop-in 0.14s ease-out; transform-origin: top;
 }
 @keyframes tool-drop-in { from { opacity: 0; transform: scaleY(0.85); } to { opacity: 1; transform: none; } }
+
+/* ==== Shell: one merged title bar, panes as cards ============================================ */
+/* The menu bar IS the window's title bar in the installed app. Empty space drags the window;
+   controls opt out. Right padding leaves room for Windows' own min/max/close buttons, whose
+   area Chromium reports through the titlebar-area env() variables (0 in a browser). */
+.titlebar {
+  height: 36px; padding: 0 8px; gap: 6px; border-bottom: 1px solid var(--line); background: var(--surface-1);
+  -webkit-app-region: drag; app-region: drag; user-select: none;
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px);
+}
+.titlebar button, .titlebar .menu-list, .titlebar input, .titlebar select { -webkit-app-region: no-drag; app-region: no-drag; }
+.titlebar .brand { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; color: var(--text); margin: 0 6px 0 4px; white-space: nowrap; }
+.titlebar .brand svg { color: var(--accent); }
+.titlebar .menu-title { min-height: 0; height: 26px; padding: 0 9px; border-radius: var(--r-sm); color: var(--text-2); background: none; border: 1px solid transparent; }
+.titlebar .menu-title:hover:not(:disabled), .titlebar .menu-title.open { background: var(--surface-3); border-color: transparent; color: var(--text); }
+.titlebar .menu-list { border-radius: var(--r-md); padding: 5px; }
+.titlebar .menu-item { min-height: 0; border-radius: var(--r-sm); }
+.titlebar-doc {
+  flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px;
+  color: var(--muted); font-size: 12px;
+}
+.titlebar-doc .doc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-dirty { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
+.menubar .quick { border-left: none; padding-left: 0; }
+.menubar .quick:first-of-type { margin-left: 0; }
+
+/* Panes float as rounded cards on the app background. */
+.workspace { gap: 6px; padding: 6px; background: var(--bg); }
+.views { gap: 6px; }
+.sidebar, .view-pane, .inspector {
+  border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--surface-1);
+  box-shadow: var(--shadow-card);
+}
+.view-pane, .view-pane:last-child { border-right: 1px solid var(--line); }
+.rail { background: var(--surface-1); }
+.sidepanel { border-left: 1px solid var(--line); }
+.sidebar.folded .sidepanel { border-left: none; }
+.pane-bar { background: var(--surface-1); }
+
+/* Slim status bar */
+.statusbar { padding: 0 12px; height: 24px; align-items: center; background: var(--bg); border-top: none; font-size: 11.5px; }

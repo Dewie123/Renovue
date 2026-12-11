@@ -5,7 +5,7 @@ import { getViewport } from './Viewport3D';
 import { newProject, openProject, saveProject } from './fileio';
 import { useEffect, useRef, useState } from 'react';
 import { ExportDialog } from './ExportDialog';
-import { Moon, Redo2, Sun, Undo2 } from 'lucide-react';
+import { Box, Moon, Redo2, Sun, Undo2 } from 'lucide-react';
 
 /** A menu entry: an action, a check/radio toggle, a heading or a separator. */
 type Item =
@@ -20,7 +20,13 @@ export function Toolbar() {
   const [exportOpen, setExportOpen] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
-  const { undo, redo, past, future } = useProject();
+  const { undo, redo, past, future, dirty, filePath, project } = useProject();
+  const docName = filePath ? filePath.split(/[\\/]/).pop()! : project.name || 'Untitled';
+
+  // The window title follows the document (taskbar / Alt+Tab).
+  useEffect(() => {
+    document.title = `${dirty ? '• ' : ''}${docName} — 3Drenoview`;
+  }, [docName, dirty]);
 
   // Close on outside click / Escape.
   useEffect(() => {
@@ -93,8 +99,8 @@ export function Toolbar() {
   const menus = allMenus.filter((m) => m.show !== false);
 
   return (
-    <div className="toolbar menubar" ref={barRef}>
-      <span className="brand">3Drenoview</span>
+    <div className="toolbar menubar titlebar" ref={barRef}>
+      <span className="brand"><Box size={16} strokeWidth={2.2} /> 3Drenoview</span>
       <nav className="menus">
         {menus.map((m) => (
           <div key={m.id} className="menu">
@@ -124,6 +130,12 @@ export function Toolbar() {
           </div>
         ))}
       </nav>
+
+      {/* Empty title-bar space drags the window; the document name sits in the middle. */}
+      <div className="titlebar-doc" title={filePath ?? 'Not saved yet'}>
+        <span className="doc-name">{docName}</span>
+        {dirty && <span className="doc-dirty" title="Unsaved changes" />}
+      </div>
 
       {/* Always-visible essentials: undo/redo, current tool, render mode, time of day. */}
       <div className="quick">

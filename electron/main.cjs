@@ -1,5 +1,5 @@
 // Electron main process. In dev it loads the live Vite server; in production the built files.
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 
@@ -10,21 +10,52 @@ const isDev = !app.isPackaged;
 app.commandLine.appendSwitch('enable-unsafe-webgpu');
 app.commandLine.appendSwitch('enable-features', 'Vulkan,WebGPU');
 
+// One merged title bar: the app draws its own menu bar in the window's top strip and Windows
+// draws only the minimise / maximise / close buttons over its right end (titleBarOverlay).
+// The overlay is tinted to match the app's theme (renderer calls 'theme:set').
+const TITLE_BAR_HEIGHT = 36;
+const OVERLAY = {
+  dark: { color: '#1f2024', symbolColor: '#e7e8ea', bg: '#16171a' },
+  light: { color: '#ffffff', symbolColor: '#1c1e22', bg: '#e9ebef' },
+};
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1600,
     height: 1000,
-    backgroundColor: '#1e1f22',
+    backgroundColor: OVERLAY.dark.bg,
     title: '3Drenoview',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: OVERLAY.dark.color, symbolColor: OVERLAY.dark.symbolColor, height: TITLE_BAR_HEIGHT },
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
     },
   });
+  // No application menu (it would add a second strip): the app's own menu bar replaces it.
+  // Keep the developer shortcuts the default menu used to provide.
+  win.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return;
+    if (input.key === 'F12' || (input.control && input.shift && input.key.toUpperCase() === 'I')) {
+      win.webContents.toggleDevTools();
+      e.preventDefault();
+    } else if (isDev && input.control && input.key.toUpperCase() === 'R') {
+      win.webContents.reload();
+      e.preventDefault();
+    }
+  });
   if (isDev) win.loadURL(DEV_URL);
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
 }
+
+ipcMain.on('theme:set', (e, theme) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const o = OVERLAY[theme] || OVERLAY.dark;
+  if (!win) return;
+  win.setTitleBarOverlay({ color: o.color, symbolColor: o.symbolColor, height: TITLE_BAR_HEIGHT });
+  win.setBackgroundColor(o.bg);
+});
 
 ipcMain.handle('project:save', async (_e, { suggestedName, json }) => {
   const res = await dialog.showSaveDialog({
@@ -78,6 +109,7 @@ ipcMain.handle('export:pdf', async (_e, { suggestedName, html }) => {
 });
 
 app.whenReady().then(() => {
+  Menu.setApplicationMenu(null);
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

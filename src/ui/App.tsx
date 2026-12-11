@@ -8,9 +8,13 @@ import { Plan2D } from './Plan2D';
 import { SidePanel } from './SidePanel';
 import { Inspector } from './Inspector';
 import { StatusBar } from './StatusBar';
+import { applyTheme } from './theme';
 
 export function App() {
   const layout = useUI((s) => s.layout);
+
+  // Tint the installed app's window buttons to the saved theme.
+  useEffect(() => applyTheme(useUI.getState().theme), []);
 
   // Global shortcuts.
   useEffect(() => {
