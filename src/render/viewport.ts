@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import CameraControls from 'camera-controls';
 import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
 import { ceilingHeightAt, stripLights } from '../geometry/custom3d';
-import type { Project } from '../model/types';
+import type { Project, Vec2 } from '../model/types';
 import { buildScene, setOverlayExposure, type BuiltScene, type SurfaceInfo } from '../geometry/build3d';
 import { roomOnSide } from '../geometry/plan';
 import { autoEv100, buildLights, estimateIndoorLux, exposureFromEv, sunState, whiteBalanceK } from './lighting';
@@ -392,15 +392,25 @@ export class Viewport {
       ceilingHeightAt(project, roomOutlines, l.position) ?? SG.ceilingHeight;
     const wbK = whiteBalanceK(project, opts.levelId);
     const strips = stripLights(project, opts.levelId, roomOutlines, this.building.solved);
-    // WebGPU caps samplers per fragment stage at 16 (not raisable): 3 material maps +
-    // sun + window light shadows leave room for 6 shadowed fittings.
-    const lights = buildLights(project, opts.levelId, ceilingOf, 6, wbK, strips);
+    const env = project.environment;
+    const sun = env.daylight.enabled ? sunState(env.daylight, wbK) : null;
+
+    // Shadow budget. WebGPU allows 16 samplers per fragment stage (a hard limit, unlike sampled
+    // textures). Material maps (colour, normal, roughness), the rect-light LTC tables and the
+    // shadow/comparison samplers all share it; measured: 6 non-shadow samplers + 10 shadows fit.
+    // Priority: sun, then window skylights (they stop daylight leaking through walls), then the
+    // light fittings. Lights beyond the budget still light the room, just without shadows.
+    const SHADOW_BUDGET = 10;
+    const sunShadow = !!sun && sun.direct > 0;
+    const windowShadowCap = Math.max(0, SHADOW_BUDGET - (sunShadow ? 1 : 0));
+    const exteriorWindows = sun && sun.diffuse > 5 ? this.countExteriorWindows(roomOutlines) : 0;
+    const windowShadows = Math.min(exteriorWindows, windowShadowCap);
+    const fittingShadows = Math.max(0, SHADOW_BUDGET - (sunShadow ? 1 : 0) - windowShadows);
+    const lights = buildLights(project, opts.levelId, ceilingOf, fittingShadows, wbK, strips);
     this.lights = lights.group;
     this.scene.add(this.lights);
 
-    const env = project.environment;
     // Natural light.
-    const sun = env.daylight.enabled ? sunState(env.daylight, wbK) : null;
     const box = new THREE.Box3().setFromObject(this.building.group);
     const centre = box.isEmpty() ? new THREE.Vector3(4.5, 0, 3.5) : box.getCenter(new THREE.Vector3());
     if (sun && sun.direct > 0) {
@@ -428,6 +438,7 @@ export class Viewport {
       this.windowLights = null;
     }
     if (sun && sun.diffuse > 5) {
+      let shadowsLeft = windowShadows;
       const g = new THREE.Group();
       const polys = [...roomOutlines.entries()].map(([id, o]) => ({ id, poly: o.centre }));
       for (const ws of this.building.solved.values()) {
@@ -452,7 +463,7 @@ export class Viewport {
           const h = o.sill + o.height * 0.55;
           light.position.set(px / 1000, h / 1000, py / 1000);
           light.target.position.set((px + ws.normal.x * s * 1000) / 1000, (h - 250) / 1000, (py + ws.normal.y * s * 1000) / 1000);
-          light.castShadow = true;
+          light.castShadow = shadowsLeft-- > 0;
           light.shadow.mapSize.set(512, 512);
           light.shadow.radius = 8;
           light.shadow.bias = -0.001;
@@ -535,6 +546,20 @@ export class Viewport {
       this.needsRender = false;
       this.renderer.render(this.scene, this.camera);
     }
+  }
+
+  /** Windows in an exterior wall that face exactly one room (those get a skylight). */
+  private countExteriorWindows(roomOutlines: Map<string, { centre: Vec2[] }>): number {
+    if (!this.building) return 0;
+    const polys = [...roomOutlines.entries()].map(([id, o]) => ({ id, poly: o.centre }));
+    let n = 0;
+    for (const ws of this.building.solved.values()) {
+      for (const o of ws.openings) {
+        if (o.kind !== 'window') continue;
+        if (!!roomOnSide(ws, 'L', polys) !== !!roomOnSide(ws, 'R', polys)) n++;
+      }
+    }
+    return n;
   }
 
   private walk(dt: number): boolean {

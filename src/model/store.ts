@@ -37,7 +37,10 @@ export const useProject = create<ProjectState>((set, get) => ({
   filePath: null,
   update: (label, recipe, coalesceKey) => {
     const { project, past } = get();
-    const [next, redo, undo] = produceWithPatches(project, recipe);
+    // Recipes only mutate the draft. Their return value is discarded: an arrow such as
+    // (d) => Object.assign(d.x, p) returns the draft object, which Immer rejects as
+    // "returned a new value and modified its draft". That silently broke the time-of-day slider.
+    const [next, redo, undo] = produceWithPatches(project, (d: Draft<Project>) => { recipe(d); });
     if (redo.length === 0) return;
     const now = performance.now();
     const coalesce = coalesceKey && lastCoalesce && lastCoalesce.key === coalesceKey && now - lastCoalesce.at < 1500 && past.length > 0;

@@ -36,7 +36,7 @@ export function Toolbar() {
   const { undo, redo, past, future, project, update } = useProject();
   const dl = project.environment.daylight;
   const setDaylight = (p: Partial<typeof dl>) =>
-    update('Change natural light', (d) => Object.assign(d.environment.daylight, p), 'daylight');
+    update('Change natural light', (d) => void Object.assign(d.environment.daylight, p), 'daylight');
 
   // Close on outside click / Escape.
   useEffect(() => {
