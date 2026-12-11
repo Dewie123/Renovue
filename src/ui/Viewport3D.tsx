@@ -162,7 +162,7 @@ export function Viewport3D() {
           {stats.backend} · {stats.fps.toFixed(0)} fps · EV {stats.ev100.toFixed(1)} · ~{stats.indoorLux.toFixed(0)} lx avg
         </div>
       )}
-      {empty && !error && <div className="view-empty small">Your home appears here in 3D as you draw the plan.</div>}
+      {empty && !error && <div className="plan-empty"><div className="plan-empty-title">Your home appears here in 3D as you draw the plan</div></div>}
       {navMode === 'walk' && !compare && <div className="viewport-hint">Walk: W A S D / arrows to move, drag to look, Shift to go faster</div>}
     </div>
     </div>

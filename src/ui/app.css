@@ -983,21 +983,6 @@ details.whole-paint .section { padding: 2px 0 10px; display: flex; flex-directio
 .tool-label { font-size: 9px; line-height: 1.1; letter-spacing: -0.01em; color: inherit; white-space: nowrap; max-width: 44px; overflow: hidden; text-overflow: ellipsis; }
 .tool-key { top: 2px; bottom: auto; }
 
-/* Empty plan / 3D: say where to start. Only the buttons take clicks, so drawing still works. */
-.view-empty {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; pointer-events: none;
-  display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 22px; width: max-content; max-width: 90%;
-  background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-pop);
-  text-align: center; color: var(--text-2);
-}
-.view-empty button { pointer-events: auto; }
-.view-empty.small { background: var(--hud-bg); color: var(--hud-text); border: none; box-shadow: none; padding: 6px 12px; font-size: 12px; }
-.view-empty-title { font-size: 15px; font-weight: 600; color: var(--text); }
-.view-empty-title kbd {
-  font: inherit; font-size: 12px; padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface-2); color: var(--text-2);
-}
-.view-empty-actions { display: flex; gap: 8px; }
-.view-empty .hint { margin: 0; }
 button.link { pointer-events: auto; background: none; border: none; padding: 0; min-height: 0; color: var(--accent-text); text-decoration: underline; cursor: pointer; font: inherit; }
 
 /* Properties panel: tips for the current tool; folds to a strip while nothing is selected. */
@@ -1021,7 +1006,7 @@ button.link { pointer-events: auto; background: none; border: none; padding: 0; 
 }
 .layout-sync > span { flex: 1; min-width: 0; white-space: nowrap; }
 .layout-sync button { white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
-/* Empty plan: plain text on the grid, no box (user request). */
+/* Empty plan / 3D view: plain text, no box (user request); clicks pass through except on links. */
 .plan-empty {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; pointer-events: none;
   width: max-content; max-width: 90%; text-align: center; color: var(--muted); font-size: 12.5px; line-height: 1.6;
