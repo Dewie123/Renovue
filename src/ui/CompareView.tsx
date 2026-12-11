@@ -17,6 +17,7 @@ import { getViewport } from './Viewport3D';
 import { switchToPreset } from './PresetsTab';
 import { toast } from './Toast';
 import { PaneBar, Segmented, Sep, Toggle } from './PaneBar';
+import { Check, ChevronDown, Layers } from 'lucide-react';
 
 /** Legacy option id for the open design; the open preset now stands for it (see workspace.ts). */
 export const CURRENT = 'current';
@@ -166,9 +167,7 @@ export function CompareView() {
 
   const label = (slot: number, id: string, side?: 'left' | 'right') => (
     <div className={`cmp-label${side ? ` ${side}` : ''}`} onPointerDown={(e) => e.stopPropagation()}>
-      <select value={id} onChange={(e) => choose(slot, e.target.value)} aria-label={`Option ${slot + 1}`}>
-        {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-      </select>
+      <OptionPicker project={project} value={id} shown={shown} onPick={(v) => choose(slot, v)} label={`Option ${slot + 1}`} alignRight={side === 'right'} />
       {id !== CURRENT && project.activePresetId !== id && (
         <button className="pb-btn" onClick={() => use(id)} title="Close compare and switch the design to this option">Use this</button>
       )}
@@ -275,5 +274,66 @@ function CompareCell({ index, project, opts, register }: {
       <div ref={host} className="viewport3d-canvas" />
       {error && <div className="viewport-error">3D view failed to start: {error}</div>}
     </>
+  );
+}
+
+/**
+ * The option shown in a compare pane, as a chip on the picture (its thumbnail, name and a chevron)
+ * rather than a native drop-down. Opens a list of every preset with its picture; picking one that
+ * another pane already shows swaps the two.
+ */
+function OptionPicker({ project, value, shown, onPick, label, alignRight }: {
+  project: Project; value: string; shown: string[]; onPick: (id: string) => void; label: string; alignRight?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const current = project.presets.find((p) => p.id === value);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    // Capture, so Esc closes the list without also closing the compare view.
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('keydown', key, true);
+    return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true); };
+  }, [open]);
+  const thumb = (src: string | undefined, cls: string) => (
+    <span className={cls}>{src ? <img src={src} alt="" draggable={false} /> : <Layers size={12} />}</span>
+  );
+  return (
+    <div className="cmp-pick" ref={ref}>
+      <button
+        className={`cmp-pick-btn${open ? ' open' : ''}`} onClick={() => setOpen(!open)}
+        aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${current?.name ?? ''}`} title="Choose the option shown here"
+      >
+        {thumb(current?.thumbnail, 'cmp-pick-thumb')}
+        <span className="cmp-pick-name">{current?.name ?? 'Choose…'}</span>
+        <ChevronDown size={14} className="cmp-pick-chev" />
+      </button>
+      {open && (
+        <div className={`cmp-pick-menu${alignRight ? ' right' : ''}`} role="listbox" aria-label={label}>
+          {project.presets.map((p, i) => {
+            const elsewhere = p.id !== value && shown.includes(p.id);
+            return (
+              <button
+                key={p.id} role="option" aria-selected={p.id === value}
+                className={`cmp-pick-item${p.id === value ? ' on' : ''}`}
+                onClick={() => { setOpen(false); if (p.id !== value) onPick(p.id); }}
+              >
+                {thumb(p.thumbnail, 'cmp-pick-item-thumb')}
+                <span className="cmp-pick-item-text">
+                  <span className="cmp-pick-item-name">{p.name}</span>
+                  <span className="cmp-pick-item-meta">
+                    {p.id === project.activePresetId ? 'Editing now' : i < 9 ? `Alt+${i + 1}` : ''}
+                  </span>
+                </span>
+                {elsewhere && <span className="cmp-pick-tag" title="Shown in another pane: picking it swaps the two">In view</span>}
+                {p.id === value && <Check size={15} className="cmp-pick-check" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
