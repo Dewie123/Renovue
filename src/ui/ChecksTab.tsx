@@ -14,7 +14,6 @@ export function ChecksTab() {
   for (const i of issues) counts[i.severity]++;
   return (
     <div className="section checks">
-      <div className="section-title">Design checks</div>
       <div className="hint">
         {counts.error} errors · {counts.warning} warnings · {counts.info} notes. Based on common Singapore practice:
         confirm electrical work with your Licensed Electrical Worker.

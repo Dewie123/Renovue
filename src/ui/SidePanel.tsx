@@ -9,39 +9,74 @@ import { MaterialSwatch } from './MaterialSwatch';
 import { getViewport } from './Viewport3D';
 import { MaterialStudio } from './MaterialStudio';
 import { ChecksTab } from './ChecksTab';
+import { checkProject } from '../model/rules';
 
 const CATEGORY_LABELS: Record<MaterialCategory, string> = {
   paint: 'Paint', tile: 'Tiles', stone: 'Stone / quartz', timber: 'Timber', vinyl: 'Vinyl (SPC/LVT)', laminate: 'Laminate',
   wallpaper: 'Wallpaper', fabric: 'Fabric', metal: 'Metal', glass: 'Glass', concrete: 'Cement / concrete', plastic: 'Ceramic / other', other: 'Other',
 };
 
+type PanelId = 'materials' | 'schemes' | 'lighting' | 'views' | 'checks';
+
+/** Rail entries: one icon per panel (24×24 stroke icons, currentColor). */
+const PANELS: { id: PanelId; label: string; title: string; icon: string }[] = [
+  { id: 'materials', label: 'Materials', title: 'Materials & finishes', icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
+  { id: 'schemes', label: 'Schemes', title: 'Design schemes', icon: 'M12 3a9 9 0 1 0 0 18c1.2 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.3-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10zM7.5 12.5h.01M9.5 8h.01M14.5 8h.01M16.5 12h.01' },
+  { id: 'lighting', label: 'Lighting', title: 'Lighting & exposure', icon: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z' },
+  { id: 'views', label: 'Views', title: 'Saved camera views', icon: 'M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
+  { id: 'checks', label: 'Checks', title: 'Design checks', icon: 'M9 12l2 2 4-4M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z' },
+];
+
+function Icon({ d }: { d: string }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d={d} />
+    </svg>
+  );
+}
+
+/**
+ * Left side: a slim icon rail (always visible) plus one panel. Clicking a rail icon opens that
+ * panel; clicking the open one folds the panel away to give the plan and 3D view more room.
+ */
 export function SidePanel() {
   const ui = useUI();
-  const tabs = [
-    ['materials', 'Materials'], ['schemes', 'Schemes'], ['lighting', 'Lighting'], ['views', 'Views'], ['checks', 'Checks'],
-  ] as const;
-  if (ui.leftPanel === 'none') {
-    return (
-      <div className="sidepanel collapsed">
-        <button onClick={() => ui.set({ leftPanel: 'materials' })} title="Open panel">›</button>
-      </div>
-    );
-  }
+  const project = useProject((s) => s.project);
+  const issues = useMemo(() => checkProject(project, ui.levelId), [project, ui.levelId]);
+  const badge = issues.filter((i) => i.severity !== 'info').length;
+  const openId = (ui.leftPanel === 'none' || ui.leftPanel === 'library' ? null : ui.leftPanel) as PanelId | null;
+  const open = PANELS.find((p) => p.id === openId);
   return (
-    <div className="sidepanel">
-      <div className="tabs">
-        {tabs.map(([id, label]) => (
-          <button key={id} className={ui.leftPanel === id ? 'active' : ''} onClick={() => ui.set({ leftPanel: id })}>{label}</button>
+    <div className={`sidebar${open ? '' : ' folded'}`}>
+      <nav className="rail" aria-label="Panels">
+        {PANELS.map((p) => (
+          <button
+            key={p.id} className={`rail-btn${openId === p.id ? ' active' : ''}`}
+            onClick={() => ui.set({ leftPanel: openId === p.id ? 'none' : p.id })}
+            title={openId === p.id ? `Hide ${p.label.toLowerCase()}` : p.title}
+            aria-pressed={openId === p.id}
+          >
+            <Icon d={p.icon} />
+            <span>{p.label}</span>
+            {p.id === 'checks' && badge > 0 && <i className="rail-badge">{badge}</i>}
+          </button>
         ))}
-        <button onClick={() => ui.set({ leftPanel: 'none' })} title="Collapse">‹</button>
-      </div>
-      <div className="panel-body">
-        {ui.leftPanel === 'materials' && <MaterialsTab />}
-        {ui.leftPanel === 'schemes' && <SchemesTab />}
-        {ui.leftPanel === 'lighting' && <LightingTab />}
-        {ui.leftPanel === 'views' && <ViewsTab />}
-        {ui.leftPanel === 'checks' && <ChecksTab />}
-      </div>
+      </nav>
+      {open && (
+        <section className="sidepanel" aria-label={open.title}>
+          <header className="panel-head">
+            <h2>{open.title}</h2>
+            <button className="icon-btn" onClick={() => ui.set({ leftPanel: 'none' })} title="Hide panel">‹</button>
+          </header>
+          <div className="panel-body">
+            {openId === 'materials' && <MaterialsTab />}
+            {openId === 'schemes' && <SchemesTab />}
+            {openId === 'lighting' && <LightingTab />}
+            {openId === 'views' && <ViewsTab />}
+            {openId === 'checks' && <ChecksTab />}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
@@ -51,6 +86,8 @@ function MaterialsTab() {
   const sel = useUI((s) => s.selection);
   const [filter, setFilter] = useState('');
   const [studio, setStudio] = useState<Material | 'new' | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const ui = useUI();
   const targetKey = sel?.type === 'surface' ? sel.key : sel?.type === 'room' ? `room:${sel.id}:floor` : undefined;
   const isFloor = targetKey?.endsWith(':floor');
   const current = targetKey ? surfaceMaterialId(project, targetKey) : undefined;
@@ -67,38 +104,55 @@ function MaterialsTab() {
     return [...by.entries()].map(([c, items]) => ({ label: CATEGORY_LABELS[c], items }));
   }, [mats, isFloor]);
 
+  const searching = filter.trim().length > 0;
   return (
-    <div>
-      <div className="hint">
-        {targetKey ? (
-          <>Click a material to apply it to <b>{describeKey(targetKey, project)}</b>.</>
-        ) : (
-          <>Select a wall face, floor or ceiling in the 3D view (or a room in the plan) to apply a material.</>
-        )}
-      </div>
-      <div className="row">
-        <input placeholder="Search materials" value={filter} onChange={(e) => setFilter(e.target.value)} />
-        <button onClick={() => setStudio('new')} title="Create a material from a photo">+ From photo</button>
+    <div className="materials-panel">
+      <div className="panel-sticky">
+        <div className={`target-chip${targetKey ? ' on' : ''}`}>
+          {targetKey ? (
+            <>
+              <span className="target-label">Applying to</span>
+              <b>{describeKey(targetKey, project)}</b>
+              <button className="icon-btn" onClick={() => ui.select(null)} title="Clear selection">✕</button>
+            </>
+          ) : (
+            <span>Pick a wall face, floor or ceiling (or a room in the plan), then click a finish.</span>
+          )}
+        </div>
+        <div className="search-row">
+          <input type="search" placeholder="Search finishes…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <button className="primary" onClick={() => setStudio('new')} title="Create a material from a photo of the real product">+ Photo</button>
+        </div>
       </div>
       {groups.map((g) => g.items.length ? (
-        <div key={g.label} className="mat-group">
-          <div className="mat-group-title">{g.label}</div>
+        <details key={g.label} className="mat-group" open={searching || !collapsed.has(g.label)}>
+          <summary
+            onClick={(e) => {
+              e.preventDefault();
+              if (searching) return;
+              setCollapsed((c) => { const n = new Set(c); if (n.has(g.label)) n.delete(g.label); else n.add(g.label); return n; });
+            }}
+          >
+            <span>{g.label}</span>
+            <span className="count">{g.items.length}</span>
+          </summary>
           <div className="mat-grid">
             {g.items.map((m) => (
-              <div
+              <button
                 key={m.id}
                 className={`mat-item ${current === m.id ? 'active' : ''}`}
                 onClick={() => targetKey && assignMaterial(targetKey, m.id)}
                 onDoubleClick={() => setStudio(m)}
                 title={`${m.name}${m.sizeW && m.pattern !== 'none' ? ` · ${m.sizeW}×${m.sizeH} mm` : ''}\nDouble-click to edit`}
               >
-                <MaterialSwatch m={m} size={56} />
-                <div className="mat-name">{m.name}</div>
-              </div>
+                <MaterialSwatch m={m} size={64} />
+                <span className="mat-name">{m.name}</span>
+              </button>
             ))}
           </div>
-        </div>
+        </details>
       ) : null)}
+      {searching && groups.every((g) => !g.items.length) && <div className="hint">No finishes match “{filter}”.</div>}
       {studio && <MaterialStudio initial={studio === 'new' ? null : studio} onClose={() => setStudio(null)} applyTo={targetKey} />}
     </div>
   );

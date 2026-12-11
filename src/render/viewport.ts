@@ -68,7 +68,6 @@ export class Viewport {
   private sun = new THREE.DirectionalLight(0xffffff, 0);
   private shadowProxy: THREE.Group | null = null;
   private windowLights: THREE.Group | null = null;
-  private skyBase = new THREE.Color();
   private timer = new THREE.Timer();
   private frames = 0;
   private fpsTime = 0;
@@ -94,7 +93,10 @@ export class Viewport {
     // shadow-casting lights exceed WebGPU's default 16 sampled textures per stage;
     // the limits object is filled from the adapter before init() requests the device.
     const requiredLimits: Record<string, number> = {};
-    this.renderer = new THREE.WebGPURenderer({ antialias: true, requiredLimits } as any);
+    this.renderer = new THREE.WebGPURenderer({ antialias: true, alpha: true, requiredLimits } as any);
+    // Transparent canvas: the empty space around the home shows the page (light neutral, see
+    // .viewport3d in app.css) instead of a coloured sky, so the model reads like a drawing.
+    this.renderer.setClearColor(0xffffff, 0);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -119,8 +121,8 @@ export class Viewport {
     this.controls.draggingSmoothTime = 0.06;
     this.setMouseScheme('cad');
 
-    // Outside the home there is only a sky colour; sunlight enters through the windows.
-    this.scene.background = new THREE.Color(0x2a2c31);
+    // No scene background: sunlight and sky light still enter through the windows.
+    this.scene.background = null;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004;
@@ -337,8 +339,6 @@ export class Viewport {
     this.stats.ev100 = ev;
     this.renderer.toneMappingExposure = exposureFromEv(ev);
     setOverlayExposure(this.renderer.toneMappingExposure);
-    const bg = this.scene.background as THREE.Color | null;
-    if (bg?.isColor) bg.copy(this.skyBase).multiplyScalar(1 / this.renderer.toneMappingExposure);
     this.needsRender = true;
   }
 
@@ -412,8 +412,6 @@ export class Viewport {
     } else {
       this.sun.visible = false;
     }
-    // Background (sky seen through windows) is shown at its intended brightness regardless of exposure.
-    this.skyBase.set(sun ? sun.skyHex : '#2a2c31');
     // Approximate indirect light for the real-time view (the path tracer computes it exactly).
     let area = 0;
     for (const o of roomOutlines.values()) area += o.areaM2;

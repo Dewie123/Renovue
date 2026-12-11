@@ -47,6 +47,9 @@ export class AccurateRenderer {
   constructor(private renderer: THREE.WebGPURenderer, private getCamera: () => THREE.Camera) {
     this.pt = new WebGPUPathTracer(renderer);
     this.pt.maxBounces = 12;
+    // Camera rays that miss the home are transparent (the page shows through, like the realtime
+    // view); rays that leave through glass still see the sky. 0 = TRANSMISSIVE_BACKGROUND_ENVIRONMENT.
+    (this.pt as any).transmissiveBackground = 0;
     this.pt.filterGlossyFactor = 0.5;
     this.pt.clampIndirect = 20;
     this.pt.minSamples = 1;
@@ -105,6 +108,7 @@ export class AccurateRenderer {
       let sum = 0;
       let n = 0;
       for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3] < 0.5) continue; // empty space around the model is not part of the scene
         const L = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
         if (!Number.isFinite(L)) continue;
         sum += Math.log(Math.max(1e-3, L));
@@ -221,7 +225,7 @@ export class AccurateRenderer {
     this.env.exponent = 0.6;
     this.env.update();
     this.scene.environment = this.env;
-    this.scene.background = this.env;
+    this.scene.background = null; // renderer clear colour/alpha → transparent around the model
     this.scene.environmentIntensity = 1;
     this.scene.backgroundIntensity = 1;
 
