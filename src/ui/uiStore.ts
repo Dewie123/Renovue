@@ -35,6 +35,10 @@ interface UIState {
   /** A My carpentry template placed by the built-in tool instead of builtinKind (null = catalogue item). */
   builtinTemplate: string | null;
   leftPanel: 'materials' | 'carpentry' | 'library' | 'schemes' | 'lighting' | 'presets' | 'none';
+  /** Version history panel (right side, in place of the properties pane). */
+  historyOpen: boolean;
+  /** Version history: outline what the previewed version changed. */
+  historyHighlight: boolean;
   /** Whether the Draw button in the left rail has its tool list dropped down. */
   drawOpen: boolean;
   /** Presets: also move the 3D camera to the preset's saved camera when switching. */
@@ -67,6 +71,8 @@ export const useUI = create<UIState>((set) => ({
   builtinTemplate: null,
   leftPanel: 'materials',
   drawOpen: false,
+  historyOpen: false,
+  historyHighlight: true,
   presetCamera: false,
   theme: storedTheme(),
   setTheme: (theme) => { applyTheme(theme); set({ theme }); },

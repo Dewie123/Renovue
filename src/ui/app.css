@@ -848,3 +848,57 @@ button.full { width: 100%; margin-top: 6px; }
 .carp-preview .bi-size { font-size: 12px; opacity: 1; }
 .carp-form { max-height: 60vh; overflow: auto; padding-right: 4px; }
 .carp-form > label { margin-bottom: 6px; }
+
+/* ---- Version history -------------------------------------------------------------------------- */
+:root { --hist-change: #f59e0b; --hist-change-soft: rgba(245, 158, 11, 0.16); }
+.views { position: relative; }
+.history-panel { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.hist-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 6px 12px; }
+.hist-head h2 { flex: 1; margin: 0; font-size: 13px; font-weight: 600; }
+.hist-tools { display: flex; flex-direction: column; gap: 2px; padding: 0 12px 8px; border-bottom: 1px solid var(--line); }
+.hist-list { flex: 1; overflow: auto; padding: 4px 6px 10px; }
+.history-panel > .hint { padding: 0 12px; }
+.hist-day { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 12px 8px 4px; }
+.hist-version { border-radius: 6px; border: 1px solid transparent; margin-bottom: 2px; }
+.hist-version.active { background: var(--accent-soft); border-color: var(--accent); }
+.hist-version.within { background: var(--surface-2); }
+.hist-row { display: flex; align-items: flex-start; gap: 4px; padding: 6px 6px 6px 2px; cursor: pointer; border-radius: 6px; }
+.hist-version:not(.active) .hist-row:hover { background: var(--surface-2); }
+.hist-caret { padding: 2px; margin-top: 1px; color: var(--muted); }
+.hist-caret svg { transition: transform 0.12s; }
+.hist-caret.open svg { transform: rotate(90deg); }
+.hist-caret-space { width: 22px; flex: none; }
+.hist-main { flex: 1; min-width: 0; }
+.hist-title { font-weight: 600; font-size: 12.5px; color: var(--text); }
+.hist-sub { font-size: 11px; color: var(--muted); line-height: 1.4; margin-top: 1px; }
+.hist-current { color: var(--accent-text); font-weight: 600; }
+.hist-name-btn { opacity: 0; padding: 3px; }
+.hist-row:hover .hist-name-btn, .hist-version.active .hist-name-btn { opacity: 0.8; }
+.hist-name-input { width: 100%; }
+.hist-steps { list-style: none; margin: 0 6px 6px 28px; padding: 0; border-left: 1px solid var(--line); }
+.hist-step { display: flex; gap: 6px; justify-content: space-between; font-size: 11.5px; padding: 3px 6px 3px 10px; cursor: pointer; border-radius: 0 4px 4px 0; color: var(--text-2); }
+.hist-step:hover { background: var(--surface-2); color: var(--text); }
+.hist-step.active { background: var(--accent-soft); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+.hist-step-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist-step-time { color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
+.hist-version.origin .hist-title { font-weight: 500; color: var(--text-2); }
+.hist-foot { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); background: var(--surface-1); }
+.hist-foot button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+
+.preview-banner {
+  position: absolute; z-index: 20; top: 8px; left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: calc(100% - 24px);
+  display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 12px; border-radius: 8px;
+  background: var(--surface-1); border: 1px solid var(--hist-change); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); font-size: 12px;
+}
+.preview-banner > svg { color: var(--hist-change); flex: none; }
+.preview-banner > span { min-width: 0; }
+.preview-banner .pb-changes { color: var(--muted); }
+.preview-banner button { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+
+/* What the previewed version changed, in the plan. */
+.wall.changed { stroke: var(--hist-change); stroke-width: 3; }
+.room-fill.changed { fill: var(--hist-change-soft); }
+.opening.changed line, .opening.changed path, .opening.changed rect:not(.opening-gap) { stroke: var(--hist-change) !important; }
+.opening.changed .opening-gap { fill: var(--hist-change-soft); }
+.light-symbol.changed circle, .elec-symbol.changed circle { stroke: var(--hist-change); stroke-width: 2.5; }
+.builtin.changed .outline { stroke: var(--hist-change); stroke-width: 2.4; fill: var(--hist-change-soft); }

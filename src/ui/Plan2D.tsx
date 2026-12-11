@@ -1,5 +1,7 @@
 // 2D plan editor: to-scale drawing with rulers, live dimensions, snapping and typed lengths.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePreviewChanges } from './HistoryPanel';
+import { isChanged } from '../model/history';
 import { useProject } from '../model/store';
 import type { Vec2 } from '../model/types';
 import { DOOR_PRESETS, WINDOW_PRESETS, ELECTRICAL_PRESETS } from '../model/presets';
@@ -32,6 +34,9 @@ interface Snap { p: Vec2; kind: 'node' | 'wall' | 'grid' | 'free'; guides: { fro
 
 export function Plan2D() {
   const svgRef = useRef<SVGSVGElement>(null);
+  // Version history preview: what the previewed version changed gets an amber outline.
+  const changes = usePreviewChanges();
+  const chg = (id: string, kind: string) => (changes && isChanged(changes, kind, id) ? 'changed' : '');
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [view, setView] = useState<View>({ ox: -1500, oy: -1500, s: 0.06 });
   const [cursor, setCursor] = useState<Vec2 | null>(null);
@@ -588,7 +593,7 @@ export function Plan2D() {
         {/* Rooms */}
         {rooms.map(({ room, outline }) =>
           outline ? (
-            <polygon key={room.id} points={pts(outline.inner)} className={`room-fill ${sel?.type === 'room' && sel.id === room.id ? 'selected' : ''}`} />
+            <polygon key={room.id} points={pts(outline.inner)} className={`room-fill ${sel?.type === 'room' && sel.id === room.id ? 'selected' : ''} ${chg(room.id, 'room')}`} />
           ) : null,
         )}
 
@@ -597,7 +602,7 @@ export function Plan2D() {
           <polygon
             key={ws.wall.id}
             points={pts(ws.footprint)}
-            className={`wall wall-${ws.wall.type} ${ws.wall.phase} ${sel?.type === 'wall' && sel.id === ws.wall.id ? 'selected' : ''}`}
+            className={`wall wall-${ws.wall.type} ${ws.wall.phase} ${sel?.type === 'wall' && sel.id === ws.wall.id ? 'selected' : ''} ${chg(ws.wall.id, 'wall')}`}
           />
         ))}
         {Object.values(project.walls)
@@ -627,7 +632,7 @@ export function Plan2D() {
             const r = (o.width - 80) * view.s;
             const sweep = (hingeSide * swing > 0) !== (ws.dir.x * ws.normal.y - ws.dir.y * ws.normal.x > 0) ? 1 : 0;
             return (
-              <g key={o.id} className={`opening opening-${o.kind} ${selected ? 'selected' : ''}`}>
+              <g key={o.id} className={`opening opening-${o.kind} ${selected ? 'selected' : ''} ${chg(o.id, 'opening')}`}>
                 <polygon points={pts(corners)} className="opening-gap" />
                 {o.kind === 'window' && (
                   <>
@@ -650,7 +655,7 @@ export function Plan2D() {
           }),
         )}
 
-        <BuiltinsLayer project={project} levelId={levelId} toScreen={toScreen} scale={view.s} selectedId={sel?.type === 'builtin' ? sel.id : undefined} ghostAt={ui.tool === 'builtin' ? cursor : null} solved={plan.walls} />
+        <BuiltinsLayer project={project} levelId={levelId} toScreen={toScreen} scale={view.s} selectedId={sel?.type === 'builtin' ? sel.id : undefined} changes={changes} ghostAt={ui.tool === 'builtin' ? cursor : null} solved={plan.walls} />
 
         {/* Wall dimensions (internal face lengths) */}
         {showDims && view.s > 0.02 &&
@@ -695,7 +700,7 @@ export function Plan2D() {
             const r = Math.max(5, (l.size / 2) * view.s);
             const selected = sel?.type === 'light' && sel.id === l.id;
             return (
-              <g key={l.id} className={`light-symbol ${l.on ? '' : 'off'} ${selected ? 'selected' : ''}`}>
+              <g key={l.id} className={`light-symbol ${l.on ? '' : 'off'} ${selected ? 'selected' : ''} ${chg(l.id, 'light')}`}>
                 <circle cx={c.x} cy={c.y} r={r} />
                 <line x1={c.x - r * 0.7} y1={c.y - r * 0.7} x2={c.x + r * 0.7} y2={c.y + r * 0.7} />
                 <line x1={c.x - r * 0.7} y1={c.y + r * 0.7} x2={c.x + r * 0.7} y2={c.y - r * 0.7} />
@@ -712,7 +717,7 @@ export function Plan2D() {
             const c = toScreen(p);
             const selected = sel?.type === 'electrical' && sel.id === e.id;
             return (
-              <g key={e.id} className={`elec-symbol ${selected ? 'selected' : ''}`}>
+              <g key={e.id} className={`elec-symbol ${selected ? 'selected' : ''} ${chg(e.id, 'electrical')}`}>
                 <circle cx={c.x} cy={c.y} r={8} />
                 <text x={c.x} y={c.y + 3.5} textAnchor="middle">{ELECTRICAL_PRESETS[e.kind].symbol}</text>
               </g>

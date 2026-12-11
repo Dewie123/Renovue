@@ -62,10 +62,12 @@ async function showError(title: string, e: unknown) {
 
 /** Save. Returns true when the project ended up saved (false: cancelled or failed). */
 export async function saveProject(opts: { as?: boolean } = {}): Promise<boolean> {
-  const { project, filePath, markSaved } = useProject.getState();
+  // Saving always saves the current design, never a version being previewed.
+  useProject.getState().previewVersion(null);
+  const { project, filePath, markSaved, timeline, versionNames } = useProject.getState();
   let bytes: Uint8Array;
   try {
-    bytes = packReno(project, APP_VERSION);
+    bytes = packReno(project, APP_VERSION, { entries: timeline, names: versionNames });
   } catch (e) {
     await showError('Could not save', e);
     return false;
@@ -117,9 +119,9 @@ export async function confirmDiscard(action = 'continuing'): Promise<boolean> {
 }
 
 function loadBytes(bytes: Uint8Array, path: string | null) {
-  const { project } = loadProjectBytes(bytes);
+  const { project, history } = loadProjectBytes(bytes);
   // A legacy .json keeps its name for display, but Save will ask for a new .reno path.
-  useProject.getState().load(project, path);
+  useProject.getState().load(project, path, history ?? undefined);
   void snapshotNow();
 }
 
@@ -179,12 +181,13 @@ let lastSnapRevision = -1;
 let lastSnapDirty: boolean | null = null;
 
 async function snapshotNow() {
-  const { revision, project, dirty, filePath } = useProject.getState();
+  const { revision, dirty, filePath, timeline, versionNames, preview } = useProject.getState();
+  const project = preview?.current ?? useProject.getState().project;
   if (revision === lastSnapRevision && dirty === lastSnapDirty) return;
   lastSnapRevision = revision;
   lastSnapDirty = dirty;
   try {
-    await writeSnapshot({ bytes: packReno(project, APP_VERSION), dirty, filePath, name: project.name, savedAt: Date.now() });
+    await writeSnapshot({ bytes: packReno(project, APP_VERSION, { entries: timeline, names: versionNames }), dirty, filePath, name: project.name, savedAt: Date.now() });
   } catch {
     /* IndexedDB unavailable: saving to a file still works */
   }
@@ -231,7 +234,7 @@ export async function startSession() {
     });
     if (r === 'restore') {
       try {
-        useProject.getState().load(loadProjectBytes(snap.bytes).project, snap.filePath);
+        { const r = loadProjectBytes(snap.bytes); useProject.getState().load(r.project, snap.filePath, r.history ?? undefined); }
         useProject.setState({ dirty: true });
         opened = true;
       } catch (e) {
@@ -247,7 +250,7 @@ export async function startSession() {
   }
   if (!opened && snap && !snap.dirty) {
     try {
-      useProject.getState().load(loadProjectBytes(snap.bytes).project, snap.filePath);
+      { const r = loadProjectBytes(snap.bytes); useProject.getState().load(r.project, snap.filePath, r.history ?? undefined); }
       opened = true;
     } catch {
       /* fall through to the sample */

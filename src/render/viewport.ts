@@ -55,6 +55,14 @@ export interface ViewportStats {
   accurate?: AccurateStatus;
 }
 
+let changeFill: THREE.MeshBasicMaterial | null = null;
+/** Shared see-through amber for version-history change marks. */
+function changeFillMat() {
+  // Not tone-mapped: the scene's exposure would otherwise darken the marks to near-invisible.
+  changeFill ??= new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false });
+  return changeFill;
+}
+
 export class Viewport {
   readonly renderer: THREE.WebGPURenderer;
   readonly scene = new THREE.Scene();
@@ -76,6 +84,9 @@ export class Viewport {
   private nav: NavMode = 'orbit';
   private keys = new Set<string>();
   private selectionHelper: THREE.BoxHelper | null = null;
+  /** Version history: outlines around items changed in the version being previewed. */
+  private changeMatch: ((info: SurfaceInfo) => boolean) | null = null;
+  private changeMarks: THREE.Group | null = null;
   private needsRender = true;
   private accurate: AccurateRenderer | null = null;
   private accurateOn = false;
@@ -396,6 +407,7 @@ export class Viewport {
     }
     this.building = buildScene(project, { ...opts, onTextureReady: () => (this.needsRender = true) });
     this.scene.add(this.building.group);
+    if (this.changeMatch) this.applyChangeMarks();
     // When ceilings are hidden or walls cut away for viewing, light must still behave as in the real,
     // closed home: an invisible full-height copy of the shell casts the shadows.
     if (opts.hideCeilings || opts.cutHeight !== undefined) {
@@ -531,6 +543,48 @@ export class Viewport {
       if (info) return { info, point: h.point, object: h.object };
     }
     return null;
+  }
+
+  /** Outline (amber) every mesh whose surface info matches; null clears. Survives scene rebuilds. */
+  setChangeMarks(match: ((info: SurfaceInfo) => boolean) | null) {
+    this.changeMatch = match;
+    this.applyChangeMarks();
+  }
+
+  private applyChangeMarks() {
+    if (this.changeMarks) {
+      this.scene.remove(this.changeMarks);
+      this.changeMarks.traverse((o) => { if ((o as THREE.Mesh).isMesh || (o as THREE.LineSegments).isLineSegments) (o as THREE.Mesh).geometry.dispose(); });
+      this.changeMarks = null;
+    }
+    if (this.changeMatch && this.building) {
+      const g = new THREE.Group();
+      g.name = 'history-changes';
+      const seen = new Set<string>();
+      this.building.group.updateMatrixWorld(true);
+      this.building.group.traverse((o) => {
+        const info = o.userData.surface as SurfaceInfo | undefined;
+        if (!info || !(o as THREE.Mesh).isMesh || !this.changeMatch!(info)) return;
+        // One outline per item part (a wall face, a built-in slot), not per sub-mesh.
+        const k = `${info.key}:${o.id}`;
+        if (seen.has(k)) return;
+        seen.add(k);
+        // A see-through amber volume (lines alone are 1 px and vanish at a distance) plus its edges.
+        const bb = new THREE.Box3().setFromObject(o);
+        if (bb.isEmpty()) return;
+        const sz = bb.getSize(new THREE.Vector3()).addScalar(0.02);
+        const fill = new THREE.Mesh(new THREE.BoxGeometry(sz.x, sz.y, sz.z), changeFillMat());
+        bb.getCenter(fill.position);
+        fill.renderOrder = 10;
+        g.add(fill);
+        const edges = new THREE.BoxHelper(o, 0xffb020);
+        (edges.material as THREE.LineBasicMaterial).toneMapped = false;
+        g.add(edges);
+      });
+      this.changeMarks = g;
+      this.scene.add(g);
+    }
+    this.needsRender = true;
   }
 
   highlight(object: THREE.Object3D | null) {

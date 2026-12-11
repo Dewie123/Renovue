@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Viewport, type ViewportStats } from '../render/viewport';
+import { meshChanged, usePreviewChanges } from './HistoryPanel';
 import { useProject } from '../model/store';
 import { useUI } from './uiStore';
 import { PaneBar, Segmented, Sep, Toggle } from './PaneBar';
@@ -44,6 +45,12 @@ export function Viewport3D() {
   useEffect(() => {
     vp.current?.update(project, { levelId, hideCeilings, phase });
   }, [project, levelId, hideCeilings, phase]);
+
+  // Version history preview: outline what the previewed version changed.
+  const changes = usePreviewChanges();
+  useEffect(() => {
+    vp.current?.setChangeMarks(changes ? (info) => meshChanged(changes, info) : null);
+  }, [changes]);
 
   useEffect(() => {
     if (vp.current && vp.current.getNavMode() !== navMode) vp.current.setNavMode(navMode);

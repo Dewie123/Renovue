@@ -5,7 +5,9 @@ import { switchToPreset } from './PresetsTab';
 import { initAppInfo } from './updates';
 import { MATERIAL_MIME } from './dropTarget';
 import { useEffect } from 'react';
-import { useProject } from '../model/store';
+import { historyHooks, useProject } from '../model/store';
+import { HistoryPanel, PreviewBanner } from './HistoryPanel';
+import { toast } from './Toast';
 import { useUI } from './uiStore';
 import { Toolbar } from './Toolbar';
 import { Viewport3D } from './Viewport3D';
@@ -17,6 +19,17 @@ import { applyTheme } from './theme';
 
 export function App() {
   const layout = useUI((s) => s.layout);
+  const historyOpen = useUI((s) => s.historyOpen);
+
+  // While an older version is previewed, edits are paused: say why instead of silently ignoring them.
+  useEffect(() => {
+    let last = 0;
+    historyHooks.onBlockedEdit = () => {
+      if (Date.now() - last < 2500) return;
+      last = Date.now();
+      toast('You are viewing an older version. Restore it, or go back to the current version, to make changes.');
+    };
+  }, []);
 
   // Version, channel and update status from Electron (no-op in a browser).
   useEffect(() => { void initAppInfo(); }, []);
@@ -75,13 +88,18 @@ export function App() {
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
       const ui = useUI.getState();
       const ctrl = e.ctrlKey || e.metaKey;
-      if (ctrl && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+      if (ctrl && e.altKey && e.shiftKey && e.key.toLowerCase() === 'h') {
+        e.preventDefault();
+        if (ui.historyOpen) useProject.getState().previewVersion(null);
+        ui.set({ historyOpen: !ui.historyOpen });
+      } else if (ctrl && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         e.preventDefault();
         useProject.getState().undo();
       } else if (ctrl && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
         e.preventDefault();
         useProject.getState().redo();
       } else if (e.key === 'Escape') {
+        if (ui.historyOpen) return; // the history panel handles Esc (leave the preview, then close)
         ui.setTool('select');
         ui.select(null);
       } else if (!ctrl && ui.navMode !== 'walk') {
@@ -102,6 +120,7 @@ export function App() {
       <div className="workspace">
         <SidePanel />
         <div className={`views layout-${layout}`}>
+          <PreviewBanner />
           {layout !== '3d' && (
             <div className="view-pane">
               <Plan2D />
@@ -113,7 +132,7 @@ export function App() {
             </div>
           )}
         </div>
-        <Inspector />
+        {historyOpen ? <HistoryPanel /> : <Inspector />}
       </div>
       <StatusBar />
       <DialogHost />

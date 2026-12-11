@@ -13,6 +13,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { Project } from './types';
 import { planSvg } from '../export/planSvg';
+import { compact, type HistoryFile, type TimelineEntry } from './history';
 
 export const RENO_FORMAT = 'renovue';
 /** The format tag written before the app was renamed from 3Drenoview; still accepted on open. */
@@ -70,23 +71,38 @@ function mapStrings(v: unknown, fn: (s: string) => string): unknown {
   return v;
 }
 
-/** Pack a project into .reno bytes. */
-export function packReno(project: Project, appVersion = '0'): Uint8Array {
+/** Version history to store with a project (see history.ts). */
+export interface PackHistory { entries: TimelineEntry[]; names: Record<string, string> }
+
+/**
+ * Pack a project into .reno bytes, with its version history when given. Images (data URLs) in the
+ * project and in the history become files under textures/, named by content so each is stored once.
+ */
+export function packReno(project: Project, appVersion = '0', history?: PackHistory): Uint8Array {
   const files: Zippable = {};
-  const json = mapStrings(project, (s) => {
+  const toAsset = (s: string) => {
     const m = DATA_URL.exec(s);
     if (!m) return s;
     const bytes = b64ToBytes(m[2]);
     const name = `textures/${hash64(bytes)}.${EXT[m[1]] ?? 'bin'}`;
     files[name] = [bytes, { level: 0 }];
     return ASSET + name;
-  });
+  };
+  const json = mapStrings(project, toAsset);
+  const projectJson = JSON.stringify(json);
+  if (history && history.entries.length) {
+    const entries = compact(history.entries, history.names);
+    const ids = new Set(entries.map((e) => e.id));
+    const names = Object.fromEntries(Object.entries(history.names).filter(([id]) => ids.has(id)));
+    const h: HistoryFile = { version: 1, entries: mapStrings(entries, toAsset) as TimelineEntry[], names, stateHash: hash64(strToU8(projectJson)) };
+    files['history.json'] = [strToU8(JSON.stringify(h)), { level: 6 }];
+  }
   const manifest: RenoManifest = {
     format: RENO_FORMAT, fileVersion: RENO_FILE_VERSION, schema: project.schema, app: appVersion,
     savedAt: new Date().toISOString(), name: project.name,
   };
   files['manifest.json'] = [strToU8(JSON.stringify(manifest, null, 1)), { level: 6 }];
-  files['project.json'] = [strToU8(JSON.stringify(json)), { level: 6 }];
+  files['project.json'] = [strToU8(projectJson), { level: 6 }];
   try {
     if (project.levels[0]) files['thumbnail.svg'] = [strToU8(planSvg(project, project.levels[0].id)), { level: 6 }];
   } catch {
@@ -98,7 +114,7 @@ export function packReno(project: Project, appVersion = '0'): Uint8Array {
 const isZip = (b: Uint8Array) => b.length > 3 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
 
 /** Read a project from file bytes: a .reno container, or a legacy .reno.json text file. */
-export function loadProjectBytes(bytes: Uint8Array): { project: Project; manifest: RenoManifest | null } {
+export function loadProjectBytes(bytes: Uint8Array): { project: Project; manifest: RenoManifest | null; history: PackHistory | null } {
   if (!isZip(bytes)) {
     let raw: unknown;
     try {
@@ -106,7 +122,7 @@ export function loadProjectBytes(bytes: Uint8Array): { project: Project; manifes
     } catch {
       throw new RenoFileError('This is not a Renovue project file.');
     }
-    return { project: Project.parse(migrate(raw)), manifest: null };
+    return { project: Project.parse(migrate(raw)), manifest: null, history: null };
   }
   let files: Record<string, Uint8Array>;
   try {
@@ -121,15 +137,16 @@ export function loadProjectBytes(bytes: Uint8Array): { project: Project; manifes
   if (manifest.fileVersion > RENO_FILE_VERSION) {
     throw new RenoFileError('This project was saved by a newer version of Renovue. Update the app to open it.');
   }
-  const raw = mapStrings(JSON.parse(strFromU8(files['project.json'])), (s) => {
+  const fromAsset = (s: string) => {
     if (!s.startsWith(ASSET)) return s;
     const name = s.slice(ASSET.length);
     const data = files[name];
     if (!data) return ''; // a missing image leaves the material untextured rather than failing
     const mime = MIME[name.split('.').pop() ?? ''] ?? 'application/octet-stream';
     return `data:${mime};base64,${bytesToB64(data)}`;
-  });
-  return { project: Project.parse(migrate(raw)), manifest };
+  };
+  const raw = mapStrings(JSON.parse(strFromU8(files['project.json'])), fromAsset);
+  return { project: Project.parse(migrate(raw)), manifest, history: readHistory(files, fromAsset) };
 }
 
 /**
@@ -144,6 +161,21 @@ export function migrate(raw: unknown): unknown {
   const v = (raw as { schema?: number })?.schema ?? 1;
   if (v > PROJECT_SCHEMA) throw new RenoFileError('This project was saved by a newer version of Renovue. Update the app to open it.');
   return raw;
+}
+
+/**
+ * The version history in a .reno file, if it belongs to the project saved with it (same content
+ * hash). History that does not match, or cannot be read, is dropped: the project always opens.
+ */
+function readHistory(files: Record<string, Uint8Array>, fromAsset: (s: string) => string): PackHistory | null {
+  if (!files['history.json']) return null;
+  try {
+    const h = JSON.parse(strFromU8(files['history.json'])) as HistoryFile;
+    if (h.version !== 1 || !Array.isArray(h.entries) || h.stateHash !== hash64(files['project.json'])) return null;
+    return { entries: mapStrings(h.entries, fromAsset) as TimelineEntry[], names: h.names ?? {} };
+  } catch {
+    return null;
+  }
 }
 
 /** The plan thumbnail stored in a .reno file, if any. */

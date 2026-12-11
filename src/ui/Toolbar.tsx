@@ -71,6 +71,12 @@ export function Toolbar() {
         { label: 'Undo', shortcut: 'Ctrl+Z', disabled: !past.length, onClick: undo },
         { label: 'Redo', shortcut: 'Ctrl+Y', disabled: !future.length, onClick: redo },
         { sep: true },
+        {
+          label: 'Version history', shortcut: 'Ctrl+Alt+Shift+H', checked: ui.historyOpen,
+          title: 'See every version of this project, preview any of them and restore it',
+          onClick: () => { if (ui.historyOpen) useProject.getState().previewVersion(null); ui.set({ historyOpen: !ui.historyOpen }); },
+        },
+        { sep: true },
         { label: 'Delete selection', shortcut: 'Del', disabled: !ui.selection, onClick: () => { deleteSelection(ui.selection); ui.select(null); } },
         { label: 'Deselect', shortcut: 'Esc', disabled: !ui.selection, onClick: () => ui.select(null) },
       ],

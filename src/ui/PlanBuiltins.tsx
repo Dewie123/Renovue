@@ -11,6 +11,7 @@ import type { WallSolved } from '../geometry/plan';
 import { addBuiltin, updateBuiltin } from '../model/commands';
 import { add, sub } from '../geometry/vec';
 import { useUI } from './uiStore';
+import { isChanged, type ChangeSet } from '../model/history';
 
 type ToScreen = (p: Vec2) => Vec2;
 
@@ -87,8 +88,10 @@ export function useBuiltinKeys() {
 
 // ---- Drawing --------------------------------------------------------------------------------------
 
-export function BuiltinsLayer({ project, levelId, toScreen, scale, selectedId, ghostAt, solved }: {
+export function BuiltinsLayer({ project, levelId, toScreen, scale, selectedId, ghostAt, solved, changes }: {
   project: Project; levelId: string; toScreen: ToScreen; scale: number; selectedId?: string; ghostAt?: Vec2 | null; solved?: Map<string, WallSolved>;
+  /** Version history preview: outline built-ins the previewed version changed. */
+  changes?: ChangeSet | null;
 }) {
   useBuiltinKeys();
   const ui = useUI();
@@ -105,7 +108,7 @@ export function BuiltinsLayer({ project, levelId, toScreen, scale, selectedId, g
   }
   return (
     <g className="builtins">
-      {list.map((b) => <BuiltinSymbol key={b.id} b={b} toScreen={toScreen} scale={scale} selected={b.id === selectedId} />)}
+      {list.map((b) => <BuiltinSymbol key={b.id} b={b} toScreen={toScreen} scale={scale} selected={b.id === selectedId} changed={!!changes && isChanged(changes, 'builtin', b.id)} />)}
       {ghost && <BuiltinSymbol b={ghost} toScreen={toScreen} scale={scale} ghost />}
     </g>
   );
@@ -118,13 +121,13 @@ const ARC = (x0: number, z0: number, r: number, a0: number, a1: number) => {
   return `M ${p0.x} ${p0.z} A ${r} ${r} 0 0 ${sweep} ${p1.x} ${p1.z}`;
 };
 
-function BuiltinSymbol({ b, toScreen, scale, selected, ghost }: { b: BuiltIn; toScreen: ToScreen; scale: number; selected?: boolean; ghost?: boolean }) {
+function BuiltinSymbol({ b, toScreen, scale, selected, ghost, changed }: { b: BuiltIn; toScreen: ToScreen; scale: number; selected?: boolean; ghost?: boolean; changed?: boolean }) {
   const { u, f } = frameOf(b.rotation);
   const o = toScreen(b.position);
   const m = `matrix(${scale * u.x} ${scale * u.y} ${scale * f.x} ${scale * f.y} ${o.x} ${o.y})`;
   const W = b.width, D = b.depth;
   const over = isOverhead(b);
-  const cls = `builtin builtin-${b.kind} ${over ? 'overhead' : ''} ${selected ? 'selected' : ''} ${ghost ? 'ghost' : ''}`;
+  const cls = `builtin builtin-${b.kind} ${over ? 'overhead' : ''} ${selected ? 'selected' : ''} ${ghost ? 'ghost' : ''} ${changed ? 'changed' : ''}`;
   const ns = { vectorEffect: 'non-scaling-stroke' as const };
   const parts: React.ReactNode[] = [];
   const line = (x0: number, z0: number, x1: number, z1: number, c = 'sym') => parts.push(<line key={parts.length} x1={x0} y1={z0} x2={x1} y2={z1} className={c} {...ns} />);

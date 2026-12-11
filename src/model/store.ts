@@ -1,16 +1,27 @@
-// Project store: a single immutable document plus patch-based undo/redo.
+// Project store: a single immutable document plus patch-based undo/redo, and the permanent
+// version-history timeline (see history.ts) with preview and restore.
 import { create } from 'zustand';
 import { applyPatches, enablePatches, produceWithPatches, type Draft, type Patch } from 'immer';
 import { nanoid } from 'nanoid';
 import { Project } from './types';
 import { sampleProject } from './sample';
+import { MAX_ENTRIES, ORIGIN, pathTo, stateAt, type TimelineEntry } from './history';
 
 enablePatches();
 
 interface HistoryEntry { label: string; redo: Patch[]; undo: Patch[]; at: number }
 
+/** Viewing an older version: the project shown is that version; `current` is kept to come back to. */
+export interface HistoryPreview { id: string; current: Project }
+
 interface ProjectState {
   project: Project;
+  /** Version history: every change ever made (saved in the file). */
+  timeline: TimelineEntry[];
+  /** Version names, by the id of the version's last step. */
+  versionNames: Record<string, string>;
+  /** Set while an older version is being previewed; edits are paused until it ends. */
+  preview: HistoryPreview | null;
   past: HistoryEntry[];
   future: HistoryEntry[];
   /** Increments on every change; cheap signal for derived caches. */
@@ -21,8 +32,31 @@ interface ProjectState {
   update: (label: string, recipe: (draft: Draft<Project>) => void, coalesceKey?: string) => void;
   undo: () => void;
   redo: () => void;
-  load: (p: Project, filePath?: string | null) => void;
+  load: (p: Project, filePath?: string | null, history?: { entries: TimelineEntry[]; names: Record<string, string> }) => void;
   markSaved: (filePath: string | null) => void;
+  /** Show the project as it was after step `id` (ORIGIN = before the first step); null returns to now. */
+  previewVersion: (id: string | null) => void;
+  /** Make the state after step `id` the current design, as a new undoable step (nothing is lost). */
+  restoreVersion: (id: string, label: string) => void;
+  nameVersion: (id: string, name: string) => void;
+}
+
+/** Called when an edit is attempted during a preview (the UI shows a hint). */
+export const historyHooks: { onBlockedEdit: () => void } = { onBlockedEdit: () => undefined };
+
+/** A new session id each time a project is opened or started: versions break between sessions. */
+const newSession = () => nanoid(6);
+let session = newSession();
+
+/** Append a step to the timeline (merging into the last one when `merge`). */
+function appendStep(timeline: TimelineEntry[], step: Omit<TimelineEntry, 'id' | 'at' | 'session'>, merge: boolean): TimelineEntry[] {
+  const at = Date.now();
+  const last = timeline[timeline.length - 1];
+  if (merge && last && last.session === session) {
+    return [...timeline.slice(0, -1), { ...last, label: step.label, at, redo: [...last.redo, ...step.redo], undo: [...step.undo, ...last.undo] }];
+  }
+  const next = [...timeline, { ...step, id: nanoid(10), at, session }];
+  return next.length > MAX_ENTRIES ? next.slice(next.length - MAX_ENTRIES) : next;
 }
 
 const MAX_HISTORY = 500;
@@ -30,13 +64,17 @@ let lastCoalesce: { key: string; at: number } | null = null;
 
 export const useProject = create<ProjectState>((set, get) => ({
   project: sampleProject(),
+  timeline: [],
+  versionNames: {},
+  preview: null,
   past: [],
   future: [],
   revision: 0,
   dirty: false,
   filePath: null,
   update: (label, recipe, coalesceKey) => {
-    const { project, past } = get();
+    const { project, past, preview } = get();
+    if (preview) { historyHooks.onBlockedEdit(); return; }
     // Recipes only mutate the draft. Their return value is discarded: an arrow such as
     // (d) => Object.assign(d.x, p) returns the draft object, which Immer rejects as
     // "returned a new value and modified its draft". That silently broke the time-of-day slider.
@@ -52,33 +90,72 @@ export const useProject = create<ProjectState>((set, get) => ({
       newPast = [...past, { label, redo, undo, at: now }].slice(-MAX_HISTORY);
     }
     lastCoalesce = coalesceKey ? { key: coalesceKey, at: now } : null;
-    set({ project: next, past: newPast, future: [], revision: get().revision + 1, dirty: true });
+    const timeline = appendStep(get().timeline, { label, kind: 'edit', redo, undo }, !!coalesce);
+    set({ project: next, past: newPast, future: [], timeline, revision: get().revision + 1, dirty: true });
   },
   undo: () => {
-    const { past, future, project } = get();
+    const { past, future, project, preview } = get();
+    if (preview) { historyHooks.onBlockedEdit(); return; }
     const entry = past[past.length - 1];
     if (!entry) return;
     lastCoalesce = null;
+    const timeline = appendStep(get().timeline, { label: `Undo: ${entry.label}`, kind: 'undo', redo: entry.undo, undo: entry.redo }, false);
     set({
-      project: applyPatches(project, entry.undo), past: past.slice(0, -1), future: [entry, ...future],
+      project: applyPatches(project, entry.undo), past: past.slice(0, -1), future: [entry, ...future], timeline,
       revision: get().revision + 1, dirty: true,
     });
   },
   redo: () => {
-    const { past, future, project } = get();
+    const { past, future, project, preview } = get();
+    if (preview) { historyHooks.onBlockedEdit(); return; }
     const entry = future[0];
     if (!entry) return;
     lastCoalesce = null;
+    const timeline = appendStep(get().timeline, { label: `Redo: ${entry.label}`, kind: 'redo', redo: entry.redo, undo: entry.undo }, false);
     set({
-      project: applyPatches(project, entry.redo), past: [...past, entry], future: future.slice(1),
+      project: applyPatches(project, entry.redo), past: [...past, entry], future: future.slice(1), timeline,
       revision: get().revision + 1, dirty: true,
     });
   },
-  load: (p, filePath = null) => {
+  load: (p, filePath = null, history) => {
     lastCoalesce = null;
-    set({ project: p, past: [], future: [], revision: get().revision + 1, dirty: false, filePath });
+    session = newSession();
+    set({
+      project: p, past: [], future: [], revision: get().revision + 1, dirty: false, filePath,
+      timeline: history?.entries ?? [], versionNames: history?.names ?? {}, preview: null,
+    });
   },
   markSaved: (filePath) => set({ dirty: false, filePath }),
+  previewVersion: (id) => {
+    const { preview, timeline } = get();
+    const current = preview?.current ?? get().project;
+    const last = timeline[timeline.length - 1];
+    if (id === null || (last && id === last.id) || (!last && id === ORIGIN)) {
+      if (preview) set({ project: current, preview: null, revision: get().revision + 1 });
+      return;
+    }
+    set({ project: stateAt(current, timeline, id), preview: { id, current }, revision: get().revision + 1 });
+  },
+  restoreVersion: (id, label) => {
+    const { preview, timeline, past } = get();
+    const current = preview?.current ?? get().project;
+    const { forward, back } = pathTo(timeline, id);
+    lastCoalesce = null;
+    if (!forward.length) { if (preview) set({ project: current, preview: null, revision: get().revision + 1 }); return; }
+    const next = applyPatches(current, forward);
+    const nextTimeline = appendStep(timeline, { label, kind: 'restore', redo: forward, undo: back }, false);
+    set({
+      project: next, preview: null, timeline: nextTimeline,
+      past: [...past, { label, redo: forward, undo: back, at: performance.now() }].slice(-MAX_HISTORY), future: [],
+      revision: get().revision + 1, dirty: true,
+    });
+  },
+  nameVersion: (id, name) => {
+    const names = { ...get().versionNames };
+    if (name.trim()) names[id] = name.trim();
+    else delete names[id];
+    set({ versionNames: names, dirty: true });
+  },
 }));
 
 export const newId = (prefix: string) => `${prefix}-${nanoid(8)}`;
