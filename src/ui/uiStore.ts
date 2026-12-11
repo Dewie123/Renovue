@@ -42,8 +42,6 @@ interface UIState {
   presetCamera: boolean;
   /** Settings › Developer Readouts: renderer, frame rate, exposure and light level in the 3D view (remembered). */
   devReadouts: boolean;
-  /** The properties panel folded to a strip while nothing is selected (remembered). */
-  propsFolded: boolean;
   /**
    * Compare view, over the plan and 3D panes: the options shown together ('current' = the design as
    * it is now, otherwise preset ids), side by side or split by a slider, each as its plan, its 3D view
@@ -81,7 +79,6 @@ export const useUI = create<UIState>((set) => ({
   historyHighlight: true,
   presetCamera: false,
   devReadouts: readPref('devReadouts', false),
-  propsFolded: readPref('propsFolded', false),
   compare: null,
   theme: storedTheme(),
   setTheme: (theme) => { applyTheme(theme); set({ theme }); },
@@ -101,7 +98,7 @@ export const useUI = create<UIState>((set) => ({
 }));
 
 /** UI settings remembered between sessions (localStorage, outside the project). */
-const PREFS = ['devReadouts', 'propsFolded'] as const;
+const PREFS = ['devReadouts'] as const;
 function readPref(k: (typeof PREFS)[number], fallback: boolean): boolean {
   try {
     const v = localStorage.getItem(`renovue.${k}`);

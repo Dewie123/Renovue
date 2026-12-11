@@ -17,6 +17,7 @@ import { PaneBar, Sep, Toggle } from './PaneBar';
 import { dropTargetAt, draggedMaterial, MATERIAL_MIME, type DropTarget } from './dropTarget';
 import { assignMaterial } from '../model/commands';
 import { BuiltinsLayer, dragBuiltin, hitBuiltin, placeBuiltinAt } from './PlanBuiltins';
+import { ToolOptionsBar } from './ToolOptionsBar';
 import type { ElectricalKind } from '../model/types';
 
 interface View { ox: number; oy: number; s: number } // screen = (world - o) * s; s = px per mm
@@ -570,6 +571,7 @@ export function Plan2D() {
       right={<span className="pb-readout coords">{cursor ? `x ${fmt(cursor.x)}  y ${fmt(cursor.y)} mm` : ''}</span>}
     />
     <div className="pane-body">
+    <ToolOptionsBar />
     <div className="plan2d">
       <svg
         ref={svgRef}

@@ -2,13 +2,13 @@ import { NumberField } from './NumberField';
 import { useMemo } from 'react';
 import { surfaceMaterialId, useProject } from '../model/store';
 import type { ElectricalKind, Light, Opening, Wall } from '../model/types';
-import { DOOR_PRESETS, ELECTRICAL_PRESETS, LIGHT_PRESETS, WALL_PRESETS, WINDOW_PRESETS } from '../model/presets';
+import { ELECTRICAL_PRESETS, LIGHT_PRESETS, WALL_PRESETS } from '../model/presets';
 import { deleteSelection, setWallLength } from '../model/commands';
 import { findFaces, roomOutline, solvePlan } from '../geometry/plan';
 import { dist } from '../geometry/vec';
 import { cctToHex } from '../render/color';
 import { candelaFromLumens } from '../render/lighting';
-import { useUI, type Tool } from './uiStore';
+import { useUI } from './uiStore';
 import { MaterialSwatch } from './MaterialSwatch';
 import { describeKey } from './SidePanel';
 import { CeilingDesign, FaceFeatures, FeatureProps, GlazingEditor, OpeningTreatments, SkirtingEditor, TreatmentProps } from './CustomProps';
@@ -30,19 +30,11 @@ export function Inspector() {
   const sel = useUI((s) => s.selection);
   const ui = useUI();
   const project = useProject((s) => s.project);
-  // With nothing selected the panel only holds tips, so it can fold to a strip. Selecting
-  // something always shows its properties.
-  if (!sel && ui.propsFolded) {
-    return (
-      <div className="inspector folded">
-        <button className="icon-btn" onClick={() => ui.set({ propsFolded: false })} title="Show tips and tool options" aria-label="Show properties panel">‹</button>
-        <span className="insp-strip-label" aria-hidden>Tips</span>
-      </div>
-    );
-  }
+  // Properties only: with nothing selected there is no panel, so the plan and 3D view get the
+  // room. Tool settings float in the plan (ToolOptionsBar); how-tos are in the status bar.
+  if (!sel) return null;
   return (
     <div className="inspector">
-      {!sel && <ToolOptions />}
       {sel?.type === 'wall' && project.walls[sel.id] && <WallProps wall={project.walls[sel.id]} />}
       {sel?.type === 'opening' && project.openings[sel.id] && <OpeningProps o={project.openings[sel.id]} />}
       {sel?.type === 'room' && project.rooms[sel.id] && <RoomProps id={sel.id} />}
@@ -52,93 +44,8 @@ export function Inspector() {
       {sel?.type === 'feature' && project.features[sel.id] && <FeatureProps id={sel.id} />}
       {sel?.type === 'treatment' && project.treatments[sel.id] && <TreatmentProps id={sel.id} />}
       {sel?.type === 'builtin' && project.builtins?.[sel.id] && <BuiltinProps b={project.builtins[sel.id]} />}
-      {sel && sel.type !== 'surface' && (
+      {sel.type !== 'surface' && (
         <button className="danger" onClick={() => { deleteSelection(sel); ui.select(null); }}>Delete</button>
-      )}
-    </div>
-  );
-}
-
-const TOOL_TITLES: Partial<Record<Tool, string>> = {
-  select: 'Select', wall: 'Wall tool', room: 'Room tool', door: 'Door tool', window: 'Window tool', opening: 'Opening tool',
-  builtin: 'Carpentry', light: 'Light tool', electrical: 'Electrical points', roomLabel: 'Name a room', measure: 'Measure',
-};
-
-/** Short tips for the current tool, shown while nothing is selected. */
-const TOOL_TIPS: Partial<Record<Tool, string[]>> = {
-  select: [
-    'Click a wall, room, door or fitting in the plan or the 3D view to see and change its properties.',
-    'Drag to move things; drag a wall end to reshape. Del deletes, Esc deselects.',
-    'Start a new home with Wall (W) or Room (R) from the Plan tools on the left.',
-  ],
-  wall: ['Click to start, click for each corner; double-click or Esc to finish.'],
-  room: ['Drag a rectangle: a room with its four walls. Hold Alt for no snapping.'],
-  door: ['Pick a door type below, then click on a wall to place it.'],
-  window: ['Pick a window type below, then click on a wall to place it.'],
-  opening: ['Click on a wall to cut an opening with no door leaf (an archway or pass-through).'],
-  light: ['Pick a fitting below, then click in the plan. The Lighting panel lists every fitting by room.'],
-  electrical: ['Pick a point below (socket, switch, data, aircon…), then click near a wall. The list shows each point’s mounting height.'],
-  roomLabel: ['Click inside a room where its name should go, then type the name (Living, Master bedroom, …).'],
-  measure: ['Click two points to measure between them. Snaps to corners and walls; hold Alt for free points.'],
-};
-
-function ToolOptions() {
-  const ui = useUI();
-  return (
-    <div>
-      <div className="insp-title insp-title-row">
-        <span>{TOOL_TITLES[ui.tool] ?? 'Tool options'}</span>
-        <button className="icon-btn" onClick={() => ui.set({ propsFolded: true })} title="Fold this panel away (it opens again when you select something)" aria-label="Fold properties panel">›</button>
-      </div>
-      {TOOL_TIPS[ui.tool] && <ul className="tool-tips">{TOOL_TIPS[ui.tool]!.map((t) => <li key={t}>{t}</li>)}</ul>}
-      {(ui.tool === 'wall' || ui.tool === 'room') && (
-        <>
-          <label>Wall type
-            <select value={ui.wallType} onChange={(e) => {
-              const t = e.target.value as typeof ui.wallType;
-              ui.set({ wallType: t, wallThickness: WALL_PRESETS[t].thickness });
-            }}>
-              {(['rc', 'lightweight', 'drywall', 'brick', 'glass'] as const).map((t) => <option key={t} value={t}>{WALL_PRESETS[t].label}</option>)}
-            </select>
-          </label>
-          <Num label="Thickness" value={ui.wallThickness} onChange={(v) => ui.set({ wallThickness: Math.max(10, v) })} />
-          <div className="hint">Walls are drawn on their centre line. Type a length and press Enter for an exact size. Points snap to the grid, corners and walls; hold Alt for free placement.</div>
-        </>
-      )}
-      {ui.tool === 'door' && (
-        <label>Door
-          <select value={ui.doorPreset} onChange={(e) => ui.set({ doorPreset: Number(e.target.value) })}>
-            {DOOR_PRESETS.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
-          </select>
-        </label>
-      )}
-      {ui.tool === 'window' && (
-        <label>Window
-          <select value={ui.windowPreset} onChange={(e) => ui.set({ windowPreset: Number(e.target.value) })}>
-            {WINDOW_PRESETS.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
-          </select>
-        </label>
-      )}
-      {ui.tool === 'light' && (
-        <label>Light type
-          <select value={ui.lightKind} onChange={(e) => ui.set({ lightKind: e.target.value as typeof ui.lightKind })}>
-            {Object.entries(LIGHT_PRESETS).filter(([k]) => k !== 'strip').map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}
-          </select>
-        </label>
-      )}
-      {ui.tool === 'electrical' && (
-        <label>Point type
-          <select value={ui.electricalKind} onChange={(e) => ui.set({ electricalKind: e.target.value })}>
-            {Object.entries(ELECTRICAL_PRESETS).map(([k, p]) => <option key={k} value={k}>{p.label} ({p.elevation} mm)</option>)}
-          </select>
-        </label>
-      )}
-      {ui.tool === 'builtin' && (
-        <div className="hint">
-          Pick an item in the <b>Carpentry</b> panel on the left, then click in the plan to place it. Near a wall it backs onto the wall
-          and faces the room; drag to move (hold Alt for no snapping), R to rotate.{' '}
-          {ui.leftPanel !== 'carpentry' && <button onClick={() => ui.set({ leftPanel: 'carpentry' })}>Open Carpentry</button>}
-        </div>
       )}
     </div>
   );

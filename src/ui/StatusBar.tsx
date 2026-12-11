@@ -1,17 +1,19 @@
 import { useProject } from '../model/store';
 import { useUI } from './uiStore';
 
+/** One line on how to use the active tool (tool settings float at the top of the plan). */
 const TOOL_HINTS: Record<string, string> = {
-  select: 'Click to select. Drag walls or endpoints to move. Delete removes the selection.',
-  wall: 'Click to start a wall, click to add corners, type a length + Enter for exact size, Esc/double-click to finish. Snaps to the grid; hold Alt for free.',
-  room: 'Drag a rectangle to create a room with four walls. Snaps to the grid; hold Alt for free.',
-  roomLabel: 'Click inside a closed area to name it as a room.',
-  door: 'Click on a wall to place a door.',
-  window: 'Click on a wall to place a window.',
-  opening: 'Click on a wall to place an opening without a door.',
-  light: 'Click to place a light fitting.',
-  electrical: 'Click on a wall to place an electrical point.',
-  measure: 'Click two points to measure.',
+  select: 'Click anything in the plan or 3D view to see its properties. Drag to move; drag a wall end to reshape. Del deletes, Esc deselects.',
+  wall: 'Click to start a wall, click for each corner; type a length + Enter for an exact size; double-click or Esc to finish. Hold Alt for no snapping.',
+  room: 'Drag a rectangle to draw a room with its four walls. Hold Alt for no snapping.',
+  roomLabel: 'Click inside a room where its name should go, then type the name.',
+  door: 'Choose the door at the top of the plan, then click on a wall to place it.',
+  window: 'Choose the window at the top of the plan, then click on a wall to place it.',
+  opening: 'Click on a wall to cut an opening with no door (an archway or pass-through).',
+  light: 'Click in the plan to place the fitting chosen in the Lighting panel.',
+  electrical: 'Choose the point at the top of the plan, then click near a wall to place it.',
+  builtin: 'Pick an item in the Carpentry panel, then click in the plan. Near a wall it backs onto it; R rotates.',
+  measure: 'Click two points to measure between them. Hold Alt for free points.',
 };
 
 export function StatusBar() {

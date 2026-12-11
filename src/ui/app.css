@@ -1013,12 +1013,16 @@ button.full { width: 100%; margin-top: 6px; }
 
 button.link { pointer-events: auto; background: none; border: none; padding: 0; min-height: 0; color: var(--accent-text); text-decoration: underline; cursor: pointer; font: inherit; }
 
-/* Properties panel: tips for the current tool; folds to a strip while nothing is selected. */
-.insp-title-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.tool-tips { margin: 0 0 10px; padding-left: 16px; color: var(--text-2); font-size: 12px; line-height: 1.45; }
-.tool-tips li { margin-bottom: 4px; }
-.inspector.folded { width: 30px; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; gap: 10px; overflow: hidden; }
-.insp-strip-label { writing-mode: vertical-rl; font-size: 11px; color: var(--muted); letter-spacing: 0.06em; }
+/* Settings of the active drawing tool, floating at the top-left of the plan (inside the rulers). */
+.tool-options {
+  position: absolute; top: 30px; left: 32px; z-index: 6; display: flex; align-items: center; gap: 12px;
+  padding: 4px 8px; border-radius: var(--r-sm); background: var(--surface-1); border: 1px solid var(--line);
+  box-shadow: var(--shadow-card); max-width: calc(100% - 44px); flex-wrap: wrap; font-size: 12px;
+}
+.tool-options label { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); white-space: nowrap; }
+.tool-options label > select { width: auto; height: 24px; max-width: 220px; margin: 0; }
+.tool-options label > input.numfield { display: inline-block; width: 64px; height: 24px; margin: 0; text-align: right; }
+.tool-options .unit { color: var(--faint); }
 
 /* The preset being edited, next to the document name in the title bar. */
 .doc-preset {
