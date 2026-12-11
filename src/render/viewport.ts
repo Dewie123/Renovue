@@ -13,6 +13,18 @@ import type { AccurateQuality, AccurateRenderer, AccurateStatus } from './accura
 // Linearly transformed cosines for rectangular area lights (LED strips in coves).
 THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());
 
+/** Ask for the adapter's full per-stage texture/sampler budget (default is 16). */
+async function raiseLimits(out: Record<string, number>) {
+  try {
+    const adapter = await (navigator as any).gpu?.requestAdapter({ powerPreference: 'high-performance' });
+    if (!adapter) return;
+    for (const k of ['maxSampledTexturesPerShaderStage', 'maxSamplersPerShaderStage']) {
+      const v = adapter.limits?.[k];
+      if (typeof v === 'number' && v > 16) out[k] = v;
+    }
+  } catch { /* fall back to defaults */ }
+}
+
 CameraControls.install({
   THREE: {
     Vector2: THREE.Vector2, Vector3: THREE.Vector3, Vector4: THREE.Vector4, Quaternion: THREE.Quaternion,
@@ -78,7 +90,11 @@ export class Viewport {
   eyeHeight = SG.eyeHeight / 1000;
 
   constructor(private container: HTMLElement) {
-    this.renderer = new THREE.WebGPURenderer({ antialias: true });
+    // Textured, relief-mapped materials (map + normal + roughness) on top of many
+    // shadow-casting lights exceed WebGPU's default 16 sampled textures per stage;
+    // the limits object is filled from the adapter before init() requests the device.
+    const requiredLimits: Record<string, number> = {};
+    this.renderer = new THREE.WebGPURenderer({ antialias: true, requiredLimits } as any);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -113,7 +129,7 @@ export class Viewport {
     sc.left = -12; sc.right = 12; sc.top = 12; sc.bottom = -12; sc.near = 0.5; sc.far = 80;
     this.scene.add(this.bounce, this.sun, this.sun.target);
 
-    this.ready = this.renderer.init().then(() => {
+    this.ready = raiseLimits(requiredLimits).then(() => this.renderer.init()).then(() => {
       const backend = (this.renderer.backend as any)?.isWebGPUBackend ? 'WebGPU' : 'WebGL2 (fallback)';
       this.stats.backend = backend;
       this.resize();
@@ -376,7 +392,9 @@ export class Viewport {
       ceilingHeightAt(project, roomOutlines, l.position) ?? SG.ceilingHeight;
     const wbK = whiteBalanceK(project, opts.levelId);
     const strips = stripLights(project, opts.levelId, roomOutlines, this.building.solved);
-    const lights = buildLights(project, opts.levelId, ceilingOf, 10, wbK, strips);
+    // WebGPU caps samplers per fragment stage at 16 (not raisable): 3 material maps +
+    // sun + window light shadows leave room for 6 shadowed fittings.
+    const lights = buildLights(project, opts.levelId, ceilingOf, 6, wbK, strips);
     this.lights = lights.group;
     this.scene.add(this.lights);
 

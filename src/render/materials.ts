@@ -4,6 +4,15 @@ import * as THREE from 'three/webgpu';
 import type { Material } from '../model/types';
 import { albedoLinear } from './color';
 import { loadImage, renderPattern } from './patterns';
+import { proceduralTile, reliefMaps, surfaceKind, swatchSizeMm, type SurfaceKind } from './procedural';
+
+/** Fine relief from colour (wood pores, weave, stone pits), per surface kind. */
+const DETAIL: Record<SurfaceKind, number> = { wood: 0.35, marble: 0.03, terrazzo: 0.08, mottle: 0.25, stone: 0.4, weave: 1.6, grasscloth: 1.2, none: 0 };
+
+/** Run heavy texture generation after the current frame so scene rebuilds stay responsive. */
+function later(fn: () => void) {
+  setTimeout(fn, 0);
+}
 
 const cache = new Map<string, { key: string; mat: THREE.MeshPhysicalMaterial }>();
 
@@ -57,9 +66,57 @@ function buildMaterial(m: Material, onTextureReady?: () => void): THREE.MeshPhys
     mat.color.setRGB(1, 1, 1, THREE.LinearSRGBColorSpace);
     return mat;
   }
+  const kind = surfaceKind(m);
+  const tex = (c: HTMLCanvasElement, periodW: number, periodH: number, srgb: boolean) => {
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 16;
+    t.repeat.set(1000 / periodW, 1000 / periodH);
+    t.rotation = (m.rotation * Math.PI) / 180;
+    t.needsUpdate = true;
+    return t;
+  };
+  /** Normal map (recessed grout + fine relief) and roughness map (matte grout, glossy faces). */
+  const applyRelief = (mask: HTMLCanvasElement, color: HTMLCanvasElement, periodW: number, periodH: number, grout: boolean) => {
+    const detail = m.map ? 0.25 : DETAIL[kind];
+    if (!grout && detail === 0) return;
+    const { normal, rough } = reliefMaps(mask, color, {
+      strength: grout ? 1.6 : 1.2, detail, faceRoughness: m.roughness, groutRoughness: grout ? 0.92 : m.roughness,
+    });
+    mat.normalMap?.dispose();
+    mat.normalMap = tex(normal, periodW, periodH, false);
+    mat.normalScale.set(1, 1);
+    if (grout) {
+      mat.roughnessMap?.dispose();
+      mat.roughnessMap = tex(rough, periodW, periodH, false);
+      mat.roughness = 1;
+    }
+    mat.needsUpdate = true;
+  };
   if (!usesPattern && !m.map) {
     const [r, g, b] = albedoLinear(m.color, m.lrv);
     mat.color.setRGB(r, g, b, THREE.LinearSRGBColorSpace);
+    if (kind !== 'none') {
+      // Seamless procedural swatch (e.g. marble slab, microcement, linen weave).
+      later(() => {
+        const S = swatchSizeMm(kind);
+        const ppm = Math.min(kind === 'weave' ? 12 : 1, 1024 / S);
+        const c = proceduralTile(kind, m, S * ppm, S * ppm, ppm, 4242);
+        const white = document.createElement('canvas');
+        white.width = c.width;
+        white.height = c.height;
+        const wc = white.getContext('2d')!;
+        wc.fillStyle = '#fff';
+        wc.fillRect(0, 0, c.width, c.height);
+        mat.map?.dispose();
+        mat.map = tex(c, S, S, true);
+        mat.color.setRGB(0.95, 0.95, 0.95, THREE.LinearSRGBColorSpace);
+        applyRelief(white, c, S, S, false);
+        onTextureReady?.();
+      });
+    }
     return mat;
   }
   // Textured: colour comes from the texture; keep multiplier white (capped albedo handled in texture).
@@ -79,13 +136,21 @@ function buildMaterial(m: Material, onTextureReady?: () => void): THREE.MeshPhys
     onTextureReady?.();
   };
   if (usesPattern) {
-    // Draw flat-colour version immediately, then the photo version when loaded.
+    // Draw the flat-colour layout immediately, then the detailed version (photo or procedural).
     const flat = renderPattern(m, null);
     apply(flat.canvas, flat.periodW, flat.periodH);
     if (m.map) {
       loadImage(m.map).then((img) => {
         const res = renderPattern(m, img);
         apply(res.canvas, res.periodW, res.periodH);
+        applyRelief(res.mask, res.canvas, res.periodW, res.periodH, m.groutWidth > 0);
+      });
+    } else {
+      later(() => {
+        const res = kind !== 'none' ? renderPattern(m, null, 2048, kind) : flat;
+        if (res !== flat) apply(res.canvas, res.periodW, res.periodH);
+        applyRelief(res.mask, res.canvas, res.periodW, res.periodH, m.groutWidth > 0);
+        onTextureReady?.();
       });
     }
   } else if (m.map) {

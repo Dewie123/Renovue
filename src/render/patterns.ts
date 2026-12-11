@@ -1,8 +1,11 @@
 // Procedural tile / plank layouts rendered to a seamless canvas covering exactly one pattern period.
 import type { Material } from '../model/types';
+import { proceduralTile, type SurfaceKind } from './procedural';
 
 export interface PatternResult {
   canvas: HTMLCanvasElement;
+  /** Height mask: white tile faces, black grout (for normal / roughness maps). */
+  mask: HTMLCanvasElement;
   /** Real-world size of the canvas period, mm. */
   periodW: number;
   periodH: number;
@@ -124,9 +127,9 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /** Render one period of the pattern. `img` (optional) is a photo of ONE tile/plank. */
-export function renderPattern(m: Material, img: HTMLImageElement | null, maxPx = 2048): PatternResult {
+export function renderPattern(m: Material, img: HTMLImageElement | null, maxPx = 2048, proc: SurfaceKind = 'none'): PatternResult {
   const { rects, periodW, periodH } = layout(m);
-  const pxPerMm = Math.min(2, maxPx / Math.max(periodW, periodH));
+  const pxPerMm = Math.min(proc !== 'none' && !img ? 1.25 : 2, maxPx / Math.max(periodW, periodH));
   const cw = Math.max(4, Math.round(periodW * pxPerMm));
   const ch = Math.max(4, Math.round(periodH * pxPerMm));
   const sx = cw / periodW;
@@ -137,7 +140,23 @@ export function renderPattern(m: Material, img: HTMLImageElement | null, maxPx =
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = m.groutColor;
   ctx.fillRect(0, 0, cw, ch);
-  const flat = !img;
+  const mask = document.createElement('canvas');
+  mask.width = cw;
+  mask.height = ch;
+  const mctx = mask.getContext('2d')!;
+  mctx.fillStyle = '#000';
+  mctx.fillRect(0, 0, cw, ch);
+  mctx.fillStyle = '#fff';
+  // Procedural detail: a few variants of one tile/plank, picked per tile by hash.
+  const variants: HTMLCanvasElement[] = [];
+  if (!img && proc !== 'none' && rects.length) {
+    const r0 = rects[0];
+    const ownW = (r0.vertical ? r0.h : r0.w) * pxPerMm;
+    const ownH = (r0.vertical ? r0.w : r0.h) * pxPerMm;
+    const n = Math.min(4, rects.length);
+    for (let i = 0; i < n; i++) variants.push(proceduralTile(proc, m, ownW, ownH, pxPerMm, 1000 + i * 7));
+  }
+  const flat = !img && variants.length === 0;
   for (const r of rects) {
     const v = (hash(r.id * 7919 + 17) - 0.5) * 2 * m.variation;
     for (const dx of [-periodW, 0, periodW]) {
@@ -147,9 +166,21 @@ export function renderPattern(m: Material, img: HTMLImageElement | null, maxPx =
         const w = r.w * sx;
         const h = r.h * sy;
         if (x > cw || y > ch || x + w < 0 || y + h < 0) continue;
+        mctx.fillRect(x, y, w, h);
         if (flat) {
           ctx.fillStyle = m.color;
           ctx.fillRect(x, y, w, h);
+        } else if (variants.length) {
+          const vimg = variants[Math.floor(hash(r.id * 131 + 3) * variants.length)];
+          ctx.save();
+          if (r.vertical) {
+            ctx.translate(x + w, y);
+            ctx.rotate(Math.PI / 2);
+            ctx.drawImage(vimg, 0, 0, h, w);
+          } else {
+            ctx.drawImage(vimg, x, y, w, h);
+          }
+          ctx.restore();
         } else {
           ctx.save();
           if (r.vertical) {
@@ -168,7 +199,7 @@ export function renderPattern(m: Material, img: HTMLImageElement | null, maxPx =
       }
     }
   }
-  return { canvas, periodW, periodH };
+  return { canvas, mask, periodW, periodH };
 }
 
 /** Draw the tile photo into a rect. When the photo is a long strip (planks) use a random crop. */
