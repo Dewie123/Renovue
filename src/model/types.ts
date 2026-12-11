@@ -1,8 +1,8 @@
 // Core data model. All lengths are millimetres. Plan coordinates: x to the right, y downwards
 // (screen convention). In 3D, plan (x, y) maps to world (x, y) => three.js (X = x, Z = y), Y is up.
 import { z } from 'zod';
-import { BuiltIn } from './builtinSchema';
-export { BuiltIn, BuiltInKind } from './builtinSchema';
+import { BuiltIn, BuiltInTemplate } from './builtinSchema';
+export { BuiltIn, BuiltInKind, BuiltInTemplate } from './builtinSchema';
 
 export const Vec2 = z.object({ x: z.number(), y: z.number() });
 export type Vec2 = z.infer<typeof Vec2>;
@@ -365,7 +365,9 @@ export const WindowTreatment = z.object({
 export type WindowTreatment = z.infer<typeof WindowTreatment>;
 
 export const Project = z.object({
-  schema: z.literal(1),
+  /** 2: adds builtinTemplates and the drawer-unit, washer and custom built-ins. */
+  /** Version 1 data (recovery copies, presets, old files) is read and upgraded in place. */
+  schema: z.union([z.literal(1), z.literal(2)]).transform((): 2 => 2),
   name: z.string(),
   units: z.literal('mm'),
   levels: z.array(Level),
@@ -380,6 +382,8 @@ export const Project = z.object({
   features: z.record(z.string(), WallFeature).default({}),
   treatments: z.record(z.string(), WindowTreatment).default({}),
   builtins: z.record(z.string(), BuiltIn).default({}),
+  /** The user's own carpentry items ("My carpentry"), placed like catalogue items. */
+  builtinTemplates: z.record(z.string(), BuiltInTemplate).default({}),
   schemes: z.array(Scheme).min(1),
   activeSchemeId: z.string(),
   environment: Environment,

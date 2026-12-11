@@ -133,12 +133,16 @@ export function loadProjectBytes(bytes: Uint8Array): { project: Project; manifes
 }
 
 /**
- * Bring an older project schema up to date. Schema 1 is current; future changes add steps here
- * (one per version) so that every file ever saved keeps opening.
+ * Bring an older project schema up to date, one step per version, so every file ever saved keeps
+ * opening. Schema 2 is current. A file saved with a newer schema is refused with a clear message
+ * (rather than a parse error), which is what an older app shows for a file made by a newer one.
+ *   1 → 2: built-in templates and new built-in kinds were added; nothing to convert (the Project
+ *   schema reads 1 and writes 2).
  */
-function migrate(raw: unknown): unknown {
+export const PROJECT_SCHEMA = 2;
+export function migrate(raw: unknown): unknown {
   const v = (raw as { schema?: number })?.schema ?? 1;
-  if (v > 1) throw new RenoFileError('This project was saved by a newer version of Renovue. Update the app to open it.');
+  if (v > PROJECT_SCHEMA) throw new RenoFileError('This project was saved by a newer version of Renovue. Update the app to open it.');
   return raw;
 }
 

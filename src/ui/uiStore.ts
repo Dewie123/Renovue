@@ -32,7 +32,9 @@ interface UIState {
   electricalKind: string;
   /** Catalogue kind placed by the built-in tool. */
   builtinKind: string;
-  leftPanel: 'materials' | 'library' | 'schemes' | 'lighting' | 'presets' | 'none';
+  /** A My carpentry template placed by the built-in tool instead of builtinKind (null = catalogue item). */
+  builtinTemplate: string | null;
+  leftPanel: 'materials' | 'carpentry' | 'library' | 'schemes' | 'lighting' | 'presets' | 'none';
   /** Whether the Draw button in the left rail has its tool list dropped down. */
   drawOpen: boolean;
   /** Presets: also move the 3D camera to the preset's saved camera when switching. */
@@ -62,12 +64,14 @@ export const useUI = create<UIState>((set) => ({
   lightKind: 'downlight',
   electricalKind: 'socket-13a-twin',
   builtinKind: 'kitchen-base',
+  builtinTemplate: null,
   leftPanel: 'materials',
   drawOpen: false,
   presetCamera: false,
   theme: storedTheme(),
   setTheme: (theme) => { applyTheme(theme); set({ theme }); },
-  setTool: (tool) => set({ tool }),
+  // The Carpentry tool works from its panel: choosing the tool opens it.
+  setTool: (tool) => set(tool === 'builtin' ? { tool, leftPanel: 'carpentry' } : { tool }),
   select: (selection) => set({ selection }),
   set: (p) => set(p),
 }));

@@ -181,7 +181,7 @@ function builtins(): Record<string, BuiltIn> {
 
 export function sampleProject(): Project {
   return {
-    schema: 1,
+    schema: 2,
     name: 'Sample flat',
     units: 'mm',
     levels: [{ id: L1, name: 'Level 1', elevation: 0, defaultHeight: SG.ceilingHeight }],
@@ -196,6 +196,7 @@ export function sampleProject(): Project {
     features: features(),
     treatments: treatments(),
     builtins: builtins(),
+    builtinTemplates: {},
     schemes: [
       {
         id: 'scheme-a', name: 'Scheme A',

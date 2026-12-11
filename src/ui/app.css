@@ -306,6 +306,11 @@ details.mat-group > summary:hover { color: var(--text); }
 .mat-name { font-size: 10.5px; color: var(--muted); line-height: 1.2; margin-top: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .swatch { border-radius: 4px; display: block; margin: 0 auto; border: 1px solid #0006; }
 .swatch.empty { width: 40px; height: 40px; background: repeating-linear-gradient(45deg, var(--surface-3) 0 4px, var(--surface-2) 4px 8px); }
+/* The current finish of a selected surface: one tile, laid out exactly like the Materials & finishes grid. */
+.finish-current { padding-bottom: 2px; }
+.finish-current .mat-item.static { cursor: default; }
+.finish-current .mat-item.static:hover { border-color: transparent; background: none; }
+.finish-current .swatch.empty { width: 64px; height: 64px; }
 .cct-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: middle; margin-left: 4px; border: 1px solid #0008; }
 
 /* 3D viewport */
@@ -429,6 +434,9 @@ button.accent.active { background: #b5862f; border-color: #d9a441; color: var(--
 .export-preview { flex: 1; min-height: 240px; background: #fff; border-radius: 4px; overflow: hidden; }
 .export-preview svg { width: 100%; height: 100%; display: block; }
 .section-block { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+/* A select is as wide as its longest option; never let one run past the properties pane. */
+.inspector select { max-width: 100%; }
+.section-block > select { width: 100%; }
 .section-block .section-title, .inspector .section-title { font-weight: 600; font-size: 12px; color: var(--text-2); margin: 6px 0 4px; }
 .material-picker { margin: 6px 0; }
 .material-picker .mp-label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
@@ -813,3 +821,30 @@ button.block { width: 100%; display: flex; align-items: center; justify-content:
 .about img { border-radius: var(--r-md); }
 .about-name { font-size: 15px; font-weight: 650; color: var(--text); margin-bottom: 4px; }
 .about-row { margin: 2px 0; }
+
+/* ---- Carpentry panel ------------------------------------------------------------------------ */
+/* Tiles share the Materials & finishes grid; the drawing sits on a card the size of a swatch. */
+.bi-item .mat-thumb { width: 64px; height: 64px; color: var(--text-2); }
+.bi-item:hover .mat-thumb, .bi-item.active .mat-thumb { color: var(--text); }
+.bi-thumb { display: block; }
+.bi-thumb .ln, .bi-thumb .thin, .bi-thumb .hd, .bi-thumb .body, .bi-thumb .top, .bi-thumb .fill2, .bi-thumb .glass, .bi-thumb .mirror, .bi-thumb .hole {
+  vector-effect: non-scaling-stroke; stroke: currentColor; stroke-width: 1.2; fill: none; stroke-linejoin: round; stroke-linecap: round;
+}
+.bi-thumb .thin { stroke-width: 0.8; opacity: 0.75; }
+.bi-thumb .hd { stroke-width: 1.6; }
+.bi-thumb .body { fill: color-mix(in srgb, currentColor 10%, transparent); }
+.bi-thumb .top { fill: color-mix(in srgb, currentColor 30%, transparent); }
+.bi-thumb .fill2 { fill: color-mix(in srgb, currentColor 22%, transparent); }
+.bi-thumb .glass { fill: color-mix(in srgb, #7fb6d9 30%, transparent); stroke-width: 0.8; }
+.bi-thumb .mirror { fill: color-mix(in srgb, #9fb4c4 28%, transparent); }
+.bi-thumb .hole { fill: var(--surface-1); }
+.bi-size { font-size: 9.5px; color: var(--muted); opacity: 0.8; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.empty-group { padding: 0 2px 10px; }
+button.full { width: 100%; margin-top: 6px; }
+
+.carp-grid { display: grid; grid-template-columns: 200px 1fr; gap: 16px; }
+.carp-preview { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.carp-preview .bi-thumb { color: var(--text); }
+.carp-preview .bi-size { font-size: 12px; opacity: 1; }
+.carp-form { max-height: 60vh; overflow: auto; padding-right: 4px; }
+.carp-form > label { margin-bottom: 6px; }

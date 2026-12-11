@@ -115,7 +115,7 @@ export function CeilingDesign({ roomId }: { roomId: string }) {
               <div className="hint">Typical LED tape: 4.8 W/m ≈ 400 lm/m (subtle), 9.6 W/m ≈ 800 lm/m, 14 W/m ≈ 1,200 lm/m.</div>
             </>
           )}
-          <MaterialPicker label="Ceiling finish" surfaceKey={`ceiling:${c.id}`} fallbackId={c.materialId} categories={['paint', 'timber', 'wallpaper', 'concrete', 'metal']} />
+          <MaterialPicker label="False ceiling finish" surfaceKey={`ceiling:${c.id}`} fallbackId={c.materialId} categories={['paint', 'timber', 'wallpaper', 'concrete', 'metal']} />
         </>
       )}
     </div>

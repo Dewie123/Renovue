@@ -12,7 +12,7 @@ import { useUI } from './uiStore';
 import { MaterialSwatch } from './MaterialSwatch';
 import { describeKey } from './SidePanel';
 import { CeilingDesign, FaceFeatures, FeatureProps, GlazingEditor, OpeningTreatments, SkirtingEditor, TreatmentProps } from './CustomProps';
-import { BuiltinCatalogue, BuiltinProps } from './BuiltinProps';
+import { BuiltinProps } from './BuiltinProps';
 
 function Num({ label, value, onChange, step = 10, min, max, unit = 'mm' }: {
   label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; unit?: string;
@@ -96,7 +96,13 @@ function ToolOptions() {
           </select>
         </label>
       )}
-      {ui.tool === 'builtin' && <BuiltinCatalogue />}
+      {ui.tool === 'builtin' && (
+        <div className="hint">
+          Pick an item in the <b>Carpentry</b> panel on the left, then click in the plan to place it. Near a wall it backs onto the wall
+          and faces the room; drag to move (hold Alt for no snapping), R to rotate.{' '}
+          {ui.leftPanel !== 'carpentry' && <button onClick={() => ui.set({ leftPanel: 'carpentry' })}>Open Carpentry</button>}
+        </div>
+      )}
       {ui.tool === 'select' && <div className="hint">Select something in the plan or the 3D view to see its properties.</div>}
     </div>
   );
@@ -220,6 +226,7 @@ function RoomProps({ id }: { id: string }) {
   const update = useProject((s) => s.update);
   const project = useProject((s) => s.project);
   const room = project.rooms[id];
+  const falseCeiling = Object.values(project.ceilings).find((c) => c.roomId === id);
   const outline = useMemo(() => roomOutline(findFaces(project, room.levelId), room.seed), [project, room]);
   const set = (p: Partial<typeof room>) => update('Edit room', (d) => void Object.assign(d.rooms[id], p), `room-${id}-${Object.keys(p).join()}`);
   return (
@@ -234,7 +241,11 @@ function RoomProps({ id }: { id: string }) {
       <Num label="Ceiling height" value={room.ceilingHeight} onChange={(v) => set({ ceilingHeight: Math.max(1800, v) })} />
       <Num label="Floor level" value={room.floorOffset} onChange={(v) => set({ floorOffset: v })} />
       <SurfaceProps surfaceKey={`room:${id}:floor`} compact />
-      <SurfaceProps surfaceKey={`room:${id}:ceiling`} compact />
+      <SurfaceProps
+        surfaceKey={`room:${id}:ceiling`} compact
+        title={falseCeiling ? 'Slab ceiling finish' : 'Ceiling finish'}
+        note={falseCeiling?.kind === 'flat' ? 'Hidden above the flat false ceiling; its finish is under Ceiling design.' : falseCeiling ? 'The slab seen beyond the false ceiling. The false ceiling has its own finish under Ceiling design.' : undefined}
+      />
       <CeilingDesign roomId={id} />
       <SkirtingEditor roomId={id} />
     </div>
@@ -286,24 +297,44 @@ function LightProps({ l }: { l: Light }) {
   );
 }
 
-function SurfaceProps({ surfaceKey, compact }: { surfaceKey: string; compact?: boolean }) {
+/** Heading for a selected surface: "Wall face A", "Kitchen floor", "Island – top". */
+function surfaceTitle(key: string, project: ReturnType<typeof useProject.getState>['project']): string {
+  const [kind, , part] = key.split(':');
+  if (kind === 'wall') return `Wall face ${part === 'L' ? 'A' : 'B'}`;
+  const d = describeKey(key, project);
+  return d.charAt(0).toUpperCase() + d.slice(1);
+}
+
+/**
+ * The finish on one surface, shown as the same tile as in Materials & finishes (image, name
+ * below). Changing it is done by clicking another material there, so there is no button here.
+ */
+function SurfaceProps({ surfaceKey, compact, title, note }: { surfaceKey: string; compact?: boolean; title?: string; note?: string }) {
   const project = useProject((s) => s.project);
-  const ui = useUI();
   const id = surfaceMaterialId(project, surfaceKey);
   const m = id ? project.materials[id] : undefined;
+  const part = surfaceKey.split(':')[2];
+  const isWallFace = /^wall:[^:]+:[LR]$/.test(surfaceKey);
   return (
-    <div className={compact ? 'surface-compact' : ''}>
-      {!compact && <div className="insp-title">Surface</div>}
-      <div className="hint">{describeKey(surfaceKey, project)}</div>
-      <div className="row">
-        {m ? <MaterialSwatch m={m} size={40} /> : <div className="swatch empty" />}
-        <span>{m?.name ?? 'Default finish'}</span>
+    <div className={compact ? 'section-block' : ''}>
+      {compact
+        ? <div className="section-title">{title ?? (part === 'ceiling' ? 'Ceiling finish' : part === 'floor' ? 'Floor finish' : 'Finish')}</div>
+        : <>
+            <div className="insp-title">{surfaceTitle(surfaceKey, project)}</div>
+            <div className="section-title">Finish</div>
+          </>}
+      <div className="mat-grid finish-current">
+        <div className="mat-item static" title={m?.name ?? 'Default finish'}>
+          <span className="mat-thumb">
+            {m ? <MaterialSwatch m={m} size={64} /> : <div className="swatch empty" />}
+          </span>
+          <span className="mat-name">{m?.name ?? 'Default finish'}</span>
+        </div>
       </div>
-      <button onClick={() => { ui.select({ type: 'surface', id: surfaceKey.split(':')[1], key: surfaceKey }); ui.set({ leftPanel: 'materials' }); }}>
-        Change material…
-      </button>
-      {!compact && /^wall:[^:]+:[LR]$/.test(surfaceKey) && (
-        <FaceFeatures wallId={surfaceKey.split(':')[1]} side={surfaceKey.split(':')[2] as 'L' | 'R'} />
+      {note && <div className="hint">{note}</div>}
+      {!compact && <div className="hint">To change it, click a material in Materials &amp; finishes, or drag one onto this surface.</div>}
+      {!compact && isWallFace && (
+        <FaceFeatures wallId={surfaceKey.split(':')[1]} side={part as 'L' | 'R'} />
       )}
     </div>
   );

@@ -7,11 +7,13 @@ export const BuiltInKind = z.enum([
   // Kitchen
   'kitchen-base', 'kitchen-wall', 'kitchen-tall', 'fridge', 'cooker-hood',
   // Wardrobe & storage
-  'wardrobe', 'walk-in', 'tv-console', 'shelving', 'shoe-cabinet', 'desk', 'platform-bed', 'bay-seat',
+  'wardrobe', 'walk-in', 'tv-console', 'shelving', 'shoe-cabinet', 'desk', 'platform-bed', 'bay-seat', 'drawer-unit',
   // Bathroom
   'vanity', 'mirror-cabinet', 'mirror', 'wc', 'basin', 'shower', 'bathtub', 'towel-rail', 'floor-trap',
   // Services
-  'aircon', 'water-heater',
+  'aircon', 'water-heater', 'washer',
+  // Made to the user's own design
+  'custom',
 ]);
 export type BuiltInKind = z.infer<typeof BuiltInKind>;
 
@@ -46,3 +48,21 @@ export const BuiltIn = z.object({
   phase: z.enum(['existing', 'new', 'demolish']).default('new'),
 });
 export type BuiltIn = z.infer<typeof BuiltIn>;
+
+/**
+ * A "My carpentry" item: the user's own built-in (any kind, own name, dimensions, options and
+ * finishes), saved in the project so it travels with the .reno file. Placing one creates a
+ * normal BuiltIn from these values.
+ */
+export const BuiltInTemplate = z.object({
+  id: z.string(),
+  kind: BuiltInKind,
+  name: z.string(),
+  width: z.number().positive(),
+  depth: z.number().positive(),
+  height: z.number().positive(),
+  elevation: z.number().default(0),
+  params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).default({}),
+  materials: z.record(z.string(), z.string()).default({}),
+});
+export type BuiltInTemplate = z.infer<typeof BuiltInTemplate>;

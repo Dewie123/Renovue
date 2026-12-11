@@ -4,12 +4,12 @@
 //
 // Dimensions follow common Singapore HDB / condo practice (see each entry's `note`). Every value
 // is only a starting point: all dimensions and parameters are editable per item.
-import type { BuiltIn, BuiltInKind, MaterialCategory, Project, Vec2 } from './types';
+import type { BuiltIn, BuiltInKind, BuiltInTemplate, MaterialCategory, Project, Vec2 } from './types';
 import { solvePlan, type WallSolved } from '../geometry/plan';
 import { add, dot, mul, perp, sub } from '../geometry/vec';
 
-export type BuiltInGroup = 'Kitchen' | 'Wardrobe & storage' | 'Bathroom' | 'Services';
-export const BUILTIN_GROUPS: BuiltInGroup[] = ['Kitchen', 'Wardrobe & storage', 'Bathroom', 'Services'];
+export type BuiltInGroup = 'Kitchen' | 'Wardrobe & storage' | 'Bathroom' | 'Appliances & services' | 'Custom';
+export const BUILTIN_GROUPS: BuiltInGroup[] = ['Kitchen', 'Wardrobe & storage', 'Bathroom', 'Appliances & services', 'Custom'];
 
 export type ParamValue = number | string | boolean;
 
@@ -193,6 +193,13 @@ export const CATALOGUE: CatalogueEntry[] = [
     slots: [S.carcass(), S.front(), S.top('laminate-oak', 'Seat top'), S.cushion()],
     note: 'Built over the bay ledge: seat 450 high, 500–600 deep.',
   },
+  {
+    kind: 'drawer-unit', label: 'Chest of drawers', group: 'Wardrobe & storage', width: 800, depth: 450, height: 900, elevation: 0,
+    mount: 'floor', solid: true,
+    params: [num('drawers', 'Drawers per column', 4, '', 1, 10, 1), num('columns', 'Columns', 1, '', 1, 4, 1), num('plinth', 'Plinth', 60, 'mm', 0, 200), HANDLE],
+    slots: [S.carcass(), S.front('laminate-oak'), S.plinth('laminate-oak'), S.handle()],
+    note: 'Built-in drawers 400–500 deep; 4–5 drawers in 900–1200 height. Columns of 400–600 wide.',
+  },
   // ---- Bathroom --------------------------------------------------------------------------------
   {
     kind: 'vanity', label: 'Vanity cabinet + basin', group: 'Bathroom', width: 800, depth: 480, height: 500, elevation: 350,
@@ -266,18 +273,39 @@ export const CATALOGUE: CatalogueEntry[] = [
   },
   // ---- Services --------------------------------------------------------------------------------
   {
-    kind: 'aircon', label: 'Aircon fan coil (wall-mounted)', group: 'Services', width: 900, depth: 230, height: 300, elevation: 2050,
+    kind: 'aircon', label: 'Aircon fan coil (wall-mounted)', group: 'Appliances & services', width: 900, depth: 230, height: 300, elevation: 2050,
     mount: 'wall', solid: true,
     params: [],
     slots: [S.body()],
     note: 'Fan coil 800–1100 × 290–320 × 220–250, top at least 50–100 below the ceiling (about 2200–2350 AFFL).',
   },
   {
-    kind: 'water-heater', label: 'Water heater', group: 'Services', width: 700, depth: 400, height: 400, elevation: 2150,
+    kind: 'water-heater', label: 'Water heater', group: 'Appliances & services', width: 700, depth: 400, height: 400, elevation: 2150,
     mount: 'ceiling', solid: true, wet: true,
     params: [sel('type', 'Type', 'storage', [['storage', 'Storage (horizontal, near ceiling)'], ['instant', 'Instant (in shower)']])],
     slots: [S.body()],
     note: 'Horizontal storage heater 25–40 L hung under the bathroom ceiling, or an instant heater at about 1500.',
+  },
+  {
+    kind: 'washer', label: 'Washing machine / dryer', group: 'Appliances & services', width: 600, depth: 600, height: 850, elevation: 0,
+    mount: 'floor', solid: true,
+    params: [sel('type', 'Type', 'washer', [['washer', 'Front-load washer'], ['dryer', 'Dryer'], ['stack', 'Washer + dryer stacked']])],
+    slots: [S.body(), S.glass()],
+    note: 'Front-loaders are about 600 × 600 × 850. Leave 20–30 mm each side and about 100 behind for hoses; stacked pair about 1700 tall.',
+  },
+  // ---- Custom ----------------------------------------------------------------------------------
+  {
+    kind: 'custom', label: 'Custom cabinet', group: 'Custom', width: 900, depth: 450, height: 900, elevation: 0,
+    mount: 'floor', solid: true,
+    params: [
+      sel('fronts', 'Fronts', 'doors', [['doors', 'Doors'], ['drawers', 'Drawers'], ['glass', 'Glass doors'], ['open', 'Open shelves'], ['panel', 'Plain block (appliance or mock-up)']]),
+      num('count', 'Doors / drawers (0 = auto)', 0, '', 0, 12, 1),
+      num('shelves', 'Shelves inside', 2, '', 0, 10, 1),
+      num('plinth', 'Plinth (0 = none)', 0, 'mm', 0, 200),
+      HANDLE,
+    ],
+    slots: [S.carcass(), S.front(), S.plinth(), S.handle(), S.glass()],
+    note: 'Any box you need: set its size, height above the floor and fronts. Save it to My carpentry to reuse it.',
   },
 ];
 
@@ -468,15 +496,26 @@ export const MAX_DEFAULT_RUN = 3000;
 /** Round to 5 mm: carpenters' drawings use whole millimetres; 5 keeps the numbers clean. */
 const r5 = (v: number) => Math.round(v / 5) * 5;
 
-/** A new built-in of `kind` placed at plan point `p`, snapped to a nearby wall when there is one. */
+/**
+ * A new built-in of `kind` placed at plan point `p`, snapped to a nearby wall when there is one.
+ * With a My carpentry `template`, its name, size, options and finishes are used as they are (no
+ * run filling: the user chose the size).
+ */
 export function createBuiltin(
   kind: BuiltInKind, levelId: string, p: Vec2, project: Project, id: string, tol = 300, solved?: Map<string, WallSolved>,
+  template?: BuiltInTemplate,
 ): BuiltIn {
+  if (template) kind = template.kind;
   const c = catalogueEntry(kind);
-  const b: BuiltIn = {
-    id, levelId, kind, name: c.label, position: { x: 0, y: 0 }, rotation: 0, width: c.width, depth: c.depth, height: c.height,
-    elevation: c.elevation, materials: {}, params: {}, phase: 'new',
-  };
+  const b: BuiltIn = template
+    ? {
+        id, levelId, kind, name: template.name, position: { x: 0, y: 0 }, rotation: 0, width: template.width, depth: template.depth,
+        height: template.height, elevation: template.elevation, materials: { ...template.materials }, params: { ...template.params }, phase: 'new',
+      }
+    : {
+        id, levelId, kind, name: c.label, position: { x: 0, y: 0 }, rotation: 0, width: c.width, depth: c.depth, height: c.height,
+        elevation: c.elevation, materials: {}, params: {}, phase: 'new',
+      };
   const snap = snapToWall(project, levelId, p, b.width, b.depth, tol, solved);
   if (!snap) {
     b.position = positionForCentre(p, 0, b.width, b.depth);
@@ -487,7 +526,7 @@ export function createBuiltin(
   b.side = snap.side;
   b.rotation = snap.rotation;
   let along = snap.along;
-  if (c.fillsRun) {
+  if (c.fillsRun && !template) {
     const run = freeRunAt(snap.ws, snap.side, dot(sub(p, snap.ws.wall.a), snap.ws.dir), b.elevation + b.height);
     if (run) {
       const len = run[1] - run[0];
@@ -497,7 +536,7 @@ export function createBuiltin(
       b.params = { sinkAt: Math.round(b.width * 0.75), hobAt: Math.round(b.width * 0.3) };
     }
   }
-  if (kind === 'shower') {
+  if (kind === 'shower' && !template) {
     // A shower usually spans the room between two walls: fill the face if it is short.
     const len = snap.faceEnd - snap.faceStart;
     if (len <= 2000) {
@@ -537,10 +576,12 @@ export function builtinSchedule(project: Project) {
   const rows = new Map<string, { label: string; count: number; lengthMm: number }>();
   for (const b of Object.values(project.builtins ?? {})) {
     const c = catalogueEntry(b.kind);
-    const r = rows.get(b.kind) ?? { label: c.label, count: 0, lengthMm: 0 };
+    // Custom items are listed under their own names; catalogue items by kind.
+    const key = b.kind === 'custom' ? `custom:${b.name || c.label}` : b.kind;
+    const r = rows.get(key) ?? { label: b.kind === 'custom' ? b.name || c.label : c.label, count: 0, lengthMm: 0 };
     r.count += 1;
     r.lengthMm += b.width;
-    rows.set(b.kind, r);
+    rows.set(key, r);
   }
   return [...rows.entries()].map(([kind, r]) => ({ kind, ...r }));
 }

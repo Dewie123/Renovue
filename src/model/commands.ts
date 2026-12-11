@@ -1,6 +1,6 @@
 // Editing commands. Each runs as one undoable step on the project store.
 import type { Draft } from 'immer';
-import type { BuiltIn, Ceiling, ElectricalKind, Light, LightKind, Opening, OpeningKind, Project, TreatmentKind, Vec2, Wall, WallFeature, WallType, WindowTreatment } from './types';
+import type { BuiltIn, BuiltInTemplate, Ceiling, ElectricalKind, Light, LightKind, Opening, OpeningKind, Project, TreatmentKind, Vec2, Wall, WallFeature, WallType, WindowTreatment } from './types';
 import { newId, useProject } from './store';
 import { ELECTRICAL_PRESETS, LIGHT_PRESETS, OPENING_DEFAULTS, SG, SKIRTING_DEFAULT, WALL_PRESETS } from './presets';
 import { closestOnSegment, dist, dot, norm, sub } from '../geometry/vec';
@@ -380,4 +380,40 @@ export function setBuiltinParam(id: string, key: string, value: number | string 
     const b = d.builtins?.[id];
     if (b) b.params[key] = value;
   }, `bi-${id}-p-${key}`);
+}
+
+// ---- My carpentry (the user's own built-in templates) -------------------------------------------
+
+/** Template fields without the id (what the custom-carpentry dialog edits). */
+export type TemplateSpec = Omit<BuiltInTemplate, 'id'>;
+
+export function addBuiltinTemplate(spec: TemplateSpec): string {
+  const id = newId('tpl');
+  useProject.getState().update(`Add “${spec.name}” to My carpentry`, (d) => {
+    if (!d.builtinTemplates) d.builtinTemplates = {};
+    d.builtinTemplates[id] = JSON.parse(JSON.stringify({ ...spec, id }));
+  });
+  return id;
+}
+
+export function updateBuiltinTemplate(id: string, spec: TemplateSpec) {
+  useProject.getState().update(`Edit “${spec.name}”`, (d) => {
+    if (d.builtinTemplates?.[id]) d.builtinTemplates[id] = JSON.parse(JSON.stringify({ ...spec, id }));
+  });
+}
+
+/** Removes the template only: items already placed from it stay in the plan. */
+export function deleteBuiltinTemplate(id: string) {
+  const name = useProject.getState().project.builtinTemplates?.[id]?.name ?? 'item';
+  useProject.getState().update(`Delete “${name}” from My carpentry`, (d) => {
+    delete d.builtinTemplates?.[id];
+  });
+}
+
+/** Save a placed built-in (its size, options and current finishes) as a My carpentry template. */
+export function templateFromBuiltin(b: BuiltIn): TemplateSpec {
+  return {
+    kind: b.kind, name: b.name || b.kind, width: b.width, depth: b.depth, height: b.height, elevation: b.elevation,
+    params: { ...b.params }, materials: { ...b.materials },
+  };
 }

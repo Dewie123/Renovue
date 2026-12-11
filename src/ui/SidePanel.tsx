@@ -9,17 +9,19 @@ import { getViewport } from './Viewport3D';
 import { MaterialStudio } from './MaterialStudio';
 import { ToolColumn } from './ToolColumn';
 import { PresetsTab } from './PresetsTab';
+import { CarpentryTab } from './CarpentryPanel';
 
 const CATEGORY_LABELS: Record<MaterialCategory, string> = {
   paint: 'Paint', tile: 'Tiles', stone: 'Stone / quartz', timber: 'Timber', vinyl: 'Vinyl (SPC/LVT)', laminate: 'Laminate',
   wallpaper: 'Wallpaper', fabric: 'Fabric', metal: 'Metal', glass: 'Glass', concrete: 'Cement / concrete', plastic: 'Ceramic / other', other: 'Other',
 };
 
-type PanelId = 'materials' | 'schemes' | 'lighting' | 'presets';
+type PanelId = 'materials' | 'carpentry' | 'schemes' | 'lighting' | 'presets';
 
 /** Rail entries: one icon per panel (24×24 stroke icons, currentColor). */
 const PANELS: { id: PanelId; label: string; title: string; icon: string }[] = [
   { id: 'materials', label: 'Materials', title: 'Materials & finishes', icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
+  { id: 'carpentry', label: 'Carpentry', title: 'Carpentry & built-ins', icon: 'M4 3h16v18H4zM4 12h16M12 3v9M10 7.5h.01M14 7.5h.01M10 16.5h4M7 21v1M17 21v1' },
   { id: 'schemes', label: 'Schemes', title: 'Design schemes', icon: 'M12 3a9 9 0 1 0 0 18c1.2 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.3-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10zM7.5 12.5h.01M9.5 8h.01M14.5 8h.01M16.5 12h.01' },
   { id: 'lighting', label: 'Lighting', title: 'Lighting & exposure', icon: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z' },
   { id: 'presets', label: 'Presets', title: 'Design presets: save and compare options', icon: 'M12 3 3 7.5l9 4.5 9-4.5L12 3zM3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5' },
@@ -65,6 +67,7 @@ export function SidePanel() {
           </header>
           <div className="panel-body">
             {openId === 'materials' && <MaterialsTab />}
+            {openId === 'carpentry' && <CarpentryTab />}
             {openId === 'schemes' && <SchemesTab />}
             {openId === 'lighting' && <LightingTab />}
             {openId === 'presets' && <PresetsTab />}

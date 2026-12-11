@@ -30,9 +30,15 @@ export function hitBuiltin(project: Project, levelId: string, p: Vec2, margin = 
   return best?.id ?? null;
 }
 
-/** Place the tool's catalogue item at a plan point (snapped to a nearby wall face). */
+/** The item the Built-in tool places: a My carpentry template when one is armed, else a catalogue kind. */
+function armedTemplate(project: Project) {
+  const id = useUI.getState().builtinTemplate;
+  return id ? project.builtinTemplates?.[id] : undefined;
+}
+
+/** Place the tool's item (catalogue kind or My carpentry template) at a plan point, snapped to a nearby wall face. */
 export function placeBuiltinAt(project: Project, levelId: string, p: Vec2, kind: string, scale: number, solved?: Map<string, WallSolved>): string {
-  const b = createBuiltin(kind as BuiltIn['kind'], levelId, p, project, newId('bi'), snapTol(scale), solved);
+  const b = createBuiltin(kind as BuiltIn['kind'], levelId, p, project, newId('bi'), snapTol(scale), solved, armedTemplate(project));
   return addBuiltin(b);
 }
 
@@ -92,7 +98,7 @@ export function BuiltinsLayer({ project, levelId, toScreen, scale, selectedId, g
   let ghost: BuiltIn | null = null;
   if (ghostAt && ui.tool === 'builtin') {
     try {
-      ghost = createBuiltin(ui.builtinKind as BuiltIn['kind'], levelId, ghostAt, project, 'ghost', snapTol(scale), solved);
+      ghost = createBuiltin(ui.builtinKind as BuiltIn['kind'], levelId, ghostAt, project, 'ghost', snapTol(scale), solved, armedTemplate(project));
     } catch {
       ghost = null;
     }
@@ -231,6 +237,13 @@ function BuiltinSymbol({ b, toScreen, scale, selected, ghost }: { b: BuiltIn; to
       line(0, 0, W, D, 'sym thin');
       line(W, 0, 0, D, 'sym thin');
       break;
+    case 'washer':
+      circle(W / 2, D / 2, Math.min(W, D) * 0.32);
+      break;
+    case 'custom':
+      if (b.elevation >= 1200 || param<string>(b, 'fronts') === 'panel') cross();
+      else line(0, D - 20, W, D - 20, 'sym thin');
+      break;
     default:
       line(0, D - 20, W, D - 20, 'sym thin');
   }
@@ -258,6 +271,8 @@ function shortLabel(b: BuiltIn): string {
     bathtub: 'BATH', 'towel-rail': '', 'floor-trap': '',
     'kitchen-tall': 'TALL', fridge: 'FRIDGE', wardrobe: 'WARDROBE', 'walk-in': 'OPEN WARDROBE', 'tv-console': 'TV CONSOLE',
     'shoe-cabinet': 'SHOE CAB', desk: 'DESK', 'platform-bed': 'PLATFORM BED', 'bay-seat': 'BAY SEAT', shelving: 'SHELVES',
+    'drawer-unit': 'DRAWERS', washer: 'WM',
   };
+  if (b.kind === 'custom') return (b.name || 'Custom').toUpperCase();
   return map[b.kind] ?? (b.kind === 'kitchen-base' || b.kind === 'wc' || b.kind === 'shower' ? '' : catalogueEntry(b.kind).label.toUpperCase());
 }

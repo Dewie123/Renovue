@@ -1073,6 +1073,103 @@ function waterHeater(P: Parts, b: BuiltIn) {
   for (const x of [W * 0.35, W * 0.65]) P.cyl('steel', 'y', [x, cy - r - 60, cz], 9, 120, 12);
 }
 
+/** Front-load washer or dryer: white casing, control strip, round porthole door. */
+function washerUnit(P: Parts, W: number, D: number, y0: number, H: number, dryer: boolean) {
+  P.rbox('body', 2, W - 2, y0, y0 + H, 0, D - 2, 10);
+  const top = y0 + H;
+  // Control strip: a dark display and a dial.
+  P.box('dark', W * 0.45, W * 0.72, top - 95, top - 55, D - 2.5, D - 1.5);
+  P.cyl('body', 'z', [W * 0.25, top - 75, D], 28, 18, 32);
+  P.box('dark', 20, W - 20, top - 125, top - 122, D - 2.5, D - 1.5);
+  // Porthole door: chrome-look ring, glass, dark seal behind.
+  const r = Math.min(W * 0.36, (H - 150) * 0.4);
+  const cy = y0 + (H - 130) * 0.5;
+  const ring = new THREE.TorusGeometry(r * M, 22 * M, 16, 48);
+  ring.translate((W / 2) * M, cy * M, (D + 6) * M);
+  P.add('body', ring);
+  P.cyl('dark', 'z', [W / 2, cy, D - 2], r - 5, 6, 48);
+  P.cyl('glass', 'z', [W / 2, cy, D + 4], r - 12, 10, 48);
+  if (dryer) P.box('dark', W / 2 - r * 0.6, W / 2 + r * 0.6, y0 + 25, y0 + 45, D - 2.5, D - 1.5); // lint filter slot
+}
+
+function washer(P: Parts, b: BuiltIn) {
+  const W = b.width, D = b.depth, H = b.height;
+  const type = param<string>(b, 'type');
+  if (type === 'stack') {
+    const h = H / 2;
+    washerUnit(P, W, D, 0, h - 5, false);
+    P.box('dark', 10, W - 10, h - 5, h + 5, 20, D - 40); // stacking kit
+    washerUnit(P, W, D, h + 5, H - h - 5, true);
+    return;
+  }
+  washerUnit(P, W, D, 0, H, type === 'dryer');
+}
+
+function drawerUnit(P: Parts, b: BuiltIn) {
+  const W = b.width, D = b.depth, H = b.height;
+  const pl = Math.min(param<number>(b, 'plinth'), H - 100);
+  const style = param<HandleStyle>(b, 'handle');
+  const cols = Math.max(1, Math.round(param<number>(b, 'columns')));
+  const n = Math.max(1, Math.round(param<number>(b, 'drawers')));
+  const zc = D - FRONT - 2;
+  if (pl > 0) P.box('plinth', 0, W, 0, pl, 20, zc - 30);
+  carcass(P, 0, W, pl, H, 0, zc);
+  const cw = W / cols;
+  for (let i = 0; i < cols; i++) drawers(P, i * cw, (i + 1) * cw, pl, H, D - FRONT, style === 'jpull' ? 'jpull' : style, n);
+}
+
+/** The user's own cabinet: any size, with doors, drawers, glass doors, open shelves or a plain block. */
+function customCabinet(P: Parts, b: BuiltIn) {
+  const W = b.width, D = b.depth, H = b.height;
+  const fronts = param<string>(b, 'fronts');
+  const style = param<HandleStyle>(b, 'handle');
+  const count = Math.round(param<number>(b, 'count'));
+  const shelves = Math.max(0, Math.round(param<number>(b, 'shelves')));
+  const pl = Math.max(0, Math.min(param<number>(b, 'plinth'), H - 60));
+  if (fronts === 'panel') {
+    // A solid block in the front finish: stands in for an appliance or anything not modelled.
+    if (pl > 0) P.box('plinth', 0, W, 0, pl, 20, D - 30);
+    P.rbox('front', 0, W, pl, H, 0, D, Math.min(6, W / 10, D / 10, (H - pl) / 10));
+    return;
+  }
+  const open = fronts === 'open';
+  const zc = open ? D : D - FRONT - 2;
+  if (pl > 0) P.box('plinth', 0, W, 0, pl, 20, zc - 30);
+  carcass(P, 0, W, pl, H, 0, zc);
+  const inner0 = pl + PANEL, inner1 = H - PANEL;
+  if (fronts !== 'drawers') {
+    for (let k = 1; k <= shelves; k++) {
+      const y = inner0 + (k * (inner1 - inner0)) / (shelves + 1);
+      P.box('carcass', PANEL, W - PANEL, y - PANEL / 2, y + PANEL / 2, 9, zc - (open ? 0 : 10));
+    }
+  }
+  if (open) return;
+  if (fronts === 'drawers') {
+    drawers(P, 0, W, pl, H, D - FRONT, style, count > 0 ? count : Math.max(1, Math.round((H - pl) / 220)));
+    return;
+  }
+  const leaves = splitLeaves(0, W, 600, count);
+  const tall = H - pl > 1200;
+  leaves.forEach(([a, c], i) => {
+    const edge = style === 'jpull' ? (b.elevation >= 1200 ? 'bottom' : 'top') : openingEdge(i, leaves.length);
+    if (fronts === 'glass') {
+      // Framed glass door: a narrow frame in the front finish around a glass panel.
+      const fw = 45, g = GAP / 2, z = D - FRONT;
+      P.box('front', a + g, c - g, pl + g, pl + g + fw, z, z + FRONT);
+      P.box('front', a + g, c - g, H - g - fw, H - g, z, z + FRONT);
+      P.box('front', a + g, a + g + fw, pl + g + fw, H - g - fw, z, z + FRONT);
+      P.box('front', c - g - fw, c - g, pl + g + fw, H - g - fw, z, z + FRONT);
+      P.box('glass', a + g + fw, c - g - fw, pl + g + fw, H - g - fw, z + 6, z + 10);
+      if (style === 'bar' || style === 'knob') {
+        const len = Math.min(tall ? 300 : 160, H - pl - 120);
+        handle(P, style, edge === 'left' ? a + g + fw / 2 : c - g - fw / 2, (pl + H) / 2, z + FRONT, true, len);
+      }
+      return;
+    }
+    front(P, a, c, pl, H, D - FRONT, style, edge, { handleLen: tall ? 300 : 160, handleY: tall ? 1050 - b.elevation : undefined });
+  });
+}
+
 // ---------------------------------------------------------------------------------------------
 // Assembly
 // ---------------------------------------------------------------------------------------------
@@ -1081,7 +1178,7 @@ const BUILDERS: Record<BuiltIn['kind'], (P: Parts, b: BuiltIn) => void> = {
   'kitchen-base': kitchenBase, 'kitchen-wall': kitchenWall, 'kitchen-tall': kitchenTall, fridge, 'cooker-hood': cookerHood,
   wardrobe, 'walk-in': walkIn, 'tv-console': tvConsole, shelving, 'shoe-cabinet': shoeCabinet, desk, 'platform-bed': platformBed, 'bay-seat': baySeat,
   vanity, 'mirror-cabinet': mirrorCabinet, mirror, wc, basin, shower, bathtub, 'towel-rail': towelRail, 'floor-trap': floorTrap,
-  aircon, 'water-heater': waterHeater,
+  aircon, 'water-heater': waterHeater, washer, 'drawer-unit': drawerUnit, custom: customCabinet,
 };
 
 /** Box-projected UVs in metres (local frame), so textures keep their real size on every face. */

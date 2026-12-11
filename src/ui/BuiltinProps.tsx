@@ -3,10 +3,10 @@
 import { useMemo } from 'react';
 import { surfaceMaterialId, useProject } from '../model/store';
 import type { BuiltIn } from '../model/types';
-import { BUILTIN_GROUPS, CATALOGUE, catalogueEntry, centreOf, movedTo, param, slotDefault, type ParamDef } from '../model/builtins';
-import { assignMaterial, setBuiltinParam, updateBuiltin } from '../model/commands';
+import { catalogueEntry, centreOf, movedTo, param, slotDefault, type ParamDef } from '../model/builtins';
+import { addBuiltinTemplate, assignMaterial, setBuiltinParam, templateFromBuiltin, updateBuiltin } from '../model/commands';
+import { toast } from './Toast';
 import { solvePlan } from '../geometry/plan';
-import { useUI } from './uiStore';
 import { MaterialSwatch } from './MaterialSwatch';
 import { rotateBuiltin } from './PlanBuiltins';
 
@@ -28,29 +28,6 @@ function Num({ label, value, onChange, step = 10, min, max, unit = 'mm' }: {
   );
 }
 
-/** Catalogue picker for the Built-in tool. */
-export function BuiltinCatalogue() {
-  const ui = useUI();
-  return (
-    <div>
-      {BUILTIN_GROUPS.map((g) => (
-        <div key={g}>
-          <div className="catalogue-group">{g}</div>
-          <div className="catalogue-list">
-            {CATALOGUE.filter((c) => c.group === g).map((c) => (
-              <button key={c.kind} className={ui.builtinKind === c.kind ? 'active' : ''} title={c.note}
-                onClick={() => ui.set({ builtinKind: c.kind, tool: 'builtin' })}>
-                {c.label} <span className="unit">{c.width}×{c.depth}×{c.height}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-      <div className="hint">Click in the plan to place. Near a wall the item snaps back-against the wall face and turns to face the room; kitchen base runs fill the free wall length (up to 3 m). Drag to move (hold Alt for free placement, no snapping), R to rotate 90°.</div>
-    </div>
-  );
-}
-
 /** Kind-specific adjustments when a parameter changes (e.g. a WC type changes its depth). */
 function paramSideEffects(b: BuiltIn, key: string, value: number | string | boolean): Partial<BuiltIn> | null {
   if (b.kind === 'wc' && key === 'type') return { depth: value === 'floor' ? 680 : 540 };
@@ -59,12 +36,12 @@ function paramSideEffects(b: BuiltIn, key: string, value: number | string | bool
   }
   if (b.kind === 'cooker-hood' && key === 'style') return value === 'slimline' ? { depth: 300, height: 160, elevation: 1550 } : { depth: 500, height: 900 };
   if (b.kind === 'tv-console' && key === 'floating') return { elevation: value ? 250 : 0, height: value ? 350 : 450 };
+  if (b.kind === 'washer' && key === 'type') return { height: value === 'stack' ? 1700 : 850 };
   if (b.kind === 'towel-rail' && key === 'style') return value === 'ladder' ? { height: 800, elevation: 600 } : { height: 40, elevation: 1200 };
   return null;
 }
 
 export function BuiltinProps({ b }: { b: BuiltIn }) {
-  const tool = useUI((s) => s.tool);
   const project = useProject((s) => s.project);
   const entry = catalogueEntry(b.kind);
   const set = (p: Partial<BuiltIn>) => updateBuiltin(b.id, p);
@@ -75,6 +52,8 @@ export function BuiltinProps({ b }: { b: BuiltIn }) {
   };
   const wall = b.wallId ? project.walls[b.wallId] : undefined;
   const materials = useMemo(() => Object.values(project.materials), [project.materials]);
+  /** The finish showing in each slot now (scheme override, item choice or default), to keep with a template. */
+  const currentFinishes = () => Object.fromEntries(entry.slots.map((s) => [s.slot, surfaceMaterialId(project, `builtin:${b.id}:${s.slot}`) ?? b.materials[s.slot] ?? slotDefault(b, s.slot)]));
   const snapNow = () => {
     const solved = solvePlan(project, b.levelId).walls;
     const next = movedTo(project, b, centreOf(b), Math.max(b.depth, 600), solved);
@@ -82,7 +61,6 @@ export function BuiltinProps({ b }: { b: BuiltIn }) {
   };
   return (
     <div>
-      {tool === 'builtin' && <details className="catalogue-details"><summary>Place another built-in…</summary><BuiltinCatalogue /></details>}
       <div className="insp-title">{entry.label}</div>
       <label>Name <input value={b.name} onChange={(e) => set({ name: e.target.value })} /></label>
       <Num label="Width" value={b.width} min={20} onChange={(v) => set({ width: v })} />
@@ -98,6 +76,14 @@ export function BuiltinProps({ b }: { b: BuiltIn }) {
         <button onClick={() => rotateBuiltin(b.id)} title="Rotate 90° (R)">Rotate 90°</button>
         <button onClick={snapNow} title="Put the back against the nearest wall face">Snap to wall</button>
       </div>
+      <button
+        className="full" title="Keep this item (size, options and finishes) in the Carpentry panel to place it again"
+        onClick={() => {
+          const spec = templateFromBuiltin({ ...b, materials: currentFinishes() });
+          addBuiltinTemplate(spec);
+          toast(`Saved “${spec.name}” to My carpentry`);
+        }}
+      >Save to My carpentry</button>
       <div className="hint">{wall ? `Backed against wall ${b.wallId} (${b.side === 'R' ? 'side B' : 'side A'}).` : 'Free-standing (not attached to a wall).'}</div>
 
       {entry.params.length > 0 && <div className="section-title">Options</div>}
