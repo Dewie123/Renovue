@@ -342,3 +342,17 @@ input.numfield { font-variant-numeric: tabular-nums; }
 .cam-strip button:hover { background: var(--panel2); border-color: var(--line); }
 .cam-strip button.on { background: #1d2f4a; border-color: #2f5590; color: #fff; }
 .cam-sep { height: 1px; background: var(--line); margin: 3px 4px; }
+
+/* Scrollbars: slim, dark and rounded to match the UI (Electron/Chromium). The thumb is faint
+   until the scrolling area is hovered, and the track is invisible. */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: #ffffff14; border-radius: 6px;
+  border: 3px solid transparent; background-clip: padding-box; /* draws a 4 px pill inside a 10 px gutter */
+}
+*:hover::-webkit-scrollbar-thumb { background-color: #ffffff2e; }
+::-webkit-scrollbar-thumb:hover { background-color: #ffffff55; }
+::-webkit-scrollbar-thumb:active { background-color: #ffffff70; }
+::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
+.panel-body { scrollbar-gutter: stable; }
