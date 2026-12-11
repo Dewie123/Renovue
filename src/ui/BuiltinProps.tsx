@@ -46,7 +46,7 @@ export function BuiltinCatalogue() {
           </div>
         </div>
       ))}
-      <div className="hint">Click in the plan to place. Near a wall the item snaps back-against the wall face and turns to face the room; kitchen base runs fill the free wall length (up to 3 m). Drag to move (Shift = no snapping), R to rotate 90°.</div>
+      <div className="hint">Click in the plan to place. Near a wall the item snaps back-against the wall face and turns to face the room; kitchen base runs fill the free wall length (up to 3 m). Drag to move (hold Alt for free placement, no snapping), R to rotate 90°.</div>
     </div>
   );
 }

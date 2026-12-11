@@ -436,3 +436,19 @@ input.numfield { font-variant-numeric: tabular-nums; }
   background: #1d4ed8; color: #fff; padding: 3px 8px; border-radius: 4px; box-shadow: 0 2px 8px #0006;
 }
 .drop-tip.bad { background: #3a3d43; color: #ddd; }
+
+/* Draw button: drops the tool list down beneath it in the rail. */
+.draw-btn { width: 48px; }
+.draw-btn .chev { font-style: normal; font-size: 8px; color: var(--muted); margin-left: 1px; }
+.draw-btn.open { background: var(--panel2); color: var(--text); }
+.draw-btn.busy::before { content: ''; position: absolute; left: -4px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--accent); }
+.draw-current {
+  position: absolute; top: 3px; right: 5px; width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center;
+  background: #1d2f4a; border: 1px solid #2f5590; color: #fff;
+}
+.tool-drop {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; margin-top: 3px; padding: 4px 0;
+  background: #17181b; border: 1px solid var(--line); border-radius: 7px; width: 46px;
+  animation: tool-drop-in 0.12s ease-out;
+}
+@keyframes tool-drop-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }

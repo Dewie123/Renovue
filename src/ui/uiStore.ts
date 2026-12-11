@@ -32,6 +32,8 @@ interface UIState {
   /** Catalogue kind placed by the built-in tool. */
   builtinKind: string;
   leftPanel: 'materials' | 'library' | 'schemes' | 'lighting' | 'views' | 'checks' | 'none';
+  /** Whether the Draw button in the left rail has its tool list dropped down. */
+  drawOpen: boolean;
   setTool: (t: Tool) => void;
   select: (s: Selection | null) => void;
   set: (p: Partial<UIState>) => void;
@@ -55,6 +57,7 @@ export const useUI = create<UIState>((set) => ({
   electricalKind: 'socket-13a-twin',
   builtinKind: 'kitchen-base',
   leftPanel: 'materials',
+  drawOpen: false,
   setTool: (tool) => set({ tool }),
   select: (selection) => set({ selection }),
   set: (p) => set(p),

@@ -16,28 +16,58 @@ export const TOOLS: { id: Tool; label: string; key: string; group: number; icon:
   { id: 'measure', label: 'Measure', key: 'M', group: 5, icon: 'M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2' },
 ];
 
+const PENCIL = 'M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5zM13.5 7l3 3M4 20h5';
+
+function ToolIcon({ d, size = 20 }: { d: string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d={d} />
+    </svg>
+  );
+}
+
+/**
+ * The Draw button: a pencil with a chevron. Clicking it drops the drawing tools down beneath it
+ * (and folds them away again). While folded, a small icon of the active tool sits on its corner,
+ * so you can see which tool is in use; the shortcut keys work either way.
+ */
 export function ToolColumn() {
   const tool = useUI((s) => s.tool);
+  const open = useUI((s) => s.drawOpen);
+  const set = useUI((s) => s.set);
   const setTool = useUI((s) => s.setTool);
+  const active = TOOLS.find((t) => t.id === tool);
   return (
     <div className="tool-col" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
-      {TOOLS.map((t, i) => (
-        <div key={t.id} className="tool-cell">
-          {i > 0 && TOOLS[i - 1].group !== t.group && <span className="tool-gap" />}
-          <button
-            className={`tool-btn${tool === t.id ? ' active' : ''}`}
-            onClick={() => setTool(t.id)}
-            aria-pressed={tool === t.id}
-            aria-label={t.label}
-            data-tip={t.key ? `${t.label}  (${t.key})` : t.label}
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d={t.icon} />
-            </svg>
-            {t.key && <span className="tool-key">{t.key}</span>}
-          </button>
+      <button
+        className={`rail-btn draw-btn${open ? ' open' : ''}${!open && tool !== 'select' ? ' busy' : ''}`}
+        onClick={() => set({ drawOpen: !open })}
+        aria-expanded={open}
+        title={open ? 'Hide drawing tools' : `Drawing tools${active && tool !== 'select' ? ` (current: ${active.label})` : ''}`}
+      >
+        <ToolIcon d={PENCIL} />
+        <span>Draw <i className="chev">{open ? '▴' : '▾'}</i></span>
+        {!open && active && tool !== 'select' && <span className="draw-current"><ToolIcon d={active.icon} size={11} /></span>}
+      </button>
+      {open && (
+        <div className="tool-drop">
+          {TOOLS.map((t, i) => (
+            <div key={t.id} className="tool-cell">
+              {i > 0 && TOOLS[i - 1].group !== t.group && <span className="tool-gap" />}
+              <button
+                className={`tool-btn${tool === t.id ? ' active' : ''}`}
+                onClick={() => setTool(t.id)}
+                aria-pressed={tool === t.id}
+                aria-label={t.label}
+                data-tip={t.key ? `${t.label}  (${t.key})` : t.label}
+              >
+                <ToolIcon d={t.icon} />
+                {t.key && <span className="tool-key">{t.key}</span>}
+              </button>
+            </div>
+          ))}
         </div>
-      ))}
+      )}
     </div>
   );
 }

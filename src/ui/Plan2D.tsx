@@ -123,8 +123,15 @@ export function Plan2D() {
   };
 
   // ---- Snapping ---------------------------------------------------------------------------------
+  /**
+   * Snapping for drawing and dragging. By default points snap to existing corners, walls,
+   * alignment guides, 15° angles and the visible minor grid (100 mm at normal zoom, finer when
+   * zoomed in). Holding Alt (`free`) turns all of it off for free placement (1 mm).
+   */
   const computeSnap = (raw: Vec2, from: Vec2 | null, free: boolean): Snap => {
+    if (free) return { p: { x: Math.round(raw.x), y: Math.round(raw.y) }, kind: 'free', guides: [] };
     const tolMm = 12 / view.s;
+    const gridStep = niceStep(view.s, 12); // the minor grid lines drawn on screen
     const guides: Snap['guides'] = [];
     // 1. Existing corners.
     let best: Vec2 | null = null;
@@ -179,14 +186,14 @@ export function Plan2D() {
         }
       }
     }
-    // 5. 10 mm grid.
+    // 5. The visible grid.
     if (!angleSnapped) {
-      if (!guides.some((g) => g.from.x === p.x)) p.x = Math.round(p.x / 10) * 10;
-      if (!guides.some((g) => g.from.y === p.y)) p.y = Math.round(p.y / 10) * 10;
+      if (!guides.some((g) => g.from.x === p.x)) p.x = Math.round(p.x / gridStep) * gridStep;
+      if (!guides.some((g) => g.from.y === p.y)) p.y = Math.round(p.y / gridStep) * gridStep;
     } else if (from) {
-      // Keep the angle; round the length to 10 mm.
+      // Keep the angle; round the length to the grid step.
       const d = sub(p, from);
-      const L = Math.round(Math.hypot(d.x, d.y) / 10) * 10;
+      const L = Math.round(Math.hypot(d.x, d.y) / gridStep) * gridStep;
       p = add(from, mul(norm(d), L));
     }
     return { p, kind: guides.length ? 'node' : 'grid', guides, angleSnapped };
@@ -244,7 +251,8 @@ export function Plan2D() {
     (e.target as Element).setPointerCapture?.(e.pointerId);
     const w = toWorld(e.clientX, e.clientY);
     const screen = { x: e.clientX, y: e.clientY };
-    if (e.button === 1 || e.button === 2 || (e.button === 0 && e.altKey)) {
+    // Pan: middle or right button (Alt is reserved for free, unsnapped drawing).
+    if (e.button === 1 || e.button === 2) {
       drag.current = { kind: 'pan', start: w, last: w, screen, view };
       return;
     }
@@ -274,7 +282,7 @@ export function Plan2D() {
       return;
     }
     if (tool === 'wall') {
-      const sp = computeSnap(w, chain[chain.length - 1] ?? null, e.shiftKey);
+      const sp = computeSnap(w, chain[chain.length - 1] ?? null, e.altKey);
       if (chain.length === 0) {
         setChain([sp.p]);
       } else {
@@ -287,7 +295,7 @@ export function Plan2D() {
       return;
     }
     if (tool === 'room') {
-      setRectStart(computeSnap(w, null, e.shiftKey).p);
+      setRectStart(computeSnap(w, null, e.altKey).p);
       return;
     }
     if (tool === 'door' || tool === 'window' || tool === 'opening') {
@@ -332,7 +340,7 @@ export function Plan2D() {
       return;
     }
     if (tool === 'measure') {
-      const sp = computeSnap(w, measure.length === 1 ? measure[0] : null, e.shiftKey);
+      const sp = computeSnap(w, measure.length === 1 ? measure[0] : null, e.altKey);
       setMeasure(measure.length === 1 ? [measure[0], sp.p] : [sp.p]);
     }
   };
@@ -349,7 +357,7 @@ export function Plan2D() {
         return;
       }
       if (dg.kind === 'node' && dg.node) {
-        const sp = computeSnap(w, null, e.shiftKey);
+        const sp = computeSnap(w, null, e.altKey);
         if (dist(sp.p, dg.node) > 0.5) {
           moveNode(dg.node, sp.p, levelId);
           dg.node = sp.p;
@@ -388,7 +396,7 @@ export function Plan2D() {
         return;
       }
       if (dg.kind === 'builtin' && dg.id) {
-        dragBuiltin(dg.id, dg.start, w, view.s, e.shiftKey, plan.walls);
+        dragBuiltin(dg.id, dg.start, w, view.s, e.altKey, plan.walls);
         return;
       }
       if (dg.kind === 'room' && dg.id) {
@@ -399,7 +407,7 @@ export function Plan2D() {
     }
     if (ui.tool === 'wall' || ui.tool === 'room' || ui.tool === 'measure') {
       const from = ui.tool === 'wall' ? chain[chain.length - 1] ?? null : ui.tool === 'measure' && measure.length === 1 ? measure[0] : null;
-      setSnap(computeSnap(w, from, e.shiftKey));
+      setSnap(computeSnap(w, from, e.altKey));
     } else setSnap(null);
   };
 
@@ -408,7 +416,7 @@ export function Plan2D() {
     drag.current = null;
     if (dg?.kind === 'node') setSnap(null);
     if (ui.tool === 'room' && rectStart) {
-      const p = computeSnap(toWorld(e.clientX, e.clientY), null, e.shiftKey).p;
+      const p = computeSnap(toWorld(e.clientX, e.clientY), null, e.altKey).p;
       addRectRoom(rectStart, p, wallSpec, levelId);
       setRectStart(null);
     }

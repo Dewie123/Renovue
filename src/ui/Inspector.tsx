@@ -65,7 +65,7 @@ function ToolOptions() {
             </select>
           </label>
           <Num label="Thickness" value={ui.wallThickness} onChange={(v) => ui.set({ wallThickness: Math.max(10, v) })} />
-          <div className="hint">Walls are drawn on their centre line. Type a length and press Enter for an exact size. Hold Shift to turn off snapping.</div>
+          <div className="hint">Walls are drawn on their centre line. Type a length and press Enter for an exact size. Points snap to the grid, corners and walls; hold Alt for free placement.</div>
         </>
       )}
       {ui.tool === 'door' && (

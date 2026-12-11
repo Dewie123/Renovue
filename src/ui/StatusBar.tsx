@@ -3,8 +3,8 @@ import { useUI } from './uiStore';
 
 const TOOL_HINTS: Record<string, string> = {
   select: 'Click to select. Drag walls or endpoints to move. Delete removes the selection.',
-  wall: 'Click to start a wall, click to add corners, type a length + Enter for exact size, Esc/double-click to finish.',
-  room: 'Drag a rectangle to create a room with four walls.',
+  wall: 'Click to start a wall, click to add corners, type a length + Enter for exact size, Esc/double-click to finish. Snaps to the grid; hold Alt for free.',
+  room: 'Drag a rectangle to create a room with four walls. Snaps to the grid; hold Alt for free.',
   roomLabel: 'Click inside a closed area to name it as a room.',
   door: 'Click on a wall to place a door.',
   window: 'Click on a wall to place a window.',

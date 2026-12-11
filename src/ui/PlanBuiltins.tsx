@@ -38,7 +38,7 @@ export function placeBuiltinAt(project: Project, levelId: string, p: Vec2, kind:
 
 let dragOrigin: { id: string; key: string; centre: Vec2 } | null = null;
 
-/** Drag a built-in by the pointer delta from `start`; snaps back-against walls (hold Shift for free). */
+/** Drag a built-in by the pointer delta from `start`; snaps back-against walls (hold Alt for free). */
 export function dragBuiltin(id: string, start: Vec2, now: Vec2, scale: number, free: boolean, solved?: Map<string, WallSolved>) {
   const st = useProject.getState();
   const b = st.project.builtins?.[id];
