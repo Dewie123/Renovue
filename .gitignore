@@ -1,0 +1,15 @@
+node_modules/
+dist/
+out/
+release/
+*.log
+.vite/
+coverage/
+test-results/
+playwright-report/
+.env
+.env.*
+__pycache__/
+*.pyc
+.venv/
+/tmp/

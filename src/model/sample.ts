@@ -1,0 +1,117 @@
+// A sample 2-bedroom-style flat used for first launch and as the golden test scene.
+import type { Light, Opening, Project, Room, Wall } from './types';
+import { DEFAULT_MATERIALS, LIGHT_PRESETS, SG, WALL_PRESETS } from './presets';
+
+const L1 = 'level-1';
+
+function walls(): Record<string, Wall> {
+  const out: Record<string, Wall> = {};
+  const add = (id: string, ax: number, ay: number, bx: number, by: number, type: 'rc' | 'lightweight') => {
+    out[id] = {
+      id, levelId: L1, a: { x: ax, y: ay }, b: { x: bx, y: by },
+      thickness: type === 'rc' ? 200 : WALL_PRESETS.lightweight.thickness,
+      height: SG.ceilingHeight, type, phase: 'existing', noHack: type === 'rc',
+    };
+  };
+  // Outer RC shell (centrelines), split at every T-junction.
+  add('w-top-l', 0, 0, 5000, 0, 'rc');
+  add('w-top-r', 5000, 0, 9000, 0, 'rc');
+  add('w-right-t', 9000, 0, 9000, 3800, 'rc');
+  add('w-right-b', 9000, 3800, 9000, 7000, 'rc');
+  add('w-bot-r', 9000, 7000, 7000, 7000, 'rc');
+  add('w-bot-m', 7000, 7000, 5000, 7000, 'rc');
+  add('w-bot-l', 5000, 7000, 0, 7000, 'rc');
+  add('w-left', 0, 7000, 0, 0, 'rc');
+  // Internal lightweight partitions.
+  add('w-mid-t', 5000, 0, 5000, 3800, 'lightweight');
+  add('w-mid-b', 5000, 3800, 5000, 7000, 'lightweight');
+  add('w-cross-l', 5000, 3800, 7000, 3800, 'lightweight');
+  add('w-cross-r', 7000, 3800, 9000, 3800, 'lightweight');
+  add('w-bath', 7000, 3800, 7000, 7000, 'lightweight');
+  return out;
+}
+
+function openings(): Record<string, Opening> {
+  const list: Opening[] = [
+    { id: 'o-main', wallId: 'w-left', kind: 'door', style: 'main', offset: 1500, width: 900, height: 2100, sill: 0, flipX: false, flipY: false, glassTransmittance: 0 },
+    { id: 'o-bed', wallId: 'w-mid-t', kind: 'door', style: 'swing', offset: 3000, width: 800, height: 2100, sill: 0, flipX: false, flipY: true, glassTransmittance: 0 },
+    { id: 'o-kitchen', wallId: 'w-mid-b', kind: 'opening', style: 'opening', offset: 1600, width: 1200, height: 2100, sill: 0, flipX: false, flipY: false, glassTransmittance: 0 },
+    { id: 'o-bath', wallId: 'w-cross-r', kind: 'door', style: 'swing', offset: 1000, width: 750, height: 2100, sill: 0, flipX: false, flipY: false, glassTransmittance: 0 },
+    { id: 'o-win-living', wallId: 'w-top-l', kind: 'window', style: 'sliding', offset: 2500, width: 2400, height: 2000, sill: 300, flipX: false, flipY: false, glassTransmittance: 0.7 },
+    { id: 'o-win-bed', wallId: 'w-top-r', kind: 'window', style: 'casement', offset: 2000, width: 1500, height: 1200, sill: 900, flipX: false, flipY: false, glassTransmittance: 0.7 },
+    { id: 'o-win-kitchen', wallId: 'w-bot-m', kind: 'window', style: 'casement', offset: 1000, width: 1200, height: 1000, sill: 1050, flipX: false, flipY: false, glassTransmittance: 0.7 },
+    { id: 'o-win-bath', wallId: 'w-right-b', kind: 'window', style: 'tophung', offset: 1600, width: 600, height: 600, sill: 1500, flipX: false, flipY: false, glassTransmittance: 0.5 },
+  ];
+  return Object.fromEntries(list.map((o) => [o.id, o]));
+}
+
+function rooms(): Record<string, Room> {
+  const list: Room[] = [
+    { id: 'r-living', levelId: L1, name: 'Living / Dining', seed: { x: 2500, y: 3500 }, ceilingHeight: SG.ceilingHeight, floorOffset: 0 },
+    { id: 'r-bed', levelId: L1, name: 'Bedroom', seed: { x: 7000, y: 1900 }, ceilingHeight: SG.ceilingHeight, floorOffset: 0 },
+    { id: 'r-kitchen', levelId: L1, name: 'Kitchen', seed: { x: 6000, y: 5400 }, ceilingHeight: SG.ceilingHeight, floorOffset: 0 },
+    { id: 'r-bath', levelId: L1, name: 'Bathroom', seed: { x: 8000, y: 5400 }, ceilingHeight: SG.ceilingHeight, floorOffset: -30 },
+  ];
+  return Object.fromEntries(list.map((r) => [r.id, r]));
+}
+
+function lights(): Record<string, Light> {
+  const dl = LIGHT_PRESETS.downlight;
+  const mk = (id: string, x: number, y: number, kind: Light['kind'] = 'downlight'): Light => {
+    const p = LIGHT_PRESETS[kind];
+    return {
+      id, levelId: L1, name: '', kind, position: { x, y }, lumens: p.lumens, cct: kind === 'ceiling' ? 4000 : dl.cct,
+      cri: 90, beamAngle: p.beamAngle, dimmer: 1, on: true, size: p.size,
+    };
+  };
+  const list = [
+    mk('l-liv-1', 1250, 1750), mk('l-liv-2', 3750, 1750), mk('l-liv-3', 1250, 5250), mk('l-liv-4', 3750, 5250),
+    mk('l-bed-1', 7000, 1900, 'ceiling'),
+    mk('l-kit-1', 6000, 4800), mk('l-kit-2', 6000, 6200),
+    mk('l-bath-1', 8000, 5400),
+  ];
+  return Object.fromEntries(list.map((l) => [l.id, l]));
+}
+
+export function sampleProject(): Project {
+  return {
+    schema: 1,
+    name: 'Sample flat',
+    units: 'mm',
+    levels: [{ id: L1, name: 'Level 1', elevation: 0, defaultHeight: SG.ceilingHeight }],
+    walls: walls(),
+    openings: openings(),
+    rooms: rooms(),
+    materials: Object.fromEntries(DEFAULT_MATERIALS.map((m) => [m.id, m])),
+    lights: lights(),
+    electrical: {},
+    objects: {},
+    ceilings: {},
+    schemes: [
+      {
+        id: 'scheme-a', name: 'Scheme A',
+        surfaces: {
+          'room:r-living:floor': 'spc-oak-natural',
+          'room:r-bed:floor': 'spc-oak-natural',
+          'room:r-kitchen:floor': 'tile-porcelain-grey-600',
+          'room:r-bath:floor': 'tile-porcelain-grey-600',
+        },
+      },
+    ],
+    activeSchemeId: 'scheme-a',
+    environment: {
+      latitude: SG.latitude, longitude: SG.longitude, northAngle: 0,
+      dateTime: '2027-03-21T10:00', utcOffsetHours: SG.utcOffsetHours, sky: 'clear',
+      exposureMode: 'auto', ev100: 9, toneMapping: 'neutral', realtimeBounce: 0.6,
+    },
+    views: [],
+  };
+}
+
+export function emptyProject(): Project {
+  const p = sampleProject();
+  return {
+    ...p, name: 'Untitled home', walls: {}, openings: {}, rooms: {}, lights: {},
+    schemes: [{ id: 'scheme-a', name: 'Scheme A', surfaces: {} }],
+  };
+}

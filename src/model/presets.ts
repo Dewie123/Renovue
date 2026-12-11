@@ -1,0 +1,159 @@
+// Singapore defaults. Every value is an editable preset; `source` records where it came from.
+import type { ElectricalKind, LightKind, Material, WallType } from './types';
+
+export const SG = {
+  latitude: 1.3521,
+  longitude: 103.8198,
+  utcOffsetHours: 8,
+  ceilingHeight: 2600, // newer HDB; older flats 2400-2500 (Qanvast / PropertyGuru)
+  minFalseCeilingClearance: 2400, // HDB renovation guideline
+  eyeHeight: 1600,
+} as const;
+
+export const WALL_PRESETS: Record<WallType, { label: string; thickness: number; noHack: boolean }> = {
+  rc: { label: 'RC wall (structural)', thickness: 150, noHack: true },
+  lightweight: { label: 'Precast lightweight partition', thickness: 90, noHack: false },
+  drywall: { label: 'Drywall / dry partition', thickness: 100, noHack: false },
+  brick: { label: 'Brick wall', thickness: 115, noHack: false },
+  glass: { label: 'Glass partition', thickness: 12, noHack: false },
+  custom: { label: 'Custom', thickness: 100, noHack: false },
+};
+
+export const DOOR_PRESETS = [
+  { label: 'Main door 900 × 2100', width: 900, height: 2100, style: 'main' },
+  { label: 'Bedroom door 800 × 2100', width: 800, height: 2100, style: 'swing' },
+  { label: 'Bathroom door 750 × 2100', width: 750, height: 2100, style: 'swing' },
+  { label: 'Sliding door 1600 × 2100', width: 1600, height: 2100, style: 'sliding' },
+  { label: 'Bi-fold 1800 × 2100', width: 1800, height: 2100, style: 'bifold' },
+] as const;
+
+export const WINDOW_PRESETS = [
+  { label: 'Casement 1200 × 1200, sill 900', width: 1200, height: 1200, sill: 900, style: 'casement' },
+  { label: 'Full-height 1800 × 2000, sill 300', width: 1800, height: 2000, sill: 300, style: 'sliding' },
+  { label: 'Bathroom top-hung 600 × 600, sill 1500', width: 600, height: 600, sill: 1500, style: 'tophung' },
+  { label: 'Kitchen 1500 × 1000, sill 1050', width: 1500, height: 1000, sill: 1050, style: 'casement' },
+] as const;
+
+/** Electrical point defaults (common Singapore practice, AFFL). Confirm with your LEW. */
+export const ELECTRICAL_PRESETS: Record<ElectricalKind, { label: string; elevation: number; symbol: string; source: string }> = {
+  'socket-13a': { label: '13A socket (BS 1363)', elevation: 300, symbol: 'S', source: 'common practice' },
+  'socket-13a-twin': { label: 'Twin 13A socket', elevation: 300, symbol: 'S2', source: 'common practice' },
+  'socket-usb': { label: '13A socket + USB', elevation: 300, symbol: 'SU', source: 'common practice' },
+  'socket-15a': { label: '15A socket', elevation: 300, symbol: 'S15', source: 'older HDB flats' },
+  'switch-1g': { label: '1-gang switch', elevation: 1350, symbol: '1G', source: 'common practice' },
+  'switch-2g': { label: '2-gang switch', elevation: 1350, symbol: '2G', source: 'common practice' },
+  'switch-3g': { label: '3-gang switch', elevation: 1350, symbol: '3G', source: 'common practice' },
+  'isolator-20a': { label: '20A DP isolator', elevation: 1500, symbol: 'ISO', source: 'common practice' },
+  'water-heater': { label: 'Water heater switch 20A', elevation: 1450, symbol: 'WH', source: 'outside bathroom, common practice' },
+  cooker: { label: 'Cooker / hob point', elevation: 300, symbol: 'CK', source: 'under counter' },
+  aircon: { label: 'Aircon isolator', elevation: 2300, symbol: 'AC', source: 'near fan coil' },
+  data: { label: 'Data point (RJ45)', elevation: 300, symbol: 'D', source: 'common practice' },
+  tv: { label: 'TV point', elevation: 300, symbol: 'TV', source: 'common practice; ~1100 behind wall-mounted TV' },
+  doorbell: { label: 'Doorbell', elevation: 1500, symbol: 'DB', source: 'common practice' },
+  smoke: { label: 'Smoke detector', elevation: 2600, symbol: 'SD', source: 'ceiling' },
+  thermostat: { label: 'Thermostat / controller', elevation: 1350, symbol: 'T', source: 'common practice' },
+};
+
+export const LIGHT_PRESETS: Record<LightKind, { label: string; lumens: number; cct: number; beamAngle: number; size: number }> = {
+  downlight: { label: 'LED downlight 9 W', lumens: 800, cct: 3000, beamAngle: 90, size: 90 },
+  spot: { label: 'Recessed spotlight 7 W', lumens: 550, cct: 3000, beamAngle: 36, size: 75 },
+  pendant: { label: 'Pendant', lumens: 900, cct: 2700, beamAngle: 120, size: 300 },
+  ceiling: { label: 'Ceiling light 24 W', lumens: 2400, cct: 4000, beamAngle: 160, size: 400 },
+  wall: { label: 'Wall light', lumens: 400, cct: 3000, beamAngle: 120, size: 150 },
+  strip: { label: 'LED strip 10 W/m', lumens: 900, cct: 3000, beamAngle: 120, size: 10 },
+  track: { label: 'Track spot 10 W', lumens: 850, cct: 3000, beamAngle: 24, size: 70 },
+  lamp: { label: 'Table / floor lamp', lumens: 600, cct: 2700, beamAngle: 300, size: 300 },
+};
+
+export const TILE_SIZES = [
+  [300, 300], [300, 600], [600, 600], [600, 1200], [800, 800], [750, 1500],
+] as const;
+
+type MatSeed = Partial<Material> & Pick<Material, 'id' | 'name' | 'category' | 'color' | 'roughness'>;
+
+const mat = (m: MatSeed): Material => ({
+  metalness: 0, clearcoat: 0, sizeW: 1000, sizeH: 1000, pattern: 'none', groutWidth: 2,
+  groutColor: '#bdb8ae', variation: 0.04, rotation: 0, ...m,
+});
+
+/** Built-in starter materials. Colours are linear-correct sRGB; paints carry LRVs. */
+export const DEFAULT_MATERIALS: Material[] = [
+  mat({ id: 'paint-white', name: 'Paint – Pure White (matt)', category: 'paint', color: '#f2f1ec', lrv: 85, roughness: 0.92 }),
+  mat({ id: 'paint-ceiling', name: 'Paint – Ceiling White (flat)', category: 'paint', color: '#f4f4f0', lrv: 88, roughness: 0.95 }),
+  mat({ id: 'paint-greige', name: 'Paint – Warm Greige', category: 'paint', color: '#cfc6b8', lrv: 58, roughness: 0.9 }),
+  mat({ id: 'paint-sage', name: 'Paint – Sage Green', category: 'paint', color: '#a9b49a', lrv: 44, roughness: 0.9 }),
+  mat({ id: 'paint-navy', name: 'Paint – Deep Navy', category: 'paint', color: '#2d3a4f', lrv: 7, roughness: 0.88 }),
+  mat({ id: 'paint-terracotta', name: 'Paint – Terracotta', category: 'paint', color: '#b86f52', lrv: 22, roughness: 0.9 }),
+  mat({
+    id: 'tile-porcelain-grey-600', name: 'Porcelain tile 600×600 – light grey (matt)', category: 'tile',
+    color: '#c9c7c2', roughness: 0.55, sizeW: 600, sizeH: 600, pattern: 'stack', groutWidth: 2, groutColor: '#b3b0a9', variation: 0.05,
+  }),
+  mat({
+    id: 'tile-marble-600x1200', name: 'Polished porcelain 600×1200 – white marble look', category: 'tile',
+    color: '#ece9e4', roughness: 0.08, clearcoat: 0.6, sizeW: 1200, sizeH: 600, pattern: 'stack', groutWidth: 1.5, groutColor: '#d9d6d0', variation: 0.06,
+  }),
+  mat({
+    id: 'tile-subway-white', name: 'Ceramic subway 75×300 – gloss white', category: 'tile',
+    color: '#f3f2ee', roughness: 0.12, clearcoat: 0.5, sizeW: 300, sizeH: 75, pattern: 'bond-half', groutWidth: 2, groutColor: '#d8d6d0', variation: 0.03,
+  }),
+  mat({
+    id: 'tile-bath-300x600', name: 'Wall tile 300×600 – warm beige', category: 'tile',
+    color: '#d8cdbd', roughness: 0.35, sizeW: 600, sizeH: 300, pattern: 'stack', groutWidth: 2, groutColor: '#c2b8a8', variation: 0.05,
+  }),
+  mat({
+    id: 'spc-oak-natural', name: 'SPC plank 180×1220 – natural oak', category: 'vinyl',
+    color: '#b38a5e', roughness: 0.5, sizeW: 1220, sizeH: 180, pattern: 'bond-third', groutWidth: 0.6, groutColor: '#6d5338', variation: 0.12,
+  }),
+  mat({
+    id: 'timber-herringbone-oak', name: 'Engineered oak herringbone 90×600', category: 'timber',
+    color: '#a87d52', roughness: 0.45, sizeW: 600, sizeH: 90, pattern: 'herringbone', groutWidth: 0.5, groutColor: '#5e4630', variation: 0.14,
+  }),
+  mat({ id: 'quartz-white', name: 'Quartz – pure white', category: 'stone', color: '#efeeea', roughness: 0.1, clearcoat: 0.8 }),
+  mat({ id: 'quartz-calacatta', name: 'Quartz – calacatta look', category: 'stone', color: '#e9e6e0', roughness: 0.1, clearcoat: 0.8 }),
+  mat({ id: 'laminate-walnut', name: 'Laminate – walnut', category: 'laminate', color: '#6b4a32', roughness: 0.45 }),
+  mat({ id: 'laminate-white', name: 'Laminate – matt white', category: 'laminate', color: '#eeede8', roughness: 0.6 }),
+  mat({ id: 'laminate-charcoal', name: 'Laminate – charcoal', category: 'laminate', color: '#3a3a3a', roughness: 0.5 }),
+  mat({
+    id: 'spc-oak-grey', name: 'SPC plank 228×1520 – grey washed oak', category: 'vinyl',
+    color: '#a39d93', roughness: 0.5, sizeW: 1520, sizeH: 228, pattern: 'bond-third', groutWidth: 0.6, groutColor: '#6f6a62', variation: 0.1,
+  }),
+  mat({
+    id: 'spc-walnut', name: 'SPC plank 180×1220 – walnut', category: 'vinyl',
+    color: '#6e4b33', roughness: 0.45, sizeW: 1220, sizeH: 180, pattern: 'bond-third', groutWidth: 0.6, groutColor: '#3e2a1c', variation: 0.12,
+  }),
+  mat({
+    id: 'lvt-stone-grey', name: 'Vinyl tile (LVT) 457×457 – stone grey', category: 'vinyl',
+    color: '#8f8c86', roughness: 0.55, sizeW: 457, sizeH: 457, pattern: 'stack', groutWidth: 0.8, groutColor: '#6b6964', variation: 0.06,
+  }),
+  mat({ id: 'concrete-screed', name: 'Cement screed – natural', category: 'concrete', color: '#9a9893', roughness: 0.8 }),
+  mat({ id: 'cement-microcement-light', name: 'Microcement / cement skim – light grey', category: 'concrete', color: '#b9b6b0', roughness: 0.6 }),
+  mat({ id: 'cement-microcement-warm', name: 'Microcement – warm greige', category: 'concrete', color: '#b3a796', roughness: 0.6 }),
+  mat({ id: 'cement-polished', name: 'Polished concrete – sealed', category: 'concrete', color: '#8e8c88', roughness: 0.25, clearcoat: 0.5 }),
+  mat({ id: 'cement-terrazzo', name: 'Cement terrazzo – white chip', category: 'concrete', color: '#d6d2ca', roughness: 0.3, clearcoat: 0.4 }),
+  mat({ id: 'metal-black', name: 'Powder-coat black (frames)', category: 'metal', color: '#1d1d1d', roughness: 0.5, metalness: 0.3 }),
+  mat({ id: 'metal-alu', name: 'Aluminium (frames)', category: 'metal', color: '#c4c6c8', roughness: 0.35, metalness: 1 }),
+  mat({ id: 'metal-brass', name: 'Brushed brass', category: 'metal', color: '#c9a464', roughness: 0.3, metalness: 1 }),
+  mat({ id: 'metal-chrome', name: 'Chrome', category: 'metal', color: '#e6e6e6', roughness: 0.05, metalness: 1 }),
+  mat({ id: 'ceramic-white', name: 'Sanitary ceramic – white', category: 'plastic', color: '#f5f5f3', roughness: 0.08, clearcoat: 1 }),
+  mat({ id: 'fabric-linen', name: 'Fabric – natural linen', category: 'fabric', color: '#d6cdbd', roughness: 0.95 }),
+  mat({ id: 'fabric-grey', name: 'Fabric – mid grey', category: 'fabric', color: '#8a8a88', roughness: 0.95 }),
+  mat({ id: 'glass-clear', name: 'Glass – clear', category: 'glass', color: '#ffffff', roughness: 0.02 }),
+];
+
+/** Floor finish families shown in the floor material picker. */
+export const FLOOR_TYPES = [
+  { id: 'tiles', label: 'Tiles', categories: ['tile', 'stone'] },
+  { id: 'vinyl', label: 'Vinyl (SPC / LVT)', categories: ['vinyl'] },
+  { id: 'cement', label: 'Cement (screed / microcement / terrazzo)', categories: ['concrete'] },
+  { id: 'timber', label: 'Timber / laminate', categories: ['timber', 'laminate'] },
+] as const;
+
+export const DEFAULT_SURFACES = {
+  wall: 'paint-white',
+  ceiling: 'paint-ceiling',
+  floor: 'tile-porcelain-grey-600',
+  wetFloor: 'tile-porcelain-grey-600',
+  wetWall: 'tile-bath-300x600',
+  frame: 'metal-black',
+  doorLeaf: 'laminate-white',
+} as const;

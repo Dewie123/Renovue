@@ -1,0 +1,274 @@
+// Pure 2D plan analysis: wall junctions (mitred corners), wall footprints and faces, room detection.
+import type { Opening, Project, Vec2, Wall } from '../model/types';
+import {
+  add, angleOf, closestOnSegment, cross, dist, dot, len, lineIntersect, mul, norm, perp, pointInPolygon,
+  pointKey, polygonArea, sub,
+} from './vec';
+
+const NODE_TOL = 2; // mm: endpoints closer than this are joined
+
+export interface WallEnd { left: Vec2; right: Vec2; node: Vec2; degree: number }
+
+export interface WallSolved {
+  wall: Wall;
+  dir: Vec2; // unit a->b
+  normal: Vec2; // left normal of dir
+  length: number;
+  startA: WallEnd; // corners at a, expressed relative to the wall's own left/right
+  endB: WallEnd; // corners at b, expressed relative to the wall's own left/right
+  footprint: Vec2[];
+  /** Along-wall extent of the left (+normal) and right (−normal) faces, measured from a. */
+  leftRange: [number, number];
+  rightRange: [number, number];
+  openings: Opening[];
+}
+
+interface Incidence { wall: Wall; atA: boolean; dirOut: Vec2; angle: number }
+
+/** Snap a point to a grid of the node tolerance so coincident endpoints share a key. */
+function nodeIndex(walls: Wall[]): Map<string, Incidence[]> {
+  const nodes = new Map<string, Incidence[]>();
+  const keyOf = (p: Vec2) => pointKey(p, NODE_TOL);
+  for (const w of walls) {
+    const d = norm(sub(w.b, w.a));
+    if (len(sub(w.b, w.a)) < 1) continue;
+    const ka = keyOf(w.a);
+    const kb = keyOf(w.b);
+    if (!nodes.has(ka)) nodes.set(ka, []);
+    if (!nodes.has(kb)) nodes.set(kb, []);
+    nodes.get(ka)!.push({ wall: w, atA: true, dirOut: d, angle: angleOf(d) });
+    const nd = mul(d, -1);
+    nodes.get(kb)!.push({ wall: w, atA: false, dirOut: nd, angle: angleOf(nd) });
+  }
+  for (const list of nodes.values()) list.sort((p, q) => p.angle - q.angle);
+  return nodes;
+}
+
+/**
+ * Corners at a node, using each incidence's outgoing direction. "left" is on +perp(dirOut).
+ * Wall i's left line meets the next wall's (by increasing angle) right line.
+ */
+function solveNode(list: Incidence[], node: Vec2): Map<Incidence, { left: Vec2; right: Vec2 }> {
+  const out = new Map<Incidence, { left: Vec2; right: Vec2 }>();
+  const n = list.length;
+  const half = (w: Wall) => w.thickness / 2;
+  const square = (inc: Incidence) => ({
+    left: add(node, mul(perp(inc.dirOut), half(inc.wall))),
+    right: add(node, mul(perp(inc.dirOut), -half(inc.wall))),
+  });
+  if (n === 1) {
+    out.set(list[0], square(list[0]));
+    return out;
+  }
+  for (const inc of list) out.set(inc, square(inc));
+  for (let i = 0; i < n; i++) {
+    const a = list[i];
+    const b = list[(i + 1) % n];
+    // Left side of a (towards increasing angle) meets right side of b.
+    const pa = add(node, mul(perp(a.dirOut), half(a.wall)));
+    const pb = add(node, mul(perp(b.dirOut), -half(b.wall)));
+    // Both the inside and the outside corner of a junction are the intersection of the two offset
+    // lines. Parallel runs (straight continuation) and very acute mitres keep square ends.
+    const p = lineIntersect(pa, a.dirOut, pb, b.dirOut);
+    const maxT = Math.max(a.wall.thickness, b.wall.thickness);
+    if (p && dist(p, node) <= maxT * 4) {
+      out.get(a)!.left = p;
+      out.get(b)!.right = p;
+    }
+  }
+  return out;
+}
+
+export interface PlanSolution {
+  walls: Map<string, WallSolved>;
+  nodes: { point: Vec2; degree: number }[];
+}
+
+export function solvePlan(project: Project, levelId?: string): PlanSolution {
+  const walls = Object.values(project.walls).filter((w) => !levelId || w.levelId === levelId);
+  const visible = walls.filter((w) => w.phase !== 'demolish');
+  const nodes = nodeIndex(visible);
+  const corners = new Map<string, { a?: WallEnd; b?: WallEnd }>();
+  const nodeList: PlanSolution['nodes'] = [];
+  for (const list of nodes.values()) {
+    const inc0 = list[0];
+    const point = inc0.atA ? inc0.wall.a : inc0.wall.b;
+    nodeList.push({ point, degree: list.length });
+    const solved = solveNode(list, point);
+    for (const inc of list) {
+      const c = solved.get(inc)!;
+      const entry = corners.get(inc.wall.id) ?? {};
+      const end: WallEnd = { left: c.left, right: c.right, node: point, degree: list.length };
+      if (inc.atA) entry.a = end;
+      else entry.b = end;
+      corners.set(inc.wall.id, entry);
+    }
+  }
+
+  const openingsByWall = new Map<string, Opening[]>();
+  for (const o of Object.values(project.openings)) {
+    if (!openingsByWall.has(o.wallId)) openingsByWall.set(o.wallId, []);
+    openingsByWall.get(o.wallId)!.push(o);
+  }
+
+  const result = new Map<string, WallSolved>();
+  for (const w of visible) {
+    const c = corners.get(w.id);
+    if (!c?.a || !c?.b) continue;
+    const dir = norm(sub(w.b, w.a));
+    const normal = perp(dir);
+    const length = dist(w.a, w.b);
+    // At a, outgoing dir == dir: left/right match the wall's own sides.
+    const startA: WallEnd = c.a;
+    // At b, outgoing dir == −dir: incidence-left is the wall's right side.
+    const endB: WallEnd = { left: c.b.right, right: c.b.left, node: c.b.node, degree: c.b.degree };
+    const along = (p: Vec2) => dot(sub(p, w.a), dir);
+    const leftRange: [number, number] = [along(startA.left), along(endB.left)];
+    const rightRange: [number, number] = [along(startA.right), along(endB.right)];
+    const footprint: Vec2[] = [startA.right, endB.right];
+    if (endB.degree >= 3) footprint.push(endB.node);
+    footprint.push(endB.left, startA.left);
+    if (startA.degree >= 3) footprint.push(startA.node);
+    const ops = (openingsByWall.get(w.id) ?? []).slice().sort((p, q) => p.offset - q.offset);
+    result.set(w.id, { wall: w, dir, normal, length, startA, endB, footprint, leftRange, rightRange, openings: ops });
+  }
+  return { walls: result, nodes: nodeList };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Room detection: faces of the planar wall-centreline graph.
+
+export interface RoomOutline {
+  /** Centreline polygon of the face (counter-clockwise in the math frame). */
+  centre: Vec2[];
+  /** Finished inner polygon: each edge offset inwards by half of its wall's thickness. */
+  inner: Vec2[];
+  /** Wall id for each centre edge i -> i+1. */
+  edgeWalls: string[];
+  areaM2: number;
+  perimeterM: number;
+}
+
+interface HalfEdge { from: string; to: string; wallId: string; angle: number; used: boolean }
+
+export function findFaces(project: Project, levelId?: string): RoomOutline[] {
+  const walls = Object.values(project.walls).filter(
+    (w) => (!levelId || w.levelId === levelId) && w.phase !== 'demolish' && dist(w.a, w.b) > 1,
+  );
+  const pts = new Map<string, Vec2>();
+  const out = new Map<string, HalfEdge[]>();
+  const key = (p: Vec2) => pointKey(p, NODE_TOL);
+  const halfEdges: HalfEdge[] = [];
+  for (const w of walls) {
+    const ka = key(w.a);
+    const kb = key(w.b);
+    if (ka === kb) continue;
+    pts.set(ka, w.a);
+    pts.set(kb, w.b);
+    const e1: HalfEdge = { from: ka, to: kb, wallId: w.id, angle: angleOf(sub(w.b, w.a)), used: false };
+    const e2: HalfEdge = { from: kb, to: ka, wallId: w.id, angle: angleOf(sub(w.a, w.b)), used: false };
+    halfEdges.push(e1, e2);
+    if (!out.has(ka)) out.set(ka, []);
+    if (!out.has(kb)) out.set(kb, []);
+    out.get(ka)!.push(e1);
+    out.get(kb)!.push(e2);
+  }
+  for (const list of out.values()) list.sort((a, b) => a.angle - b.angle);
+
+  const faces: RoomOutline[] = [];
+  const wallById = new Map(walls.map((w) => [w.id, w]));
+  for (const start of halfEdges) {
+    if (start.used) continue;
+    const cycle: HalfEdge[] = [];
+    let e: HalfEdge | undefined = start;
+    let guard = 0;
+    while (e && !e.used && guard++ < 10000) {
+      e.used = true;
+      cycle.push(e);
+      // At e.to, take the next edge clockwise from the reverse direction: walking keeps the face on the left.
+      const list: HalfEdge[] = out.get(e.to) ?? [];
+      const back = angleOf(sub(pts.get(e.from)!, pts.get(e.to)!));
+      let best: HalfEdge | undefined;
+      let bestDelta = Infinity;
+      for (const cand of list) {
+        if (cand.to === e.from && list.length > 1 && cand.wallId === e.wallId) continue;
+        // Smallest positive clockwise turn from the back direction == largest CCW angle below it.
+        let delta = back - cand.angle;
+        while (delta <= 1e-9) delta += Math.PI * 2;
+        if (delta < bestDelta) {
+          bestDelta = delta;
+          best = cand;
+        }
+      }
+      if (!best) {
+        // Dead end: turn back along the same wall.
+        best = list.find((c) => c.to === e!.from);
+      }
+      e = best;
+      if (e === start) break;
+    }
+    if (cycle.length < 3 || e !== start) continue;
+    const centre = cycle.map((h) => pts.get(h.from)!);
+    const area = polygonArea(centre);
+    if (area <= 1) continue; // outer face (clockwise) or degenerate
+    const edgeWalls = cycle.map((h) => h.wallId);
+    const inner = offsetInwards(centre, edgeWalls.map((id) => (wallById.get(id)?.thickness ?? 0) / 2));
+    const innerArea = Math.abs(polygonArea(inner));
+    let perimeter = 0;
+    for (let i = 0; i < inner.length; i++) perimeter += dist(inner[i], inner[(i + 1) % inner.length]);
+    faces.push({ centre, inner, edgeWalls, areaM2: innerArea / 1e6, perimeterM: perimeter / 1000 });
+  }
+  return faces;
+}
+
+/** Offset a CCW polygon inwards with per-edge distances (mitred). */
+export function offsetInwards(poly: Vec2[], dists: number[]): Vec2[] {
+  const n = poly.length;
+  const lines = poly.map((p, i) => {
+    const q = poly[(i + 1) % n];
+    const d = norm(sub(q, p));
+    const inward = perp(d); // CCW polygon: interior is on the left
+    return { p: add(p, mul(inward, dists[i])), d };
+  });
+  const out: Vec2[] = [];
+  for (let i = 0; i < n; i++) {
+    const prev = lines[(i - 1 + n) % n];
+    const cur = lines[i];
+    const x = lineIntersect(prev.p, prev.d, cur.p, cur.d);
+    out.push(x && Math.abs(cross(prev.d, cur.d)) > 1e-6 ? x : cur.p);
+  }
+  return out;
+}
+
+/** The detected outline for a room: the smallest face whose centre polygon contains the seed. */
+export function roomOutline(faces: RoomOutline[], seed: Vec2): RoomOutline | undefined {
+  let best: RoomOutline | undefined;
+  for (const f of faces) {
+    if (!pointInPolygon(seed, f.centre)) continue;
+    if (!best || f.areaM2 < best.areaM2) best = f;
+  }
+  return best;
+}
+
+/** Which room (by id) lies on a given side of a wall, sampled just off the wall face. */
+export function roomOnSide(
+  ws: WallSolved, side: 'L' | 'R', roomPolys: { id: string; poly: Vec2[] }[],
+): string | undefined {
+  const mid = add(ws.wall.a, mul(ws.dir, ws.length / 2));
+  const s = side === 'L' ? 1 : -1;
+  const probe = add(mid, mul(ws.normal, s * (ws.wall.thickness / 2 + 30)));
+  return roomPolys.find((r) => pointInPolygon(probe, r.poly))?.id;
+}
+
+/** Project a point onto the nearest wall within a tolerance. */
+export function nearestWall(project: Project, p: Vec2, maxDist: number, levelId?: string) {
+  let best: { wall: Wall; t: number; point: Vec2; distance: number } | undefined;
+  for (const w of Object.values(project.walls)) {
+    if (levelId && w.levelId !== levelId) continue;
+    const c = closestOnSegment(p, w.a, w.b);
+    if (c.distance <= Math.max(maxDist, w.thickness / 2) && (!best || c.distance < best.distance)) {
+      best = { wall: w, ...c };
+    }
+  }
+  return best;
+}
