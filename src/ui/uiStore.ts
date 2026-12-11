@@ -85,13 +85,19 @@ export const useUI = create<UIState>((set) => ({
   compare: null,
   theme: storedTheme(),
   setTheme: (theme) => { applyTheme(theme); set({ theme }); },
-  // The Carpentry tool works from its panel: choosing the tool opens it.
-  setTool: (tool) => set(tool === 'builtin' ? { tool, leftPanel: 'carpentry' } : { tool }),
+  // The Carpentry and Light tools work from their panels: choosing the tool opens the panel.
+  setTool: (tool) => set(tool === 'builtin' ? { tool, leftPanel: 'carpentry' } : tool === 'light' ? { tool, leftPanel: 'lighting' } : { tool }),
   select: (selection) => set({ selection }),
-  set: (p) => {
+  set: (p) => set((s) => {
     for (const k of PREFS) if (k in p) writePref(k, !!p[k]);
-    set(p);
-  },
+    // Opening Lighting arms the light tool, so a click in the plan places a fitting straight
+    // away; leaving the panel puts the tool back to Select.
+    if (p.leftPanel !== undefined && p.tool === undefined && p.leftPanel !== s.leftPanel) {
+      if (p.leftPanel === 'lighting') return { ...p, tool: 'light' as Tool };
+      if (s.leftPanel === 'lighting' && s.tool === 'light') return { ...p, tool: 'select' as Tool };
+    }
+    return p;
+  }),
 }));
 
 /** UI settings remembered between sessions (localStorage, outside the project). */

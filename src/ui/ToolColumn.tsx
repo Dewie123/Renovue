@@ -10,8 +10,6 @@ export const TOOLS: { id: Tool; label: string; short: string; key: string; group
   { id: 'door', label: 'Door', short: 'Door', key: 'D', group: 2, icon: 'M3 20h4M17 20h4M7 20V7M7 7a13 13 0 0 1 13 13' },
   { id: 'window', label: 'Window', short: 'Window', key: 'N', group: 2, icon: 'M2 10h4M18 10h4M2 14h4M18 14h4M6 9h12v6H6zM6 12h12' },
   { id: 'opening', label: 'Opening (no door leaf)', short: 'Opening', key: '', group: 2, icon: 'M2 12h6M16 12h6M8 7v10M16 7v10' },
-  { id: 'builtin', label: 'Carpentry & built-ins (opens the Carpentry panel)', short: 'Carpentry', key: 'B', group: 3, icon: 'M4 4h16v16H4zM12 4v16M10 11v2M14 11v2M4 17h16' },
-  { id: 'light', label: 'Light fitting', short: 'Light', key: 'L', group: 4, icon: 'M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM7.8 7.8l8.4 8.4M16.2 7.8l-8.4 8.4' },
   { id: 'electrical', label: 'Electrical point: sockets, switches, data, aircon', short: 'Power', key: 'E', group: 4, icon: 'M5 3.5h14a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5zM12 6.5v4M7.5 14.5h3M13.5 14.5h3' },
   { id: 'roomLabel', label: 'Name a room', short: 'Name', key: '', group: 5, icon: 'M5 5h14M12 5v14M9 19h6' },
   { id: 'measure', label: 'Measure', short: 'Measure', key: 'M', group: 5, icon: 'M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2' },

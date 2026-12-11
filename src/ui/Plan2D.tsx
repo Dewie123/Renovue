@@ -322,7 +322,14 @@ export function Plan2D() {
       return;
     }
     if (tool === 'light') {
-      const p = { x: Math.round(w.x / 50) * 50, y: Math.round(w.y / 50) * 50 };
+      // Clicking an existing fitting selects it (and drags it) instead of stacking a new one on top.
+      const hit = hitTest(w);
+      if (hit?.type === 'light') {
+        ui.select({ type: 'light', id: hit.id });
+        drag.current = { kind: 'light', id: hit.id, start: w, last: w, screen, view };
+        return;
+      }
+      const p ={ x: Math.round(w.x / 50) * 50, y: Math.round(w.y / 50) * 50 };
       const id = addLight(p, ui.lightKind, levelId);
       ui.select({ type: 'light', id });
       return;

@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { surfaceMaterialId, useProject } from '../model/store';
-import type { Material, MaterialCategory, Project } from '../model/types';
+import type { Light, Material, MaterialCategory, Project } from '../model/types';
 import { FLOOR_TYPES } from '../model/presets';
-import { assignMaterial } from '../model/commands';
+import { assignMaterial, deleteSelection } from '../model/commands';
+import { Pencil, Trash2 } from 'lucide-react';
+import { toastUndo } from './Toast';
 import { analyseLevel } from '../export/common';
 import { useUI } from './uiStore';
 import { MaterialTile } from './MaterialTile';
@@ -125,7 +127,6 @@ function MaterialsTab() {
           <button className="primary" onClick={() => setStudio('new')} title="Create a material from a photo of the real product">+ Photo</button>
         </div>
       </div>
-      {!searching && <WholeHomePaint />}
       {groups.map((g) => g.items.length ? (
         <details key={g.label} className="mat-group" open={searching || !collapsed.has(g.label)}>
           <summary
@@ -163,40 +164,6 @@ export function describeKey(key: string, project = useProject.getState().project
   return key;
 }
 
-/**
- * Whole-home paint, in the Materials panel: one paint on every painted wall face, one on every
- * ceiling. Tiled or panelled walls keep their finish. Folded away until wanted.
- */
-function WholeHomePaint() {
-  const { project, update } = useProject();
-  const paints = Object.values(project.materials).filter((m) => m.category === 'paint');
-  const [paint, setPaint] = useState(paints[0]?.id ?? '');
-  const [ceil, setCeil] = useState('paint-ceiling');
-  const apply = () => {
-    update('Paint the whole home', (d) => {
-      for (const w of Object.values(d.walls)) {
-        for (const side of ['L', 'R']) {
-          const key = `wall:${w.id}:${side}`;
-          const cur = d.surfaces[key];
-          const curMat = cur ? d.materials[cur] : undefined;
-          if (!curMat || curMat.category === 'paint') d.surfaces[key] = paint;
-        }
-      }
-      for (const r of Object.values(d.rooms)) d.surfaces[`room:${r.id}:ceiling`] = ceil;
-    });
-  };
-  return (
-    <details className="mat-group whole-paint">
-      <summary><span>Paint the whole home</span></summary>
-      <div className="section">
-        <label>Walls <select value={paint} onChange={(e) => setPaint(e.target.value)}>{paints.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label>Ceilings <select value={ceil} onChange={(e) => setCeil(e.target.value)}>{paints.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <button onClick={apply}>Apply to all painted walls and ceilings</button>
-        <div className="hint">Tiled or panelled walls keep their finish.</div>
-      </div>
-    </details>
-  );
-}
 
 const LIGHT_KINDS: { v: string; label: string }[] = [
   { v: 'downlight', label: 'Downlight' }, { v: 'spot', label: 'Spotlight' }, { v: 'track', label: 'Track spot' },
@@ -234,14 +201,16 @@ function LightingTab() {
   return (
     <div className="lighting-panel">
       <div className="hint">
-        Choose a fitting and click Place, then click in the plan (shortcut L). To change how bright the 3D picture looks, use Camera in the 3D view.
+        {ui.tool === 'light'
+          ? <>Click in the plan to place a <b>{LIGHT_KINDS.find((k) => k.v === ui.lightKind)?.label.toLowerCase()}</b>. Click a fitting to select or drag it.</>
+          : <>Choose a fitting below (or press L) to place more.</>}
+        {' '}To change how bright the 3D picture looks, use Camera in the 3D view.
       </div>
-      <div className="row">
-        <select value={ui.lightKind} onChange={(e) => ui.set({ lightKind: e.target.value as typeof ui.lightKind })} aria-label="Fitting to place">
+      <label>Fitting to place
+        <select value={ui.lightKind} onChange={(e) => ui.set({ lightKind: e.target.value as typeof ui.lightKind, tool: 'light' })}>
           {LIGHT_KINDS.map((k) => <option key={k.v} value={k.v}>{k.label}</option>)}
         </select>
-        <button className="primary" onClick={() => ui.setTool('light')}>Place</button>
-      </div>
+      </label>
       <div className="section">
         <div className="section-title">
           {lights.length} fitting{lights.length === 1 ? '' : 's'} · {Math.round(total).toLocaleString()} lm on
@@ -264,15 +233,56 @@ function LightingTab() {
                 {g.area > 0 ? `${Math.round(on / g.area)} lm/m²` : `${Math.round(on)} lm`}
               </span>
             </div>
-            {g.items.map((l) => (
-              <div key={l.id} className={`list-item ${ui.selection?.id === l.id ? 'active' : ''}`} onClick={() => ui.select({ type: 'light', id: l.id })}>
-                <input type="checkbox" checked={l.on} onClick={(e) => e.stopPropagation()} onChange={(e) => update('Toggle light', (d) => void (d.lights[l.id].on = e.target.checked))} />
-                <span>{l.name || LIGHT_KINDS.find((k) => k.v === l.kind)?.label || l.kind} · {l.lumens} lm · {l.cct} K</span>
-              </div>
-            ))}
+            {g.items.map((l) => <LightRow key={l.id} l={l} active={ui.selection?.id === l.id} />)}
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * One fitting in the Lighting list: on/off, its name (double-click or the pencil to rename; an
+ * unnamed fitting shows its type), output and colour, and delete. Clicking the row selects it.
+ */
+function LightRow({ l, active }: { l: Light; active: boolean }) {
+  const update = useProject((s) => s.update);
+  const select = useUI((s) => s.select);
+  const [renaming, setRenaming] = useState(false);
+  const typeLabel = LIGHT_KINDS.find((k) => k.v === l.kind)?.label ?? l.kind;
+  const [name, setName] = useState(l.name);
+  const commit = () => {
+    setRenaming(false);
+    if (name.trim() !== l.name) update('Rename light', (d) => void (d.lights[l.id].name = name.trim()));
+  };
+  return (
+    <div className={`list-item light-row${active ? ' active' : ''}`} onClick={() => { if (!renaming) select({ type: 'light', id: l.id }); }}>
+      <input
+        type="checkbox" checked={l.on} title={l.on ? 'Switch off' : 'Switch on'}
+        onClick={(e) => e.stopPropagation()} onChange={(e) => update('Toggle light', (d) => void (d.lights[l.id].on = e.target.checked))}
+      />
+      {renaming ? (
+        <input
+          autoFocus className="light-rename" value={name} placeholder={typeLabel} aria-label="Light name"
+          onFocus={(e) => e.target.select()} onClick={(e) => e.stopPropagation()} onChange={(e) => setName(e.target.value)} onBlur={commit}
+          onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') commit(); if (e.key === 'Escape') { setName(l.name); setRenaming(false); } }}
+        />
+      ) : (
+        <span className="light-text" onDoubleClick={(e) => { e.stopPropagation(); setName(l.name); setRenaming(true); }} title="Double-click to rename">
+          <span className="light-name">{l.name || typeLabel}</span>
+          <span className="light-meta">{l.name ? `${typeLabel} · ` : ''}{l.lumens} lm · {l.cct} K</span>
+        </span>
+      )}
+      <button className="icon-btn light-act" title="Rename" aria-label="Rename light" onClick={(e) => { e.stopPropagation(); setName(l.name); setRenaming(true); }}><Pencil size={13} /></button>
+      <button
+        className="icon-btn light-act danger" title="Delete this fitting" aria-label="Delete light"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (useUI.getState().selection?.id === l.id) select(null);
+          deleteSelection({ type: 'light', id: l.id });
+          toastUndo(`Deleted ${l.name || typeLabel.toLowerCase()}`);
+        }}
+      ><Trash2 size={13} /></button>
     </div>
   );
 }

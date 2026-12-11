@@ -36,9 +36,9 @@
 | **Finishes** | Paint (manufacturer colour + LRV), tiles, vinyl (SPC/LVT), cement, timber, stone, laminate, wallpaper… Create a material from a **photo** of the real sample: perspective-correct it, set its true size, white-balance it, choose joint pattern and grout. Drag a finish onto the plan or 3D view, or select a surface and click. |
 | **Presets** | A project file is a **workspace** of presets (Option A, Option B…). Each preset is a complete, independent design: its own plan (walls, doors, windows, rooms), finishes, carpentry and light fittings. You are always working in one preset, like a tab: your edits go straight into it, switching (click a preset, or **Alt+1…9**) keeps them, and **File › Save / Save as** saves the whole workspace with every preset. The open preset's name sits next to the file name in the title bar. *New option from this one* starts a new preset as a copy. Fixing the layout in one preset doesn't change the others; a bar offers **Also apply to other options…** (copies the changed walls, doors / windows and rooms into the presets you tick, never finishes or fittings) or **Keep in … only**. Camera settings are not part of a preset, so every option is seen under the same exposure. Older files: each scheme becomes a preset, a project with no presets becomes *Option A*, and an unsaved working copy is kept as *… (unsaved changes)*. |
 | **Compare** | *Compare side by side* in Presets shows 2–4 options at once from one camera, each a live 3D view: side by side, or two options in one picture split by a draggable **slider**. Moving the camera in any pane moves them all; every pane uses the same fixed exposure so brightness differences are real. *Use this* switches the design to that option; **Esc** or *Done* closes it. |
-| **Lighting** | The Lighting panel is for light fittings only (a design decision): downlights, spots, pendants, strips, tracks… with lumens, colour temperature, CRI, beam angle; cove lighting. Fittings are grouped by room with the light output per m² as a brightness guide. |
+| **Lighting** | The Lighting panel is for light fittings only (a design decision): downlights, spots, pendants, strips, tracks… with lumens, colour temperature, CRI, beam angle; cove lighting. Fittings are grouped by room with the light output per m² as a brightness guide. Opening the panel arms placing straight away: choose the fitting type and click in the plan (no Place button); clicking an existing fitting selects or drags it, and leaving the panel returns to Select. Each fitting in the list can be switched on/off, renamed (pencil or double-click) and deleted (bin, undoable). |
 | **Camera** | How the 3D picture is exposed lives on the 3D bar's **Camera** button: brightness (auto like your eyes, or fixed for fair comparisons), colour style (true colours / bright windows / cinematic), white balance, live-view bounce light. Saved with the project, not with presets. |
-| **Workflow rail** | The left rail follows the order a renovation is designed in: **Plan** (drawing tools) → **Carpentry** → **Lighting** → **Materials** → **Presets**. The Presets button shows how many presets the project has. **Plan** is open when the app starts and for every new project; each tool has a short label under its icon (Select, Wall, Room, Door, Window, Opening, Carpentry, Light, Power, Name, Measure). |
+| **Workflow rail** | The left rail follows the order a renovation is designed in: **Plan** (drawing tools) → **Carpentry** → **Lighting** → **Materials** → **Presets**. The Presets button shows how many presets the project has. **Plan** is open when the app starts and for every new project; each tool has a short label under its icon (Select, Wall, Room, Door, Window, Opening, Power, Name, Measure). Carpentry and lights are placed from their own rail panels, so they are not repeated in the Plan tools (shortcuts B and L still open them). |
 | **Getting started** | An empty plan says where to start, as plain text on the grid: *Draw your walls or a room to start*, *or open the sample flat to look around first* (the sample flat is a link); the empty 3D view says, the same way, that the home appears there as you draw. With nothing selected, the properties panel shows tips for the current tool and can be folded to a thin strip (it opens again when you select something). |
 | **Settings** | The **Settings** menu in the top bar: **Developer Readouts** shows the renderer, frame rate, exposure (EV) and average light level (lux) in the corner of the 3D view. Off by default; remembered between sessions. |
 | **Built-ins** | Kitchen runs, wardrobes, vanities, shoe cabinets, WC, shower, bathtub… placed against walls, with finish slots (carcass, fronts, tops, handles…). |
@@ -130,33 +130,43 @@ edit → pnpm dev (instant) → commit / push → pnpm release:test → Renovue 
 
 Releases are built **on this PC** and uploaded to the public releases repo by `scripts/release.mjs`. It authenticates with the GitHub credential git already uses (`git credential fill`, from Git Credential Manager), so there are no tokens to create or store. The credential is never printed or written to disk.
 
+### Version numbers
+
+Every build, Test and production alike, has a plain version **`vX.Y.Z`**: no `-test.<date>` suffix (the owner's rule since 2026-12-12). Numbering restarted at **1.0.0**.
+
+| Change | Bump | Example | Command |
+|---|---|---|---|
+| Small (fixes, tweaks) | last number | 1.0.0 → 1.0.1 | default |
+| Large (new features, big reworks) | middle number | 1.0.1 → 1.1.0 | `-- --bump minor` |
+| Major (2.0.0…) | first number | 1.4.2 → 2.0.0 | **only when the owner decides**: `-- --bump major --owner-approved` |
+
+Test and production share one sequence. A Test build gets the next number; a production release promotes the newest tested version as it is (so the version you tested is the version you ship).
+
 ### Test release
 
 ```powershell
-pnpm release:test
+pnpm release:test                  # small change: 1.0.0 → 1.0.1
+pnpm release:test -- --bump minor  # large change: 1.0.1 → 1.1.0
 ```
 
 1. Checks: on `main`, clean working tree, not behind `origin/main` (pushes if ahead).
 2. Typecheck + all unit tests.
-3. Version `<next>-test.<UTC yyyymmddHHMM>`, e.g. `0.1.1-test.202612121530` (not committed; always higher than the previous test build).
-4. Builds `Renovue_Test_Installer.exe` + `test.yml`.
-5. Replaces the single pre-release **`test-latest`** in `renovue-releases` (old assets and tag removed, new ones uploaded) with notes listing the source commit and the changes since the last production tag.
+3. Version: the `package.json` version if it was never released (no `vX.Y.Z` tag yet), otherwise bumped. Commits `Release vX.Y.Z`, tags `vX.Y.Z` and pushes both.
+4. Builds `Renovue_Test_Installer.exe` + `test.yml` (the feed channel is set in `electron-builder.config.cjs`, so Test apps keep reading `test.yml` even though the version has no `-test` in it).
+5. Replaces the single pre-release **`test-latest`** in `renovue-releases` (old assets and tag removed, new ones uploaded) with notes listing the source commit and the changes since the previous version tag.
 6. Verifies that `https://github.com/Dewie123/renovue-releases/releases/download/test-latest/test.yml` now serves the new version.
 
 ### Production release
 
 ```powershell
-pnpm release                 # patch: 0.1.0 → 0.1.1
-pnpm release -- --bump minor # 0.1.0 → 0.2.0
-pnpm release -- --bump major # 0.1.0 → 1.0.0
+pnpm release                  # ships the newest tested version, e.g. v1.0.1
 ```
 
 1. Same checks and tests.
-2. Version: the current `package.json` version if it has never been released (no `vX.Y.Z` tag), otherwise bumped.
-3. Commits `Release vX.Y.Z`, tags `vX.Y.Z` (annotated) and pushes both, so every published installer matches a tagged commit.
-4. Builds `Renovue_Installer.exe` + `latest.yml`.
-5. Creates the release **`vX.Y.Z`** in `renovue-releases`, marked *Latest*, with notes generated from commit subjects since the previous tag.
-6. Verifies `.../releases/latest/download/latest.yml`.
+2. Version: the current `package.json` version (the newest Test build) if it has no production release yet; otherwise bumped and tagged like a Test build (`--bump minor` for a large change).
+3. Builds `Renovue_Installer.exe` + `latest.yml`.
+4. Creates the release **`vX.Y.Z`** in `renovue-releases`, marked *Latest*, with notes generated from commit subjects since the previous tag.
+5. Verifies `.../releases/latest/download/latest.yml`.
 
 Production releases are never replaced; each version stays downloadable (useful for rolling back by hand).
 
