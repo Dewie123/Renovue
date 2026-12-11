@@ -437,18 +437,23 @@ input.numfield { font-variant-numeric: tabular-nums; }
 }
 .drop-tip.bad { background: #3a3d43; color: #ddd; }
 
-/* Draw button: drops the tool list down beneath it in the rail. */
-.draw-btn { width: 48px; }
+/* Draw group: the Draw button and its tool list share ONE container. Folded, it is just the
+   button; open, the whole group becomes a single framed panel with the button as its header and
+   the tools dropping out of it, so it reads as one control unfolding. */
+.draw-group { width: 48px; border: 1px solid transparent; border-radius: 8px; padding: 0; gap: 0; transition: background 0.12s, border-color 0.12s; }
+.draw-group.open { background: #17181b; border-color: var(--line); }
+.draw-btn { width: 46px; }
+.draw-group.open .draw-btn { background: transparent; color: var(--text); border-radius: 7px 7px 0 0; }
+.draw-group.open .draw-btn:hover { background: var(--panel2); }
 .draw-btn .chev { font-style: normal; font-size: 8px; color: var(--muted); margin-left: 1px; }
-.draw-btn.open { background: var(--panel2); color: var(--text); }
-.draw-btn.busy::before { content: ''; position: absolute; left: -4px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--accent); }
+.draw-btn.busy::before { content: ''; position: absolute; left: -5px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--accent); }
 .draw-current {
   position: absolute; top: 3px; right: 5px; width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center;
   background: #1d2f4a; border: 1px solid #2f5590; color: #fff;
 }
 .tool-drop {
-  display: flex; flex-direction: column; align-items: center; gap: 1px; margin-top: 3px; padding: 4px 0;
-  background: #17181b; border: 1px solid var(--line); border-radius: 7px; width: 46px;
-  animation: tool-drop-in 0.12s ease-out;
+  display: flex; flex-direction: column; align-items: center; gap: 1px; width: 100%; padding: 4px 0 5px;
+  border-top: 1px solid var(--line);
+  animation: tool-drop-in 0.14s ease-out; transform-origin: top;
 }
-@keyframes tool-drop-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes tool-drop-in { from { opacity: 0; transform: scaleY(0.85); } to { opacity: 1; transform: none; } }

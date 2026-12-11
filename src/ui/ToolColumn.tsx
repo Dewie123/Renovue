@@ -38,7 +38,7 @@ export function ToolColumn() {
   const setTool = useUI((s) => s.setTool);
   const active = TOOLS.find((t) => t.id === tool);
   return (
-    <div className="tool-col" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
+    <div className={`tool-col draw-group${open ? ' open' : ''}`} role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
       <button
         className={`rail-btn draw-btn${open ? ' open' : ''}${!open && tool !== 'select' ? ' busy' : ''}`}
         onClick={() => set({ drawOpen: !open })}
