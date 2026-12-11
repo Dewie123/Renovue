@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Material } from '../model/types';
 import { useProject } from '../model/store';
-import { deleteMaterial, duplicateMaterial, materialUsage, PROTECTED_MATERIALS } from '../model/materialOps';
+import { deleteMaterial, duplicateMaterial, materialUsage } from '../model/materialOps';
 import { MaterialSwatch } from './MaterialSwatch';
 import { draggedMaterial, MATERIAL_MIME } from './dropTarget';
 
@@ -12,7 +12,11 @@ export function MaterialTile({ m, active, canApply, onApply, onEdit }: {
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [confirm, setConfirm] = useState(false);
-  const locked = PROTECTED_MATERIALS.has(m.id);
+  // Unused: delete straight away (Ctrl+Z restores). In use: warn first, listing where.
+  const requestDelete = () => {
+    if (materialUsage(useProject.getState().project, m.id).length === 0) deleteMaterial(m.id);
+    else setConfirm(true);
+  };
   const size = m.sizeW && m.pattern !== 'none' ? ` · ${m.sizeW}×${m.sizeH} mm` : '';
 
   return (
@@ -32,21 +36,19 @@ export function MaterialTile({ m, active, canApply, onApply, onEdit }: {
         onDoubleClick={onEdit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') onApply();
-          if ((e.key === 'Delete' || e.key === 'Backspace') && !locked) { e.stopPropagation(); setConfirm(true); }
+          if (e.key === 'Delete' || e.key === 'Backspace') { e.stopPropagation(); requestDelete(); }
         }}
         onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}
         title={`${m.name}${size}\n${canApply ? 'Click to apply · ' : ''}Drag onto the plan or 3D view · Double-click to edit · Right-click for more`}
       >
         <span className="mat-thumb">
           <MaterialSwatch m={m} size={64} />
-          {!locked && (
-            <button
-              className="mat-del" title="Delete material" aria-label={`Delete ${m.name}`}
-              draggable={false}
-              onClick={(e) => { e.stopPropagation(); setConfirm(true); }}
-              onDoubleClick={(e) => e.stopPropagation()}
-            >✕</button>
-          )}
+          <button
+            className="mat-del" title="Delete material" aria-label={`Delete ${m.name}`}
+            draggable={false}
+            onClick={(e) => { e.stopPropagation(); requestDelete(); }}
+            onDoubleClick={(e) => e.stopPropagation()}
+          >✕</button>
         </span>
         <span className="mat-name">{m.name}</span>
       </div>
@@ -58,7 +60,7 @@ export function MaterialTile({ m, active, canApply, onApply, onEdit }: {
             { label: 'Edit…', onClick: onEdit },
             { label: 'Duplicate', onClick: () => duplicateMaterial(m.id) },
             { sep: true },
-            { label: locked ? 'Delete (default finish, kept)' : 'Delete…', danger: true, disabled: locked, onClick: () => setConfirm(true) },
+            { label: 'Delete', danger: true, onClick: requestDelete },
           ]}
         />
       )}
@@ -117,7 +119,7 @@ function DeleteMaterialDialog({ m, onClose }: { m: Material; onClose: () => void
           <MaterialSwatch m={m} size={44} />
           <div>
             <div className="confirm-title">Delete “{m.name}”?</div>
-            <div className="hint">{uses.length ? 'It is in use. Those surfaces go back to their default finish (or a similar material).' : 'It is not used anywhere in this home.'}</div>
+            <div className="hint">It is in use. Deleting it removes it from these surfaces in the plan and the 3D view; they are left with no finish (bare grey) until you choose a new one.</div>
           </div>
         </div>
         {uses.length > 0 && (
@@ -128,7 +130,7 @@ function DeleteMaterialDialog({ m, onClose }: { m: Material; onClose: () => void
         )}
         <div className="confirm-actions">
           <button onClick={onClose} autoFocus>Cancel</button>
-          <button className="danger-btn" onClick={() => { deleteMaterial(m.id); onClose(); }}>Delete</button>
+          <button className="danger-btn" onClick={() => { deleteMaterial(m.id); onClose(); }}>Delete and remove from surfaces</button>
         </div>
         <div className="hint">You can undo this with Ctrl+Z.</div>
       </div>

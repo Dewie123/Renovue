@@ -57,7 +57,7 @@ export function PlanCustomLayer({ project, plan, roomOutlines, toScreen, scale }
         const off = ws.wall.thickness / 2 + Math.max(f.depth, 15) / 2;
         const a = toScreen(add(add(ws.wall.a, mul(ws.dir, f.start)), mul(ws.normal, s * off)));
         const b = toScreen(add(add(ws.wall.a, mul(ws.dir, f.end)), mul(ws.normal, s * off)));
-        const color = project.materials[f.materialId]?.color ?? '#b48d62';
+        const color = project.materials[f.materialId]?.color ?? '#c9c9c9'; // grey = no finish (material deleted)
         const selected = sel?.type === 'feature' && sel.id === f.id;
         return (
           <line

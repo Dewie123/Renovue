@@ -56,9 +56,11 @@ export function buildScene(project: Project, opts: BuildOptions): BuiltScene {
   }
   const roomPolys = [...roomOutlines.entries()].map(([id, o]) => ({ id, poly: o.centre }));
 
+  // A surface whose material was deleted (scheme value '' or an id no longer in the library)
+  // renders bare: getMaterial(undefined) is the neutral 'no finish' grey.
   const matFor = (key: string, fallbackId: string) => {
     const id = surfaceMaterialId(project, key) ?? fallbackId;
-    return getMaterial(project.materials[id] ?? project.materials[fallbackId], opts.onTextureReady);
+    return getMaterial(project.materials[id], opts.onTextureReady);
   };
   const addMesh = (b: MeshBuilder, key: string, fallbackId: string, info: Omit<SurfaceInfo, 'key'>) => {
     if (b.empty()) return;
