@@ -553,15 +553,7 @@ export class Viewport {
     const fwd = t.clone().sub(p).setY(0).normalize();
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     const step = fwd.multiplyScalar(f * speed).add(right.multiplyScalar(s * speed));
-    // Collide with walls: ray from the eye along the step direction.
-    if (this.building && step.lengthSq() > 0) {
-      const ray = new THREE.Raycaster(new THREE.Vector3(p.x, this.eyeHeight * 0.6, p.z), step.clone().normalize(), 0, step.length() + 0.25);
-      const hit = ray.intersectObject(this.building.group, true).find((h) => {
-        const info = h.object.userData.surface as SurfaceInfo | undefined;
-        return info && (info.kind === 'wall' || info.kind === 'reveal' || info.kind === 'opening');
-      });
-      if (hit) return false;
-    }
+    // No collision: walk straight through walls to get from room to room quickly.
     this.controls.setLookAt(p.x + step.x, this.eyeHeight, p.z + step.z, t.x + step.x, t.y, t.z + step.z, false);
     return true;
   }
