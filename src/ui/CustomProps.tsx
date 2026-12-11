@@ -1,3 +1,4 @@
+import { NumberField } from './NumberField';
 // Inspector panels for renovation customisations: false ceilings + cove lighting, skirting,
 // wall features, curtains & blinds, and window glazing / frames.
 import { useMemo } from 'react';
@@ -16,13 +17,7 @@ export function Num({ label, value, onChange, step = 10, min, max, unit = 'mm' }
   return (
     <label className="num">
       <span>{label}</span>
-      <input
-        type="number" value={Math.round(value * 100) / 100} step={step} min={min} max={max}
-        onChange={(e) => {
-          const v = Number(e.target.value);
-          if (Number.isFinite(v)) onChange(v);
-        }}
-      />
+      <NumberField value={value} step={step} min={min} max={max} onCommit={onChange} />
       <span className="unit">{unit}</span>
     </label>
   );

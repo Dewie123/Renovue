@@ -45,6 +45,33 @@ label.num .unit { color: var(--muted); font-size: 11px; min-width: 22px; }
 .toolbar .group:last-child { border-right: none; }
 .toolbar .brand { font-weight: 700; margin-right: 6px; color: #93c5fd; }
 .toolbar .daylight input[type='range'] { width: 140px; }
+.menubar { flex-wrap: nowrap; gap: 10px; padding: 3px 8px; }
+.menubar .menus { display: flex; gap: 0; }
+.menubar .menu { position: relative; }
+.menubar .menu-title { background: none; border: 1px solid transparent; padding: 4px 10px; }
+.menubar .menu-title:hover, .menubar .menu-title.open { background: var(--panel2); border-color: var(--line); }
+.menubar .menu-list {
+  position: absolute; top: calc(100% + 2px); left: 0; z-index: 1000; min-width: 230px; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  display: flex; flex-direction: column;
+}
+.menubar .menu-item {
+  display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; background: none; border: none;
+  padding: 5px 8px; border-radius: 4px;
+}
+.menubar .menu-item:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.menubar .menu-item:disabled { opacity: 0.4; cursor: default; }
+.menubar .menu-item .mark { width: 14px; text-align: center; font-size: 11px; }
+.menubar .menu-item .label { flex: 1; }
+.menubar .menu-item .shortcut { color: var(--muted); font-size: 11px; margin-left: 16px; }
+.menubar .menu-item:hover:not(:disabled) .shortcut { color: #dbeafe; }
+.menubar .menu-sep { height: 1px; background: var(--line); margin: 4px 2px; }
+.menubar .menu-heading { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; padding: 6px 8px 2px; }
+.menubar .quick { display: flex; gap: 4px; align-items: center; padding-left: 10px; border-left: 1px solid var(--line); }
+.menubar .quick:first-of-type { margin-left: auto; }
+.menubar .chip { padding: 2px 8px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); display: inline-flex; gap: 6px; align-items: center; }
+.menubar .chip kbd { font: inherit; font-size: 10.5px; color: var(--muted); }
+.menubar .chip.warn { border-color: var(--warn); color: var(--warn); }
 .toolbar .daylight label { display: flex; align-items: center; gap: 4px; margin: 0; color: var(--text); }
 .toolbar .time { min-width: 64px; font-variant-numeric: tabular-nums; }
 
@@ -226,3 +253,7 @@ button.accent.active { background: #b5862f; border-color: #d9a441; color: #fff; 
 .plan-treatment { fill: none; stroke: #8a6fbf; stroke-width: 1.5; cursor: pointer; }
 .plan-treatment.blind { stroke-dasharray: 5 2; stroke-width: 2; }
 .plan-treatment.selected { stroke: #4c8dff; stroke-width: 2.5; }
+
+/* Numeric fields (NumberField): compact inside label rows, full width in stacked labels. */
+label.num > input.numfield { display: inline-block; width: 90px; flex: none; margin: 0; text-align: right; }
+input.numfield { font-variant-numeric: tabular-nums; }

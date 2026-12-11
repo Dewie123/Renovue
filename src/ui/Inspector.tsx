@@ -1,3 +1,4 @@
+import { NumberField } from './NumberField';
 import { useMemo } from 'react';
 import { surfaceMaterialId, useProject } from '../model/store';
 import type { ElectricalKind, Light, Opening, Wall } from '../model/types';
@@ -18,13 +19,7 @@ function Num({ label, value, onChange, step = 10, min, max, unit = 'mm' }: {
   return (
     <label className="num">
       <span>{label}</span>
-      <input
-        type="number" value={Math.round(value * 100) / 100} step={step} min={min} max={max}
-        onChange={(e) => {
-          const v = Number(e.target.value);
-          if (Number.isFinite(v)) onChange(v);
-        }}
-      />
+      <NumberField value={value} step={step} min={min} max={max} onCommit={onChange} />
       <span className="unit">{unit}</span>
     </label>
   );
@@ -104,6 +99,29 @@ function ToolOptions() {
   );
 }
 
+type SolvedWall = NonNullable<ReturnType<ReturnType<typeof solvePlan>['walls']['get']>>;
+const faceLen = (w: SolvedWall, side: 'L' | 'R') => {
+  const r = side === 'L' ? w.leftRange : w.rightRange;
+  return Math.abs(r[1] - r[0]);
+};
+
+/**
+ * Set a wall so one of its faces measures the target length (what a homeowner measures with a tape).
+ * The far end node moves along the wall. At a square corner the face changes 1:1 with the
+ * centre line; at other angles a second correction pass closes the remaining gap.
+ */
+function setFaceLength(wallId: string, levelId: string, side: 'L' | 'R', target: number) {
+  for (let pass = 0; pass < 3; pass++) {
+    const project = useProject.getState().project;
+    const w = project.walls[wallId];
+    const sw = w && solvePlan(project, levelId).walls.get(wallId);
+    if (!w || !sw) return;
+    const err = target - faceLen(sw, side);
+    if (Math.abs(err) < 0.05) return;
+    setWallLength(wallId, dist(w.a, w.b) + err);
+  }
+}
+
 function WallProps({ wall }: { wall: Wall }) {
   const update = useProject((s) => s.update);
   const project = useProject((s) => s.project);
@@ -113,12 +131,17 @@ function WallProps({ wall }: { wall: Wall }) {
   return (
     <div>
       <div className="insp-title">Wall</div>
-      <Num label="Length (centre)" value={L} onChange={(v) => setWallLength(wall.id, v)} />
+      <div className="hint">
+        Lengths are measured along each face, as you would with a tape on site. Face A and Face B are
+        the two sides of the wall (the plan prints each beside its face). Type the one you measured.
+      </div>
       {solved && (
-        <div className="hint">
-          Face A: {Math.round(Math.abs(solved.leftRange[1] - solved.leftRange[0])).toLocaleString()} mm · Face B: {Math.round(Math.abs(solved.rightRange[1] - solved.rightRange[0])).toLocaleString()} mm
-        </div>
+        <>
+          <Num label="Face A length" value={faceLen(solved, 'L')} onChange={(v) => setFaceLength(wall.id, wall.levelId, 'L', v)} />
+          <Num label="Face B length" value={faceLen(solved, 'R')} onChange={(v) => setFaceLength(wall.id, wall.levelId, 'R', v)} />
+        </>
       )}
+      <Num label="Centre-line length" value={L} onChange={(v) => setWallLength(wall.id, v)} />
       <label>Type
         <select value={wall.type} onChange={(e) => {
           const t = e.target.value as Wall['type'];

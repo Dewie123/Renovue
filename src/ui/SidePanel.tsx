@@ -1,3 +1,4 @@
+import { NumberField } from './NumberField';
 import { useMemo, useState } from 'react';
 import { newId, surfaceMaterialId, useProject } from '../model/store';
 import type { Material, MaterialCategory } from '../model/types';
@@ -224,7 +225,7 @@ function LightingTab() {
       <div className="section">
         <div className="section-title">Natural light</div>
         <label>Home faces (north offset °)
-          <input type="number" value={env.daylight.northAngle} step={15} onChange={(e) => update('North', (d) => void (d.environment.daylight.northAngle = Number(e.target.value)), 'north')} />
+          <NumberField value={env.daylight.northAngle} step={15} onCommit={(v) => update('North', (d) => void (d.environment.daylight.northAngle = v), 'north')} />
         </label>
         <div className="hint">Use the Daylight slider in the toolbar for the time of day.</div>
       </div>

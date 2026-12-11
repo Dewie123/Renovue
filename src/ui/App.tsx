@@ -1,3 +1,4 @@
+import { openProject, saveProject } from './fileio';
 import { useEffect } from 'react';
 import { useProject } from '../model/store';
 import { useUI } from './uiStore';
@@ -24,6 +25,12 @@ export function App() {
       } else if (ctrl && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
         e.preventDefault();
         useProject.getState().redo();
+      } else if (ctrl && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void saveProject();
+      } else if (ctrl && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        void openProject();
       } else if (e.key === 'Escape') {
         ui.setTool('select');
         ui.select(null);

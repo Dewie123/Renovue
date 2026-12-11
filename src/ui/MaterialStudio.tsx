@@ -1,3 +1,4 @@
+import { NumberField } from './NumberField';
 // Material Studio: turn a photo of a real sample into a to-scale, colour-corrected material.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Material, MaterialCategory, PatternType } from '../model/types';
@@ -197,13 +198,13 @@ export function MaterialStudio({ initial, onClose, applyTo }: { initial: Materia
               <div className="row">
                 <label>Colour <input type="color" value={m.color} onChange={(e) => setM({ ...m, color: e.target.value, map: undefined })} /></label>
                 <label>Hex <input value={m.color} onChange={(e) => /^#[0-9a-f]{6}$/i.test(e.target.value) && setM({ ...m, color: e.target.value })} /></label>
-                <label>LRV <input type="number" min={0} max={100} value={m.lrv ?? Math.round(lrvOf(m.color))} onChange={(e) => setM({ ...m, lrv: Number(e.target.value) })} /></label>
+                <label>LRV <NumberField min={0} max={100} value={m.lrv ?? Math.round(lrvOf(m.color))} onCommit={(v) => setM({ ...m, lrv: v })} /></label>
               </div>
             ) : (
               <>
                 <div className="row">
-                  <label>Real width (mm) <input type="number" value={m.sizeW} onChange={(e) => setM({ ...m, sizeW: Math.max(1, Number(e.target.value)) })} /></label>
-                  <label>Real height (mm) <input type="number" value={m.sizeH} onChange={(e) => setM({ ...m, sizeH: Math.max(1, Number(e.target.value)) })} /></label>
+                  <label>Real width (mm) <NumberField min={1} value={m.sizeW} onCommit={(v) => setM({ ...m, sizeW: v })} /></label>
+                  <label>Real height (mm) <NumberField min={1} value={m.sizeH} onCommit={(v) => setM({ ...m, sizeH: v })} /></label>
                 </div>
                 <div className="row chips">
                   {TILE_SIZES.map(([w, h]) => (
@@ -217,7 +218,7 @@ export function MaterialStudio({ initial, onClose, applyTo }: { initial: Materia
                 </label>
                 {m.pattern !== 'none' && (
                   <div className="row">
-                    <label>Grout / joint (mm) <input type="number" step={0.5} min={0} value={m.groutWidth} onChange={(e) => setM({ ...m, groutWidth: Number(e.target.value) })} /></label>
+                    <label>Grout / joint (mm) <NumberField step={0.5} min={0} value={m.groutWidth} onCommit={(v) => setM({ ...m, groutWidth: v })} /></label>
                     <label>Grout colour <input type="color" value={m.groutColor} onChange={(e) => setM({ ...m, groutColor: e.target.value })} /></label>
                     <label>Tile variation <input type="range" min={0} max={0.25} step={0.01} value={m.variation} onChange={(e) => setM({ ...m, variation: Number(e.target.value) })} /></label>
                   </div>
@@ -225,7 +226,7 @@ export function MaterialStudio({ initial, onClose, applyTo }: { initial: Materia
                 {!m.map && (
                   <label>Colour (no photo) <input type="color" value={m.color} onChange={(e) => setM({ ...m, color: e.target.value })} /></label>
                 )}
-                <label>Rotation (°) <input type="number" step={45} value={m.rotation} onChange={(e) => setM({ ...m, rotation: Number(e.target.value) })} /></label>
+                <label>Rotation (°) <NumberField step={45} value={m.rotation} onCommit={(v) => setM({ ...m, rotation: v })} /></label>
               </>
             )}
             <label>Finish

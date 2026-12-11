@@ -138,13 +138,48 @@ export function moveWall(id: string, delta: Vec2, coalesce = 'wall-drag') {
   }, coalesce);
 }
 
-/** Set a wall's length by moving its end point b along the wall direction (connected walls follow). */
+/**
+ * Set a wall's length by moving its end point b along the wall direction.
+ *
+ * Walls that meet b at an angle (the room's side walls and partitions) are translated
+ * with the end rather than skewed, so a square room stays square, like pushing the
+ * end wall out on site. That carries on through straight runs of those walls. Walls
+ * continuing in line with this one, and any wall that merely touches a translated
+ * node, stretch to follow.
+ */
 export function setWallLength(id: string, length: number) {
   const w = useProject.getState().project.walls[id];
   if (!w || length < 10) return;
   const dir = norm(sub(w.b, w.a));
-  const to = { x: w.a.x + dir.x * length, y: w.a.y + dir.y * length };
-  moveNode(w.b, to, w.levelId, `len-${id}`);
+  const delta = { x: w.a.x + dir.x * length - w.b.x, y: w.a.y + dir.y * length - w.b.y };
+  if (Math.hypot(delta.x, delta.y) < 1e-6) return;
+  useProject.getState().update('Set wall length', (d) => {
+    const walls = Object.values(d.walls).filter((o) => o.levelId === w.levelId);
+    const moved: Vec2[] = [{ ...w.b }];
+    const translated = new Set<string>([id]);
+    const wallDir = (o: Wall) => norm(sub(o.b, o.a));
+    // Walk outwards from b through walls that are not parallel to the edited wall.
+    const queue: Vec2[] = [{ ...w.b }];
+    while (queue.length) {
+      const n = queue.shift()!;
+      for (const o of walls) {
+        if (translated.has(o.id)) continue;
+        const atA = same(o.a, n), atB = same(o.b, n);
+        if (!atA && !atB) continue;
+        if (Math.abs(dot(wallDir(o), dir)) > 0.5) continue; // in line with the edit: stretches instead
+        translated.add(o.id);
+        const far = atA ? o.b : o.a;
+        if (!moved.some((m) => same(m, far))) { moved.push({ ...far }); queue.push({ ...far }); }
+      }
+    }
+    for (const o of walls) {
+      if (o.id === id) { o.b = { x: o.b.x + delta.x, y: o.b.y + delta.y }; continue; }
+      const hitA = moved.some((m) => same(m, o.a));
+      const hitB = moved.some((m) => same(m, o.b));
+      if (hitA) o.a = { x: o.a.x + delta.x, y: o.a.y + delta.y };
+      if (hitB) o.b = { x: o.b.x + delta.x, y: o.b.y + delta.y };
+    }
+  }, `len-${id}`);
 }
 
 export function deleteWall(id: string) {

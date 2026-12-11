@@ -586,7 +586,7 @@ export function Plan2D() {
               const off = mul(ws.normal, s * (ws.wall.thickness / 2));
               const a = add(add(ws.wall.a, mul(ws.dir, range[0])), off);
               const b = add(add(ws.wall.a, mul(ws.dir, range[1])), off);
-              return <Dim key={`${ws.wall.id}${side}`} a={toScreen(a)} b={toScreen(b)} offsetPx={16} normal={{ x: ws.normal.x * s, y: ws.normal.y * s }} label={fmt(len)} subtle />;
+              return <Dim key={`${ws.wall.id}${side}`} a={toScreen(a)} b={toScreen(b)} offsetPx={16} normal={{ x: ws.normal.x * s, y: ws.normal.y * s }} label={sel?.type === 'wall' && sel.id === ws.wall.id ? `${side === 'L' ? 'A' : 'B'}  ${fmt(len)}` : fmt(len)} subtle />;
             }),
           )}
 
@@ -730,7 +730,7 @@ export function Plan2D() {
         <button className={showDims ? 'active' : ''} onClick={() => setShowDims(!showDims)}>Dimensions</button>
         <span className="scale-readout">{cursor ? `x ${fmt(cursor.x)}  y ${fmt(cursor.y)} mm` : ''}</span>
       </div>
-      {typed && <div className="typed-length">Length: {typed} mm — Enter to apply</div>}
+      {typed && <div className="typed-length">Length: {typed} mm (centre line) — Enter to apply. Adjust a face length exactly in the wall inspector.</div>}
     </div>
   );
 }
