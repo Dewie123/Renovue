@@ -50,6 +50,9 @@ function buildMaterial(m: Material, onTextureReady?: () => void): THREE.MeshPhys
     side: m.category === 'fabric' ? THREE.DoubleSide : THREE.FrontSide,
   });
   mat.name = m.name;
+  // Both faces of a wall or panel stop the sun. Left to the default (back faces only), sunlight
+  // creeps in as a bright line where an outside wall meets the floor.
+  mat.shadowSide = THREE.DoubleSide;
   if (m.openness > 0) {
     // Light-transmitting fabric (sheers, screens): seen-through in proportion to its openness.
     mat.transparent = true;

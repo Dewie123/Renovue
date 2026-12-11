@@ -87,17 +87,17 @@ off, compare view and exports still work. Release as a middle-number bump.
 
 ## Stage 2: daylight
 
-- [ ] 2.1 Sun position for Singapore from date and time (code exists; re-check it).
-- [ ] 2.2 Sun shadows that are sharp near the window and soften with distance, sized to the home.
-- [ ] 2.3 Sky light entering through the glass as a real sky, replacing the per-window spotlights.
-- [ ] 2.4 Sunlit patches bounce light back into the room (works with 1.4).
-- [ ] 2.5 Sky and weather: sunny, partly cloudy, overcast; warm low sun in the morning and evening;
+- [x] 2.1 Sun position for Singapore from date and time (code exists; re-check it).
+- [x] 2.2 Sun shadows that are sharp near the window and soften with distance, sized to the home.
+- [x] 2.3 Sky light entering through the glass as a real sky, replacing the per-window spotlights.
+- [x] 2.4 Sunlit patches bounce light back into the room (works with 1.4).
+- [x] 2.5 Sky and weather: sunny, partly cloudy, overcast; warm low sun in the morning and evening;
       night.
-- [ ] 2.6 Compass: set which way the home faces on the plan.
-- [ ] 2.7 Controls: time-of-day slider and weather in the Camera popover (not the 3D bar); each
+- [x] 2.6 Compass: set which way the home faces on the plan.
+- [x] 2.7 Controls: time-of-day slider and weather in the Camera popover (not the 3D bar); each
       preset stores its own default time and weather.
-- [ ] 2.8 Daylight on by default, so a newly drawn plan with no fittings already looks good.
-- [ ] 2.9 Curtains and blinds filter light (sheers glow, heavy curtains block).
+- [x] 2.8 Daylight on by default, so a newly drawn plan with no fittings already looks good.
+- [x] 2.9 Curtains and blinds filter light (sheers glow, heavy curtains block).
 
 *Done when:* a sunlit room shows a believable sun patch with soft-edged shadows, an overcast room
 is evenly and softly lit, evening shows warm fittings against a dark window, and the owner's
@@ -187,6 +187,36 @@ each is good enough to show a client.
 
 Add a line when a stage item lands or a decision changes.
 
+- 2026-12-12: **Stage 2 (daylight) done.** What was built, and where it differs from the list:
+  - 2.1 Sun position rewritten as real solar geometry for Singapore (`render/daylight.ts`): up
+    about 7:00, highest 13:05 at 79°, down about 19:10. The app has no date, so the declination is
+    fixed at +12° (late April / mid August): the sun passes a little north of overhead.
+  - 2.2 One sun light, 4096 px shadow map fitted to the home (4 mm a texel; 2048 on Low). The
+    shadow edge is crisp everywhere (wider under "partly cloudy"); a penumbra that grows with
+    distance was not done (no cheap way in the live view; the photo render in Stage 4 will).
+  - 2.3 Window spotlights removed. Sky light is the room probe seeing the sky through the glass.
+    Known limit: it is one probe for the camera's room, so light does not fall off with distance
+    from the window, and a windowless room seen through a door borrows that room's sky light.
+  - 2.4 Sun patches bounce (the probe sees them): a warm floor patch lights the ceiling.
+  - 2.5 Sunny / partly cloudy / overcast, warm low sun, dusk, night. Sky backdrop has clouds and
+    a glow round the sun, and is shown at its own exposure so it is not blank white.
+  - 2.6 Compass at the bottom-right of the plan (drag, arrows, double-click resets).
+  - 2.7 Time slider, quick picks and weather in the Camera popover. `daylight` moved out of the
+    camera settings into the design, so every preset has its own. Old files keep their facing.
+  - 2.8 Default is 10 am, sunny, for new and old files alike.
+  - 2.9 Heavy curtains and blinds block sun and sky; sheers glow with the light on the window.
+    Sheers do not yet dim the sun patch behind them (three.js can do tinted shadows, but at one
+    more sampler per shadowed light, which the 16-sampler limit cannot afford).
+  - Also: a change of daylight or of a finish no longer rebuilds the lights (0.5 s a change
+    before; a time-slider step is now one ~80 ms frame, a finish change ~320 ms instead of ~600).
+    Bloom takes its threshold itself and the backdrop glows at a tenth. Metering clips very
+    bright areas. Opening an older file no longer makes a spurious "(unsaved changes)" preset
+    (the stored designs lacked fields added since; this bug was already in v1.1.0 for the
+    skirting profile and is fixed here).
+  - Checked: tsc clean, 107 tests, no new shader modules on any daylight change, frame times
+    within noise of Stage 1 (sun shadow about 1 ms).
+  - Carried forward to Stage 3/5: something to see outside the windows besides sky (a skyline or
+    trees); sun-patch falloff when themes need a softer look.
 - 2026-12-12: **Stage 1 done.** What was built, and where it differs from the plan as written:
   - 1.4 Bounce light is a **room probe** (a small cube-map picture of the room, used as the
     scene's environment and re-taken on every change), not screen-space GI alone. Screen-space GI

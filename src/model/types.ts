@@ -1,7 +1,7 @@
 // Core data model. All lengths are millimetres. Plan coordinates: x to the right, y downwards
 // (screen convention). In 3D, plan (x, y) maps to world (x, y) => three.js (X = x, Z = y), Y is up.
 import { z } from 'zod';
-import { upgradeSchemes } from './legacy';
+import { upgradeDaylight, upgradeSchemes } from './legacy';
 import { BuiltIn, BuiltInTemplate } from './builtinSchema';
 export { BuiltIn, BuiltInKind, BuiltInTemplate } from './builtinSchema';
 
@@ -171,20 +171,39 @@ export const SurfaceKey = z.string(); // `wall:<id>:L|R`, `room:<id>:floor|ceili
 
 export const ToneMap = z.enum(['neutral', 'agx', 'aces']);
 
-/** Natural light: a simple sun arc driven by a time-of-day slider. */
+/**
+ * Natural light: the time of day, the weather and which way the home faces. Part of a design, so
+ * each preset keeps its own (a morning scheme and an evening scheme can sit side by side).
+ */
+export const Weather = z.enum(['sunny', 'partly', 'overcast']);
+export type Weather = z.infer<typeof Weather>;
 export const Daylight = z.object({
-  enabled: z.boolean(),
-  /** Hour of day, 0..24 (e.g. 9.5 = 9:30 am). */
-  hour: z.number().min(0).max(24),
+  /** Hour of day, 0..24 (e.g. 9.5 = 9:30 am). After sunset the home is lit by its fittings only. */
+  hour: z.number().min(0).max(24).default(10),
+  weather: Weather.default('sunny'),
   /** Degrees clockwise from plan-up to north (which way the home faces). */
+  northAngle: z.number().default(0),
+});
+export type Daylight = z.infer<typeof Daylight>;
+export const DAYLIGHT_DEFAULT: Daylight = { hour: 10, weather: 'sunny', northAngle: 0 };
+
+/**
+ * Where daylight was kept before it became part of a design (inside the camera settings, and
+ * switched off in the app at the time). Still read, for the home's facing, and still written, so
+ * a file saved now opens in an older Renovue.
+ */
+const LegacyDaylight = z.object({
+  enabled: z.boolean(),
+  hour: z.number().min(0).max(24),
   northAngle: z.number(),
   sky: z.enum(['sunny', 'cloudy']),
 });
-export type Daylight = z.infer<typeof Daylight>;
+const LEGACY_DAYLIGHT = { enabled: true, hour: 19.5, northAngle: 0, sky: 'sunny' as const };
 
-/** Viewing conditions: indoor fixtures plus optional natural light through the windows. */
+/** Camera settings: how the picture is exposed and balanced. Not part of a design. */
 export const Environment = z.object({
-  daylight: Daylight,
+  /** Not used any more: see Project.daylight. */
+  daylight: LegacyDaylight.default(LEGACY_DAYLIGHT),
   exposureMode: z.enum(['auto', 'manual']),
   /** Manual exposure, EV100. */
   ev100: z.number(),
@@ -388,6 +407,8 @@ const ProjectShape = z.object({
   builtinTemplates: z.record(z.string(), BuiltInTemplate).default({}),
   /** The finish on each surface: surface key -> material id ('' = deliberately bare). */
   surfaces: z.record(z.string(), z.string()).default({}),
+  /** Time of day, weather and facing. Files from before this get a sunny mid-morning. */
+  daylight: Daylight.default(DAYLIGHT_DEFAULT),
   environment: Environment,
   views: z.array(SavedView).default([]),
   presets: z.array(DesignPreset).default([]),
@@ -399,5 +420,5 @@ const ProjectShape = z.object({
     .optional(),
 });
 /** A project, with data from older versions (schemes) upgraded on the way in. */
-export const Project = z.preprocess(upgradeSchemes, ProjectShape);
+export const Project = z.preprocess((raw) => upgradeDaylight(upgradeSchemes(raw)), ProjectShape);
 export type Project = z.infer<typeof ProjectShape>;

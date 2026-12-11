@@ -9,7 +9,7 @@
 // design (syncActive), so nothing is ever lost.
 //
 // Pure functions only (no store), so the loader, the file writer and the tests can all use them.
-import type { DesignPreset, Project } from './types';
+import { Project, type DesignPreset } from './types';
 import { nanoid } from 'nanoid';
 
 /**
@@ -80,13 +80,27 @@ export function ensureActivePreset(p: Project): Project {
   }
   const cur = canon(captureDesign(p));
   const active = activePreset(p);
-  if (active && canon(designPart(active.design)) === cur) return p;
-  const match = p.presets.find((x) => canon(designPart(x.design)) === cur);
+  // A design stored by an older version lacks whatever has been added since (daylight, skirting
+  // profiles, ...). The project itself has those filled in with their defaults by now, so the
+  // stored copy is read the same way before the two are compared; otherwise every older file
+  // would open with a spurious "(unsaved changes)" preset.
+  const holds = (x: DesignPreset) => canon(designPart(x.design)) === cur || asReadToday(p, x.design) === cur;
+  if (active && holds(active)) return p;
+  const match = p.presets.find(holds);
   if (match) return { ...p, activePresetId: match.id };
   const name = active ? `${active.name} (unsaved changes)` : nextPresetName(p);
   const pr = make(name);
   const i = active ? p.presets.indexOf(active) + 1 : p.presets.length;
   return { ...p, presets: [...p.presets.slice(0, i), pr, ...p.presets.slice(i)], activePresetId: pr.id };
+}
+
+/** A stored design upgraded and filled with today's defaults, as a comparison key; null if it cannot be read. */
+function asReadToday(p: Project, design: Record<string, unknown>): string | null {
+  try {
+    return canon(captureDesign(Project.parse({ ...designPart(design), environment: p.environment, name: p.name, schema: p.schema, units: p.units, presets: [] })));
+  } catch {
+    return null;
+  }
 }
 
 /** The project as it is saved: the active preset holds the live design. */

@@ -5,11 +5,20 @@ import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTextu
 import { ceilingHeightAt, stripLights } from '../geometry/custom3d';
 import type { Project, Vec2 } from '../model/types';
 import { buildScene, setOverlayExposure, type BuiltScene, type SurfaceInfo } from '../geometry/build3d';
-import { roomOnSide } from '../geometry/plan';
-import { activeSun, autoEv100, buildLights, estimateIndoorLux, exposureFromEv, LAYER_VIEW_ONLY, whiteBalanceK } from './lighting';
+import { autoEv100, buildLights, retintLights, estimateIndoorLux, exposureFromEv, LAYER_VIEW_ONLY, whiteBalanceK } from './lighting';
 import { pointInPolygon } from '../geometry/vec';
 import { castGains, exposureFromMetering, RoomProbe } from './probe';
 import { createSky } from './sky';
+import { daylightState, type DaylightState } from './daylight';
+
+/** Clear window glass lets through a little over four fifths of the sunlight that reaches it. */
+const SUN_THROUGH_GLASS = 0.82;
+/** On-screen brightness the average sky is shown at (1 = white): a clear mid blue, with white clouds. */
+const SKY_ON_SCREEN = 0.5;
+/** Everything in a project that shapes the 3D scene itself (not its daylight or the camera). */
+/** What the light fittings and LED strips are built from. */
+const LIGHT_KEYS = ['levels', 'walls', 'openings', 'rooms', 'lights', 'objects', 'ceilings', 'features', 'builtins', 'builtinTemplates'] as const;
+const SCENE_KEYS = ['levels', 'walls', 'openings', 'rooms', 'materials', 'lights', 'electrical', 'objects', 'ceilings', 'features', 'treatments', 'builtins', 'builtinTemplates', 'surfaces'] as const;
 import { autoQualityTier, effectiveTier, FRAME_BUDGET_MS, lowerTier, qualitySetting, setAutoTier, subscribeQuality } from './quality';
 import { SG } from '../model/presets';
 import { pmremTexture, saturation } from 'three/tsl';
@@ -91,7 +100,10 @@ export class Viewport {
   private bounce = new THREE.AmbientLight(0xffffff, 0);
   private sun = new THREE.DirectionalLight(0xffffff, 0);
   private shadowProxy: THREE.Group | null = null;
-  private windowLights: THREE.Group | null = null;
+  private dayLevel = 0;
+  private skyLuminance = 0;
+  private totalLumens = 0;
+  private lastUpdate: { project: Project; opts: ViewOptions } | null = null;
   private timer = new THREE.Timer();
   private frames = 0;
   private fpsTime = 0;
@@ -173,13 +185,12 @@ export class Viewport {
     this.controls.draggingSmoothTime = 0.06;
     this.setMouseScheme('cad');
 
-    // No scene background: sunlight and sky light still enter through the windows.
     (this.scene as any).backgroundNode = this.sky.node;
     if (!DIAG.noEnv) this.setEnvironment();
     this.persp.layers.enable(LAYER_VIEW_ONLY);
     this.ortho.layers.enable(LAYER_VIEW_ONLY);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(4096, 4096);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.02;
     const sc = this.sun.shadow.camera;
@@ -240,7 +251,7 @@ export class Viewport {
   private prime() {
     if (DIAG.noPrime) return;
     const hidden: THREE.Object3D[] = [];
-    for (const o of this.scene.children) if (o.visible && o !== this.bounce) { o.visible = false; hidden.push(o); }
+    for (const o of this.scene.children) if (o.visible && o !== this.bounce && o !== this.sun && o !== this.sun.target) { o.visible = false; hidden.push(o); }
     const g = new THREE.Group();
     const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshPhysicalMaterial({ color: 0x888888 }));
     m.castShadow = m.receiveShadow = true;
@@ -261,13 +272,21 @@ export class Viewport {
     this.pipeline = null;
     this.pipelineOrtho?.dispose();
     this.pipelineOrtho = null;
+    // The sun's shadow map: 4 mm a texel across a typical flat; half that on the Low tier, which is
+    // for machines short of graphics memory.
+    const sunMap = this.tier === 'low' ? 2048 : 4096;
+    if (this.sun.shadow.mapSize.x !== sunMap) {
+      this.sun.shadow.mapSize.set(sunMap, sunMap);
+      this.sun.shadow.map?.dispose();
+      (this.sun.shadow as any).map = null;
+    }
     const webgpu = !!(this.renderer.backend as any)?.isWebGPUBackend;
     if (webgpu && !this.disposed && !DIAG.noPipeline) {
       try {
         this.pipeline = createLivePipeline(this.renderer, this.scene, this.persp, this.tier);
         this.pipelineOrtho = createLivePipeline(this.renderer, this.scene, this.ortho, this.tier);
         for (const p of [this.pipeline, this.pipelineOrtho]) {
-          p.setExposure(this.renderer.toneMappingExposure);
+          p.setExposure(this.renderer.toneMappingExposure, this.dayLevel);
           p.setGains(this.gains);
         }
       } catch (e) {
@@ -504,26 +523,50 @@ export class Viewport {
     if (!smooth) this.needsRender = true;
   }
 
+  /**
+   * How much the backdrop is turned down in the picture. A room exposed for its walls would show
+   * the daytime sky as blank white. Interior photographers expose the window view separately and
+   * blend it in, so that you see sky and cloud outside; this does the same. Light entering the room
+   * is not affected (the probe sees the sky at full strength), and at night nothing is changed.
+   */
+  private skyGain() {
+    return Math.min(1, SKY_ON_SCREEN / Math.max(1e-9, this.skyLuminance * this.renderer.toneMappingExposure));
+  }
+
   private applyEv(ev: number) {
     this.stats.ev100 = ev;
     this.renderer.toneMappingExposure = exposureFromEv(ev);
     // The surroundings never go fully black on screen, whatever the exposure.
     this.sky.setFloor(0.035 / this.renderer.toneMappingExposure);
+    this.sky.setGain(this.skyGain());
     setOverlayExposure(this.renderer.toneMappingExposure);
-    this.pipeline?.setExposure(this.renderer.toneMappingExposure);
-    this.pipelineOrtho?.setExposure(this.renderer.toneMappingExposure);
+    this.pipeline?.setExposure(this.renderer.toneMappingExposure, this.dayLevel);
+    this.pipelineOrtho?.setExposure(this.renderer.toneMappingExposure, this.dayLevel);
     this.needsRender = true;
   }
 
   /** Rebuild the building, lights and environment from the project. */
   update(project: Project, opts: ViewOptions) {
+    // Only the daylight or the camera settings changed (dragging the time of day): the home itself
+    // is kept, and just the lighting is redone.
+    const last = this.lastUpdate;
+    const sameHome = !!this.building && !!last && SCENE_KEYS.every((k) => last.project[k] === project[k])
+      && last.opts.levelId === opts.levelId && last.opts.hideCeilings === opts.hideCeilings
+      && last.opts.cutHeight === opts.cutHeight && last.opts.phase === opts.phase;
+    // Painting a wall or changing a finish leaves the lights as they are: they are kept too.
+    const sameLights = !!this.lights && !!last && LIGHT_KEYS.every((k) => last.project[k] === project[k]) && last.opts.levelId === opts.levelId;
+    this.lastUpdate = { project, opts };
+    if (!sameHome) this.rebuildHome(project, opts);
+    this.applyLighting(project, opts, !sameLights);
+  }
+
+  private rebuildHome(project: Project, opts: ViewOptions) {
     if (this.building) {
       this.scene.remove(this.building.group);
       this.building.group.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose();
       });
     }
-    if (this.lights) this.scene.remove(this.lights);
     if (this.shadowProxy) {
       this.scene.remove(this.shadowProxy);
       this.shadowProxy.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
@@ -555,7 +598,10 @@ export class Viewport {
       this.shadowProxy = full.group;
       this.scene.add(full.group);
     }
+  }
 
+  private applyLighting(project: Project, opts: ViewOptions, rebuildLights: boolean) {
+    if (!this.building) return;
     const rooms = Object.values(project.rooms).filter((r) => r.levelId === opts.levelId);
     const roomOutlines = this.building.roomOutlines;
     const ceilingOf = (l: { position: { x: number; y: number } }) =>
@@ -563,39 +609,51 @@ export class Viewport {
     const wbK = whiteBalanceK(project, opts.levelId);
     const strips = stripLights(project, opts.levelId, roomOutlines, this.building.solved);
     const env = project.environment;
-    const sun = activeSun(env, wbK);
+    const day = daylightState(project.daylight, wbK);
 
     // Shadow budget. WebGPU allows 16 samplers per fragment stage (a hard limit, unlike sampled
     // textures). Material maps (colour, normal, roughness), the rect-light LTC tables and the
     // shadow/comparison samplers all share it; measured: 6 non-shadow samplers + 10 shadows fit.
-    // Priority: sun, then window skylights (they stop daylight leaking through walls), then the
-    // light fittings. Lights beyond the budget still light the room, just without shadows.
-    const SHADOW_BUDGET = 9; // one sampler now goes to the room probe
-    const sunShadow = !!sun && sun.direct > 0;
-    const windowShadowCap = Math.max(0, SHADOW_BUDGET - (sunShadow ? 1 : 0));
-    const exteriorWindows = sun && sun.diffuse > 5 ? this.countExteriorWindows(roomOutlines) : 0;
-    const windowShadows = Math.min(exteriorWindows, windowShadowCap);
-    const fittingShadows = Math.max(0, SHADOW_BUDGET - (sunShadow ? 1 : 0) - windowShadows);
-    const lights = buildLights(project, opts.levelId, ceilingOf, fittingShadows, wbK, strips);
-    this.lights = lights.group;
-    this.scene.add(this.lights);
+    // The sun always holds one (it stays in the scene at night with no light, so that sunrise and
+    // sunset do not change the set of lights and force every material to be recompiled).
+    const SHADOW_BUDGET = 9; // one sampler goes to the room probe
+    const fittingShadows = SHADOW_BUDGET - 1;
+    if (rebuildLights || !this.lights) {
+      if (this.lights) this.scene.remove(this.lights);
+      const built = buildLights(project, opts.levelId, ceilingOf, fittingShadows, wbK, strips);
+      this.lights = built.group;
+      this.totalLumens = built.totalLumens;
+      this.scene.add(this.lights);
+    } else {
+      retintLights(this.lights, wbK);
+    }
 
-    // Natural light.
+    // Natural light: the sun as a parallel light with one shadow map fitted round the home, and the
+    // sky as the backdrop. Sky light is not a lamp: the room probe sees the sky through the glass
+    // and lights the room with it, so it is soft, comes from the windows and stops at curtains.
     const box = new THREE.Box3().setFromObject(this.building.group);
     const centre = box.isEmpty() ? new THREE.Vector3(4.5, 0, 3.5) : box.getCenter(new THREE.Vector3());
-    if (sun && sun.direct > 0) {
-      this.sun.visible = true;
-      this.sun.intensity = sun.direct; // lux
-      this.sun.color.setRGB(...sun.sunColor, THREE.LinearSRGBColorSpace);
-      this.sun.position.copy(centre).addScaledVector(sun.dir, 40);
-      this.sun.target.position.copy(centre);
-    } else {
-      this.sun.visible = false;
-    }
+    const reach = box.isEmpty() ? 8 : Math.max(4, box.getSize(new THREE.Vector3()).length() / 2 + 0.5);
+    const sunDir = new THREE.Vector3(...day.dir);
+    this.sun.intensity = day.direct * SUN_THROUGH_GLASS; // lux
+    this.sun.color.setRGB(...day.sunColor, THREE.LinearSRGBColorSpace);
+    // Below the horizon the light is off; it is parked overhead so its shadow map stays sane.
+    if (day.direct <= 0) sunDir.set(0.2, 1, 0.1).normalize();
+    this.sun.position.copy(centre).addScaledVector(sunDir, reach + 20);
+    this.sun.target.position.copy(centre);
+    const sc = this.sun.shadow.camera;
+    sc.left = -reach; sc.right = reach; sc.top = reach; sc.bottom = -reach; sc.near = 1; sc.far = 2 * reach + 40;
+    sc.updateProjectionMatrix();
+    this.sun.shadow.radius = 1.4 * day.shadowSoftness;
+    this.sky.set(day);
+    this.dayLevel = day.day;
+    this.skyLuminance = day.diffuse / Math.PI;
+    this.glowSheers(day);
+    const sun = day;
     // Approximate indirect light for the real-time view (the path tracer computes it exactly).
     let area = 0;
     for (const o of roomOutlines.values()) area += o.areaM2;
-    const lux = estimateIndoorLux(project, rooms, lights.totalLumens, area, sun);
+    const lux = estimateIndoorLux(project, rooms, this.totalLumens, area, sun);
     this.stats.indoorLux = lux;
     // Ambient light approximates inter-reflected light: about ρ_avg of the average illuminance.
     // (three.js ambient intensity is irradiance in lux; diffuse radiance = albedo · E / π.)
@@ -606,48 +664,6 @@ export class Viewport {
     for (const r of rooms) this.roomSeeds.set(r.id, r.seed);
     this.probeRounds = 4;
 
-    // Skylight through each window: a wide, soft, shadowed source just inside the glass, so it
-    // lights the room it faces and nothing behind walls. Its flux = area × transmittance × E_vertical.
-    if (this.windowLights) {
-      this.scene.remove(this.windowLights);
-      this.windowLights = null;
-    }
-    if (sun && sun.diffuse > 5) {
-      let shadowsLeft = windowShadows;
-      const g = new THREE.Group();
-      const polys = [...roomOutlines.entries()].map(([id, o]) => ({ id, poly: o.centre }));
-      for (const ws of this.building.solved.values()) {
-        for (const o of ws.openings) {
-          if (o.kind !== 'window') continue;
-          const inL = roomOnSide(ws, 'L', polys);
-          const inR = roomOnSide(ws, 'R', polys);
-          if (inL && inR) continue; // internal window
-          if (!inL && !inR) continue;
-          const s = inL ? 1 : -1;
-          const area = (o.width * o.height) / 1e6;
-          const Ev = sun.diffuse * 0.5 + (sun.direct > 0 ? sun.diffuse * 0.15 : 0);
-          const flux = area * o.glassTransmittance * Ev;
-          const half = (80 * Math.PI) / 180;
-          const cd = flux / (2 * Math.PI * (1 - Math.cos(half)));
-          const light = new THREE.SpotLight(new THREE.Color().setRGB(0.92, 0.96, 1.0, THREE.LinearSRGBColorSpace), cd, 0, half, 1, 2);
-          const cx = ws.wall.a.x + ws.dir.x * o.offset;
-          const cy = ws.wall.a.y + ws.dir.y * o.offset;
-          const inset = ws.wall.thickness / 2 + 30;
-          const px = cx + ws.normal.x * s * inset;
-          const py = cy + ws.normal.y * s * inset;
-          const h = o.sill + o.height * 0.55;
-          light.position.set(px / 1000, h / 1000, py / 1000);
-          light.target.position.set((px + ws.normal.x * s * 1000) / 1000, (h - 250) / 1000, (py + ws.normal.y * s * 1000) / 1000);
-          light.castShadow = shadowsLeft-- > 0;
-          light.shadow.mapSize.set(512, 512);
-          light.shadow.radius = 8;
-          light.shadow.bias = -0.001;
-          g.add(light, light.target);
-        }
-      }
-      this.windowLights = g;
-      this.scene.add(g);
-    }
     this.autoExposure = env.exposureMode === 'auto';
     this.autoWhite = env.whiteBalance === 'auto';
     this.gains = this.autoWhite ? this.lastCast : [1, 1, 1];
@@ -656,8 +672,6 @@ export class Viewport {
     // Auto: the probe's reading once there is one; the estimate from the fittings until then.
     const ev = this.autoExposure ? (this.metered !== null ? evFromExposure(this.metered) : autoEv100(lux)) : env.ev100;
     this.applyEv(ev);
-    // Night outside (daylight is off): a faint blue sky glow over dark ground.
-    this.sky.set(new THREE.Color(0.02, 0.03, 0.06), new THREE.Color(0.05, 0.05, 0.07), new THREE.Color(0.02, 0.02, 0.02));
     this.renderer.toneMapping = env.toneMapping === 'agx' ? THREE.AgXToneMapping : env.toneMapping === 'aces' ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
     this.needsRender = true;
   }
@@ -829,12 +843,14 @@ export class Viewport {
     };
     try {
       swap(true);
+      this.sky.setGain(1); // the probe measures the real sky
       this.probe.update(this.renderer, this.scene, at, this.pipeline?.probeScene ?? null);
     } catch (e) {
       console.warn('Room probe unavailable; using flat ambient light.', e);
       this.probeWorks = false;
       (this.scene as any).environmentNode = null;
     } finally {
+      this.sky.setGain(this.skyGain());
       swap(false);
     }
     this.needsRender = true;
@@ -857,18 +873,22 @@ export class Viewport {
     }
   }
 
-  /** Windows in an exterior wall that face exactly one room (those get a skylight). */
-  private countExteriorWindows(roomOutlines: Map<string, { centre: Vec2[] }>): number {
-    if (!this.building) return 0;
-    const polys = [...roomOutlines.entries()].map(([id, o]) => ({ id, poly: o.centre }));
-    let n = 0;
-    for (const ws of this.building.solved.values()) {
-      for (const o of ws.openings) {
-        if (o.kind !== 'window') continue;
-        if (!!roomOnSide(ws, 'L', polys) !== !!roomOnSide(ws, 'R', polys)) n++;
-      }
-    }
-    return n;
+  /**
+   * Sheer curtains and screen fabrics scatter the daylight that falls on them: from inside they
+   * glow. Heavy fabrics have no openness and simply block the light.
+   */
+  private glowSheers(day: DaylightState) {
+    if (!this.building) return;
+    const outside = day.diffuse * 0.5 + day.direct * 0.05; // lux on the window, roughly
+    const seen = new Set<THREE.Material>();
+    this.building.group.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      const open = m?.userData?.openness as number | undefined;
+      if (!m || !open || seen.has(m)) return;
+      seen.add(m);
+      m.emissive.copy(m.color);
+      m.emissiveIntensity = (outside * open * 0.4) / Math.PI;
+    });
   }
 
   private walk(dt: number): boolean {

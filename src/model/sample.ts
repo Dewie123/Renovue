@@ -203,6 +203,7 @@ export function sampleProject(): Project {
       'room:r-kitchen:floor': 'tile-porcelain-grey-600',
       'room:r-bath:floor': 'tile-porcelain-grey-600',
     },
+    daylight: { hour: 10, weather: 'sunny', northAngle: 0 },
     environment: {
       daylight: { enabled: true, hour: 19.5, northAngle: 0, sky: 'sunny' },
       exposureMode: 'auto', ev100: 6, toneMapping: 'neutral', whiteBalance: 'auto', realtimeBounce: 1,

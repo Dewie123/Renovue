@@ -35,6 +35,18 @@ export function designWithoutSchemes(v: Json & { schemes: LegacyScheme[] }, sche
   return { ...rest, surfaces: { ...((rest.surfaces as Record<string, string>) ?? {}), ...(s?.surfaces ?? {}) } };
 }
 
+/**
+ * Daylight moved out of the camera settings (`environment.daylight`) to the design itself
+ * (`daylight`). The old time and sky were never shown (the feature was switched off), so only the
+ * home's facing is carried over; time and weather start at the new defaults.
+ */
+export function upgradeDaylight(raw: unknown): unknown {
+  if (!isObj(raw) || isObj(raw.daylight)) return raw;
+  const old = isObj(raw.environment) ? raw.environment.daylight : undefined;
+  if (!isObj(old) || typeof old.northAngle !== 'number' || old.northAngle === 0) return raw;
+  return { ...raw, daylight: { northAngle: old.northAngle } };
+}
+
 /** Project fields that are not part of a design (mirrors NOT_DESIGN in designPresets). */
 const NOT_DESIGN = ['name', 'presets', 'activePresetId', 'schema', 'units'];
 

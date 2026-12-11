@@ -104,3 +104,39 @@ describe('presets as tabs in a workspace', () => {
     expect(pendingLayoutChanges(st().project)).toEqual([]);
   });
 });
+
+describe('daylight is part of a design', () => {
+  beforeEach(() => st().load(sampleProject()));
+
+  it('each preset keeps its own time of day and weather', () => {
+    const a = st().project.activePresetId!;
+    st().update('Time of day', (d) => { d.daylight.hour = 8; });
+    const b = newPreset('Evening')!;
+    st().update('Time of day', (d) => { d.daylight.hour = 19; d.daylight.weather = 'overcast'; });
+    openPreset(a);
+    expect(st().project.daylight).toMatchObject({ hour: 8, weather: 'sunny' });
+    openPreset(b);
+    expect(st().project.daylight).toMatchObject({ hour: 19, weather: 'overcast' });
+    // And it survives a save.
+    const back = loadProjectBytes(packReno(st().project)).project;
+    expect(presetProject(back, back.presets.find((x) => x.id === a)!).daylight.hour).toBe(8);
+    expect(back.daylight.hour).toBe(19);
+  });
+
+  it('a file from before daylight opens with a sunny mid-morning, the same presets and its facing', () => {
+    newPreset('B');
+    // Strip what an older version would not have written; its daylight lived in the camera settings.
+    const raw = JSON.parse(JSON.stringify(st().project));
+    delete raw.daylight;
+    raw.environment.daylight = { enabled: true, hour: 19.5, northAngle: 40, sky: 'cloudy' };
+    for (const pr of raw.presets) delete pr.design.daylight;
+    const old = loadProjectBytes(new TextEncoder().encode(JSON.stringify(raw))).project;
+    expect(old.daylight).toEqual({ hour: 10, weather: 'sunny', northAngle: 40 });
+    st().load(old);
+    // No "(unsaved changes)" copy: the stored designs are read with today's defaults.
+    expect(st().project.presets.map((x) => x.name)).toEqual(['Option A', 'B']);
+    expect(activePreset(st().project)?.name).toBe('B');
+    openPreset(st().project.presets[0].id);
+    expect(st().project.daylight.hour).toBe(10);
+  });
+});

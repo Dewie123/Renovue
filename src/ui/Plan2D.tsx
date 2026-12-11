@@ -18,6 +18,7 @@ import { dropTargetAt, draggedMaterial, MATERIAL_MIME, type DropTarget } from '.
 import { assignMaterial } from '../model/commands';
 import { BuiltinsLayer, dragBuiltin, hitBuiltin, placeBuiltinAt } from './PlanBuiltins';
 import { ToolOptionsBar } from './ToolOptionsBar';
+import { PlanCompass } from './PlanCompass';
 import type { ElectricalKind } from '../model/types';
 
 interface View { ox: number; oy: number; s: number } // screen = (world - o) * s; s = px per mm
@@ -831,6 +832,7 @@ export function Plan2D() {
         })()}
       </svg>
       {planEmpty && ui.tool !== 'wall' && ui.tool !== 'room' && <EmptyPlanHint />}
+      <PlanCompass />
       {drop && (
         <div className={`drop-tip${drop.target?.key ? '' : ' bad'}`} style={{ left: drop.at.x + 16, top: drop.at.y + 18 }}>
           {drop.target ? drop.target.label : 'Drop on a wall, floor, feature, curtain or built-in'}

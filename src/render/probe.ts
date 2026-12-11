@@ -90,9 +90,12 @@ export class RoomProbe {
       }
       if (!lum.length) return null;
       const sorted = lum.slice().sort((a, b) => a - b);
-      let sum = 0;
-      for (const v of sorted) sum += v;
       const bright = sorted[Math.floor(sorted.length * 0.85)];
+      // A window onto a bright sky, or a patch of sun on the floor, is a hundred times brighter than
+      // the room. A photographer exposes for the room and lets those burn out; so does this meter.
+      const clip = bright * 4;
+      let sum = 0;
+      for (const v of sorted) sum += Math.min(v, clip);
       // The cast is read off the lit surfaces only: lamps and glints (far above the walls) and
       // unlit corners would each skew it.
       const lo = sorted[Math.floor(sorted.length * 0.3)];

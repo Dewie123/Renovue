@@ -11,7 +11,7 @@
 import * as THREE from 'three/webgpu';
 import {
   pass, mrt, output, diffuseColor, normalView, velocity, sample, vec4, uniform,
-  packNormalToRGB, unpackRGBToNormal, min,
+  packNormalToRGB, unpackRGBToNormal, min, step, mix, float, smoothstep, luminance, max,
 } from 'three/tsl';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 import { ao as gtao } from 'three/addons/tsl/display/GTAONode.js';
@@ -21,14 +21,17 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 /** How much work the live view does per frame. 'low' draws the scene with no screen effects. */
 export type QualityTier = 'high' | 'medium' | 'low';
 
+/** How much of its brightness the sky backdrop gives to the glow, against a lamp's 1. */
+const BACKDROP_GLOW = 0.1;
+
 /** Pixels along one face of the room probe. */
 export const PROBE_FACE = 96;
 
 export interface LivePipeline {
   readonly tier: QualityTier;
   render(): void;
-  /** Bloom's threshold is in scene units, so it follows the exposure. */
-  setExposure(exposure: number): void;
+  /** Bloom's threshold is in scene units, so it follows the exposure. `day`: 0 at night, 1 in daylight. */
+  setExposure(exposure: number, day?: number): void;
   /** Colour gains applied to the finished picture (automatic white balance). */
   setGains(gains: [number, number, number]): void;
   /** Frames the temporal effects need to settle after the picture changes. */
@@ -136,7 +139,18 @@ export function createLivePipeline(
   const cap = uniform(1);
   let lit: any = image.rgb;
   if (parts.bloom) {
-    const glow = bloom(vec4(min(image.rgb, cap) as any, 1 as any), 0.3, 0.6, threshold as any) as any;
+    // By day the sky outside is as far above white as a lamp is, but it fills whole windows (and,
+    // seen from outside, the whole picture): at a lamp's strength its glow would fog the room. The
+    // backdrop (nothing drawn there: depth at the far plane) glows at a fraction of that.
+    const far = step(0.9999999, (depth ?? scenePass.getTextureNode('depth')).r);
+    // Only what is brighter than white glows (the threshold is applied here, not in the bloom, so
+    // that the backdrop can be turned down after it).
+    const bright = smoothstep(threshold, threshold.mul(1.05), luminance(image.rgb));
+    // Capped by scaling the colour, not channel by channel: clipping red and green before blue
+    // turns the glow of a warm sun patch a sickly yellow-green.
+    const peak = max(max(image.r, image.g), max(image.b, 1e-6));
+    const source = (image.rgb.mul(min(float(1), cap.div(peak))) as any).mul(bright).mul(mix(float(1), float(BACKDROP_GLOW), far));
+    const glow = bloom(vec4(source, 1 as any), 0.3, 0.6, 0) as any;
     disposables.push(glow);
     lit = image.rgb.add(glow.rgb);
   }
@@ -166,10 +180,12 @@ export function createLivePipeline(
     settleFrames: !parts.traa ? 0 : tier === 'high' ? 40 : 16,
     probeScene,
     render: () => pipeline.render(),
-    setExposure: (exposure: number) => {
+    setExposure: (exposure: number, day = 0) => {
       // Only what would be clipped to white on screen (well above 1 after exposure) glows.
       threshold.value = 1.6 / Math.max(1e-9, exposure);
-      cap.value = 5 / Math.max(1e-9, exposure);
+      // By day the things above white are large (sunlit floor, bright curtains), not small lamps:
+      // they glow less, or the room fills with haze.
+      cap.value = (5 - 2.8 * day) / Math.max(1e-9, exposure);
     },
     setGains: (g) => { gains.value.set(g[0], g[1], g[2]); },
     dispose: () => {

@@ -4,11 +4,17 @@
 //
 // They are saved with the project but are not part of a design preset: switching presets keeps
 // them, so options are compared under the same exposure.
+//
+// The popover also holds the daylight: time of day and weather. Those are part of the design (a
+// preset keeps its own), but they are set here because this is where you decide how the picture
+// looks. Which way the home faces is set with the compass on the plan.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Aperture } from 'lucide-react';
 import { useProject } from '../model/store';
 import { getViewport } from './Viewport3D';
+import { compassPoint, formatHour, sunPosition, TIME_PRESETS, WEATHER_LABEL } from '../render/daylight';
+import type { Weather } from '../model/types';
 
 export function CameraButton() {
   const [open, setOpen] = useState<{ top: number; right: number } | null>(null);
@@ -35,12 +41,12 @@ export function CameraButton() {
           const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
           setOpen(open ? null : { top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) });
         }}
-        title={`Camera: brightness, colour style, white balance${env.exposureMode === 'manual' ? ' (brightness fixed)' : ''}`}
+        title={`Camera: time of day, weather, brightness, colour style, white balance${env.exposureMode === 'manual' ? ' (brightness fixed)' : ''}`}
       >
         <Aperture size={13} /><span className="pb-label"> Camera</span>{env.exposureMode === 'manual' && <span className="pb-dot" aria-label="brightness fixed" />}
       </button>
       {open && createPortal(
-        <div ref={pop} className="pb-pop" role="dialog" aria-label="Camera settings" style={{ top: open.top, right: open.right }}><CameraSettings /></div>,
+        <div ref={pop} className="pb-pop" role="dialog" aria-label="Daylight and camera settings" style={{ top: open.top, right: open.right }}><CameraSettings /></div>,
         document.body,
       )}
     </div>
@@ -52,6 +58,7 @@ export function CameraSettings() {
   const update = useProject((s) => s.update);
   return (
     <div className="camera-settings">
+      <DaylightSettings />
       <div className="section-title">Brightness</div>
       <label className="check">
         <input type="radio" checked={env.exposureMode === 'auto'} onChange={() => update('Camera brightness', (d) => void (d.environment.exposureMode = 'auto'))} />
@@ -93,5 +100,39 @@ export function CameraSettings() {
         </label>
       )}
     </div>
+  );
+}
+
+/** Time of day and weather. Saved with the preset being worked on. */
+function DaylightSettings() {
+  const day = useProject((s) => s.project.daylight);
+  const update = useProject((s) => s.update);
+  const sun = sunPosition(day.hour);
+  const where = sun.altitude > 0
+    ? `Sun in the ${compassPoint(sun.azimuth)}, ${sun.altitude > 60 ? 'high overhead' : sun.altitude > 25 ? 'well up' : 'low'}`
+    : sun.altitude > -6 ? 'Dusk: the sky is still faintly lit' : 'Night: the home is lit by its fittings';
+  return (
+    <>
+      <div className="section-title">Time of day</div>
+      <label title="Drag to move the sun across the sky. After sunset the home is lit by its light fittings only.">
+        <span className="cam-row"><span>{formatHour(day.hour)}</span><span>{where}</span></span>
+        <input
+          type="range" min={5} max={23} step={0.25} value={Math.min(23, Math.max(5, day.hour))} aria-label="Time of day"
+          onChange={(e) => update('Time of day', (d) => void (d.daylight.hour = Number(e.target.value)), 'daylight-hour')}
+        />
+      </label>
+      <div className="chip-row day-chips">
+        {TIME_PRESETS.map((p) => (
+          <button key={p.label} className={`chip${Math.abs(day.hour - p.hour) < 0.01 ? ' on' : ''}`} onClick={() => update('Time of day', (d) => void (d.daylight.hour = p.hour))}>{p.label}</button>
+        ))}
+      </div>
+      <div className="section-title">Weather</div>
+      <div className="chip-row day-chips">
+        {(Object.keys(WEATHER_LABEL) as Weather[]).map((w) => (
+          <button key={w} className={`chip${day.weather === w ? ' on' : ''}`} onClick={() => update('Weather', (d) => void (d.daylight.weather = w))}>{WEATHER_LABEL[w]}</button>
+        ))}
+      </div>
+      <div className="cam-note">Saved with this preset. Set which way the home faces with the compass on the plan.</div>
+    </>
   );
 }

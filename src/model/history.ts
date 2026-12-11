@@ -151,7 +151,7 @@ export interface ChangeSet {
 const COLLECTIONS = ['walls', 'openings', 'rooms', 'builtins', 'lights', 'electrical', 'features', 'treatments', 'ceilings'] as const;
 type Collection = (typeof COLLECTIONS)[number];
 const OTHER_LABEL: Record<string, string> = {
-  materials: 'materials', presets: 'presets', environment: 'camera settings', views: 'views',
+  materials: 'materials', presets: 'presets', environment: 'camera settings', daylight: 'time of day and weather', views: 'views',
   name: 'project name', levels: 'levels', underlay: 'plan underlay', objects: 'objects', builtinTemplates: 'My carpentry',
 };
 

@@ -1,7 +1,8 @@
 // Photometric indoor lights, natural light by time of day, and exposure.
 import * as THREE from 'three/webgpu';
-import type { Daylight, Light, Project, Room } from '../model/types';
-import { balanceHex, lightRgb, WB_NEUTRAL } from './color';
+import type { Light, Project, Room } from '../model/types';
+import { lightRgb, WB_NEUTRAL } from './color';
+import { daylightState, type DaylightState } from './daylight';
 import type { StripLight } from '../geometry/custom3d';
 
 const M = 0.001;
@@ -26,6 +27,24 @@ export interface LightBuildResult {
   totalLumens: number;
 }
 
+/**
+ * Re-colour built lights for a new white balance, in place. The lights themselves are kept:
+ * replacing them makes three.js work out every material's lighting again (about half a second),
+ * which is too slow for dragging the time of day.
+ */
+export function retintLights(group: THREE.Group, wbK: number) {
+  for (const holder of group.children) {
+    const cct = holder.userData.cct as number | undefined;
+    if (!cct) continue;
+    const [r, g, b] = lightRgb(cct, wbK);
+    holder.traverse((o) => {
+      if ((o as THREE.Light).isLight) (o as THREE.Light).color.setRGB(r, g, b, THREE.LinearSRGBColorSpace);
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (m?.emissive && m.emissiveIntensity > 0) m.emissive.setRGB(r, g, b, THREE.LinearSRGBColorSpace);
+    });
+  }
+}
+
 export function buildLights(
   project: Project, levelId: string, ceilingOf: (l: Light) => number, maxShadows = 10, wbK = WB_NEUTRAL, strips: StripLight[] = [],
 ): LightBuildResult {
@@ -42,6 +61,7 @@ export function buildLights(
     total += flux;
     const holder = new THREE.Group();
     holder.userData.lightId = l.id;
+    holder.userData.cct = l.cct;
     holder.position.set(l.position.x * M, h, l.position.y * M);
     // Visible fitting (emissive disc) so the source shows in renders.
     const r = Math.max(0.02, (l.size * M) / 2);
@@ -96,71 +116,6 @@ export function buildLights(
   return { group, totalLumens: total };
 }
 
-// ---- Natural light ---------------------------------------------------------------------------
-
-export const TIME_PRESETS = [
-  { label: 'Morning', hour: 9 },
-  { label: 'Noon', hour: 12.5 },
-  { label: 'Afternoon', hour: 15.5 },
-  { label: 'Evening', hour: 18.75 },
-  { label: 'Night', hour: 21 },
-] as const;
-
-/** Equatorial day: sunrise ~7:00, sunset ~19:10, near-overhead at ~13:05 (Singapore solar noon). */
-const SUNRISE = 7.0;
-const SUNSET = 19.15;
-
-export function formatHour(h: number) {
-  const hh = Math.floor(h) % 24;
-  const mm = Math.round((h - Math.floor(h)) * 60);
-  const ampm = hh < 12 ? 'am' : 'pm';
-  const h12 = hh % 12 === 0 ? 12 : hh % 12;
-  return `${h12}:${String(mm === 60 ? 0 : mm).padStart(2, '0')} ${ampm}`;
-}
-
-export interface SunState {
-  /** Unit vector towards the sun in three.js space. */
-  dir: THREE.Vector3;
-  altitudeDeg: number;
-  /** Direct sun illuminance on a surface facing the sun, lux. */
-  direct: number;
-  /** Diffuse sky illuminance on a horizontal surface outdoors, lux. */
-  diffuse: number;
-  /** Linear RGB colour of the sunlight. */
-  sunColor: [number, number, number];
-  /** sRGB hex of the sky seen through the windows. */
-  skyHex: string;
-}
-
-export function sunState(d: Daylight, wbK = WB_NEUTRAL): SunState {
-  const t = (d.hour - SUNRISE) / (SUNSET - SUNRISE); // 0 at sunrise, 1 at sunset
-  const day = t > 0 && t < 1;
-  // Altitude along a near-overhead equatorial arc; azimuth sweeps east -> west (tilted slightly north).
-  const altitude = day ? Math.sin(t * Math.PI) * 78 : -10 - 10 * Math.min(1, Math.abs(t < 0 ? t : t - 1) * 6);
-  const bearing = 90 + 180 * Math.min(1, Math.max(0, t)) - 15 * Math.sin(Math.max(0, Math.min(1, t)) * Math.PI);
-  const b = ((bearing + d.northAngle) * Math.PI) / 180;
-  const alt = (altitude * Math.PI) / 180;
-  const dir = new THREE.Vector3(Math.sin(b) * Math.cos(alt), Math.sin(alt), -Math.cos(b) * Math.cos(alt)).normalize();
-  const s = Math.max(0, Math.sin(alt));
-  // Twilight for ~40 min either side of sunrise/sunset.
-  const twilight = day ? 1 : Math.max(0, 1 - Math.min(Math.abs(d.hour - SUNRISE), Math.abs(d.hour - SUNSET)) / 0.7);
-  const sunny = d.sky === 'sunny';
-  const direct = sunny && day ? 100000 * Math.pow(s, 0.65) : 0;
-  const diffuse = (sunny ? 16000 * Math.pow(s, 0.5) : 18000 * (0.25 + 0.75 * s)) * (day ? 1 : 0) + 400 * twilight + 2;
-  // Low sun is warm (~2500 K at horizon), high sun ~5500 K.
-  const cct = 2600 + 2900 * Math.min(1, s * 2.2);
-  const sunColor = lightRgb(cct, wbK);
-  const skyHexRaw = !day && twilight < 0.05
-    ? '#0c1222'
-    : !day
-      ? '#3a3550'
-      : s < 0.25
-        ? (sunny ? '#e7b48a' : '#a9aab0')
-        : sunny ? '#9cc3ea' : '#c3c7cd';
-  const skyHex = balanceHex(skyHexRaw, wbK);
-  return { dir, altitudeDeg: altitude, direct, diffuse, sunColor, skyHex };
-}
-
 /** Degree of chromatic adaptation (0 = none, camera at D65; 1 = full, everything neutral). */
 const ADAPTATION = 0.85;
 
@@ -180,9 +135,9 @@ export function whiteBalanceK(project: Project, levelId: string): number {
     lm += f;
     mired += f * (1e6 / l.cct);
   }
-  const sun = activeSun(env);
+  const sun = daylightState(project.daylight);
   // Daylight dominates once outdoor diffuse light is a few thousand lux.
-  const dayWeight = sun ? Math.min(1, sun.diffuse / 3000) : 0;
+  const dayWeight = Math.min(1, sun.diffuse / 3000);
   const lampMired = lm > 0 ? mired / lm : 1e6 / WB_NEUTRAL;
   const srcMired = dayWeight * (1e6 / 6000) + (1 - dayWeight) * lampMired;
   const neutral = 1e6 / WB_NEUTRAL;
@@ -193,32 +148,18 @@ export function whiteBalanceK(project: Project, levelId: string): number {
  * Approximate average indoor illuminance (lux) for exposure and the real-time bounce estimate.
  * Integrating-sphere model: E = Φ / (A_total (1 − ρ)), with daylight through glazing added.
  */
-/**
- * Daylight (sun, sky, window skylights) is switched off for now: the feature will be redesigned
- * later. The engine code stays; flipping this flag (and restoring the UI) brings it back.
- */
-export const DAYLIGHT_FEATURE = false;
-
-/** The sun/sky state to render with, or null when daylight is off (feature flag or project). */
-export function activeSun(env: Project['environment'], wbK?: number): SunState | null {
-  if (!DAYLIGHT_FEATURE || !env.daylight.enabled) return null;
-  return sunState(env.daylight, wbK);
-}
-
-export function estimateIndoorLux(project: Project, rooms: Room[], totalLumens: number, roomAreaM2: number, sun: SunState | null) {
+export function estimateIndoorLux(project: Project, rooms: Room[], totalLumens: number, roomAreaM2: number, sun: DaylightState) {
   const rho = 0.55;
   const heightM = (rooms[0]?.ceilingHeight ?? 2600) / 1000;
   const floor = Math.max(roomAreaM2, 1);
   const perim = 4 * Math.sqrt(floor);
   const surfaces = 2 * floor + perim * heightM;
   let windowFlux = 0;
-  if (sun) {
-    for (const o of Object.values(project.openings)) {
-      if (o.kind !== 'window') continue;
-      const area = (o.width * o.height) / 1e6;
-      // Vertical glazing sees about half of the sky; direct sun adds a fraction on average.
-      windowFlux += area * o.glassTransmittance * (sun.diffuse * 0.5 + sun.direct * 0.06);
-    }
+  for (const o of Object.values(project.openings)) {
+    if (o.kind !== 'window') continue;
+    const area = (o.width * o.height) / 1e6;
+    // Vertical glazing sees about half of the sky; direct sun adds a fraction on average.
+    windowFlux += area * o.glassTransmittance * (sun.diffuse * 0.5 + sun.direct * 0.06);
   }
   return (totalLumens + windowFlux) / (surfaces * (1 - rho));
 }
@@ -254,5 +195,6 @@ function stripLight(s: StripLight, wbK: number): THREE.RectAreaLight {
   light.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
   light.position.copy(a).add(b).multiplyScalar(0.5);
   light.name = `strip:${s.id}`;
+  light.userData.cct = s.cct;
   return light;
 }

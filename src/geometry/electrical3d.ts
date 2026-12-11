@@ -183,12 +183,12 @@ function drawFace(kind: ElectricalKind): THREE.CanvasTexture {
   return tex;
 }
 
-const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0xf2f1ed, roughness: 0.35 });
+const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0xdedcd6, roughness: 0.5 });
 const faceMaterials = new Map<ElectricalKind, THREE.MeshStandardMaterial>();
 function faceMaterial(kind: ElectricalKind) {
   let m = faceMaterials.get(kind);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ map: drawFace(kind), roughness: 0.3, transparent: kind === 'smoke' });
+    m = new THREE.MeshStandardMaterial({ map: drawFace(kind), roughness: 0.5, transparent: kind === 'smoke' });
     faceMaterials.set(kind, m);
   }
   return m;
