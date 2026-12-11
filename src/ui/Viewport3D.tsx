@@ -142,10 +142,6 @@ export function Viewport3D() {
       {/* Camera controls float inside the view so the header stays one line in split layout. */}
       <div className="cam-strip" role="toolbar" aria-label="3D camera">
         <button onClick={() => vp.current?.standardView('top')} title="Top view: look straight down">Top</button>
-        <button onClick={() => vp.current?.standardView('iso')} title="Isometric dollhouse view from a corner">Iso</button>
-        <button onClick={() => vp.current?.fitAll()} title="Frame the whole home">Fit</button>
-        <span className="cam-sep" />
-        <button className={ortho ? 'on' : ''} aria-pressed={ortho} onClick={() => set({ ortho: !ortho })} title={ortho ? 'Orthographic (no perspective). Click for perspective.' : 'Perspective. Click for orthographic (true proportions).'}>{ortho ? 'Ortho' : 'Persp'}</button>
         <button className={navMode === 'walk' ? 'on' : ''} aria-pressed={navMode === 'walk'} onClick={() => set({ navMode: navMode === 'walk' ? 'orbit' : 'walk' })} title="Walk through at eye height: W A S D, drag to look">Walk</button>
       </div>
       {navMode === 'walk' && <div className="viewport-hint">Walk: W A S D / arrows to move, drag to look, Shift to go faster</div>}
