@@ -1,6 +1,6 @@
 // Editing commands. Each runs as one undoable step on the project store.
 import type { Draft } from 'immer';
-import type { ElectricalKind, Light, LightKind, Opening, OpeningKind, Project, Vec2, Wall, WallType } from './types';
+import type { BuiltIn, ElectricalKind, Light, LightKind, Opening, OpeningKind, Project, Vec2, Wall, WallType } from './types';
 import { newId, useProject } from './store';
 import { ELECTRICAL_PRESETS, LIGHT_PRESETS, OPENING_DEFAULTS, SG, SKIRTING_DEFAULT, WALL_PRESETS } from './presets';
 import { closestOnSegment, dist, dot, norm, sub } from '../geometry/vec';
@@ -218,6 +218,9 @@ export function deleteSelection(sel: { type: string; id: string } | null) {
     case 'object':
       st.update('Delete object', (d) => void delete d.objects[sel.id]);
       break;
+    case 'builtin':
+      st.update('Delete built-in', (d) => void delete d.builtins[sel.id]);
+      break;
   }
 }
 
@@ -226,4 +229,32 @@ export function assignMaterial(surfaceKey: string, materialId: string) {
     const s = d.schemes.find((x) => x.id === d.activeSchemeId) ?? d.schemes[0];
     s.surfaces[surfaceKey] = materialId;
   });
+}
+
+// ---- Built-ins ----------------------------------------------------------------------------------
+
+export function addBuiltin(b: BuiltIn) {
+  useProject.getState().update(`Add ${b.name || b.kind}`, (d) => {
+    if (!d.builtins) d.builtins = {};
+    d.builtins[b.id] = JSON.parse(JSON.stringify(b));
+  });
+  return b.id;
+}
+
+export function updateBuiltin(id: string, patch: Partial<BuiltIn>, label = 'Edit built-in', coalesce?: string) {
+  useProject.getState().update(label, (d) => {
+    const b = d.builtins?.[id];
+    if (!b) return;
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === undefined) delete (b as Record<string, unknown>)[k];
+      else (b as Record<string, unknown>)[k] = v;
+    }
+  }, coalesce ?? `bi-${id}-${Object.keys(patch).join()}`);
+}
+
+export function setBuiltinParam(id: string, key: string, value: number | string | boolean) {
+  useProject.getState().update('Edit built-in', (d) => {
+    const b = d.builtins?.[id];
+    if (b) b.params[key] = value;
+  }, `bi-${id}-p-${key}`);
 }

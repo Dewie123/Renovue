@@ -207,3 +207,25 @@ button.accent.active { background: #b5862f; border-color: #d9a441; color: #fff; 
 .export-card .section-title { margin-top: 0; }
 .export-preview { flex: 1; min-height: 240px; background: #fff; border-radius: 4px; overflow: hidden; }
 .export-preview svg { width: 100%; height: 100%; display: block; }
+
+/* Built-ins in the plan */
+.builtin .outline { fill: #efe9df; stroke: #5b4a36; stroke-width: 1.2; cursor: move; }
+.builtin.overhead .outline { fill: none; stroke-dasharray: 6 4; stroke: #7a6a56; }
+.builtin .sym { fill: none; stroke: #5b4a36; stroke-width: 1; pointer-events: none; }
+.builtin .sym.thin { stroke-width: 0.6; opacity: 0.8; }
+.builtin .sym.swing { stroke-dasharray: 4 3; stroke-width: 0.8; }
+.builtin .sym.rod { stroke-dasharray: 8 4; stroke-width: 0.8; }
+.builtin .sym.glass { stroke: #2563eb; stroke-width: 2.5; }
+.builtin.overhead .sym { stroke: #7a6a56; stroke-dasharray: 3 3; }
+.builtin-wc .outline, .builtin-basin .outline, .builtin-shower .outline, .builtin-bathtub .outline, .builtin-floor-trap .outline { fill: #f4f8fb; }
+.builtin-shower .outline { fill: none; }
+.builtin-label { font-size: 9px; fill: #5b4a36; font-weight: 600; letter-spacing: 0.04em; pointer-events: none; }
+.builtin.selected .outline { stroke: var(--accent); stroke-width: 2.2; }
+.builtin.selected:not(.overhead) .outline { fill: #e0ecff; }
+.builtin.ghost { opacity: 0.55; pointer-events: none; }
+.builtin.ghost .outline { stroke: var(--accent); fill: #3b82f622; }
+.catalogue-group { margin: 6px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.7; }
+.catalogue-list { display: flex; flex-direction: column; gap: 2px; }
+.catalogue-list button { text-align: left; }
+.slot-row { display: flex; align-items: center; gap: 6px; }
+.slot-row select { flex: 1; min-width: 0; }

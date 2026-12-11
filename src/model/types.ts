@@ -1,6 +1,8 @@
 // Core data model. All lengths are millimetres. Plan coordinates: x to the right, y downwards
 // (screen convention). In 3D, plan (x, y) maps to world (x, y) => three.js (X = x, Z = y), Y is up.
 import { z } from 'zod';
+import { BuiltIn } from './builtinSchema';
+export { BuiltIn, BuiltInKind } from './builtinSchema';
 
 export const Vec2 = z.object({ x: z.number(), y: z.number() });
 export type Vec2 = z.infer<typeof Vec2>;
@@ -354,6 +356,7 @@ export const Project = z.object({
   ceilings: z.record(z.string(), Ceiling).default({}),
   features: z.record(z.string(), WallFeature).default({}),
   treatments: z.record(z.string(), WindowTreatment).default({}),
+  builtins: z.record(z.string(), BuiltIn).default({}),
   schemes: z.array(Scheme).min(1),
   activeSchemeId: z.string(),
   environment: Environment,

@@ -1,10 +1,10 @@
 // Transient UI state (not saved in the project, not undoable).
 import { create } from 'zustand';
 
-export type Tool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'opening' | 'light' | 'electrical' | 'measure' | 'roomLabel';
+export type Tool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'opening' | 'light' | 'electrical' | 'measure' | 'roomLabel' | 'builtin';
 
 export interface Selection {
-  type: 'wall' | 'opening' | 'room' | 'light' | 'surface' | 'electrical' | 'object';
+  type: 'wall' | 'opening' | 'room' | 'light' | 'surface' | 'electrical' | 'object' | 'builtin';
   id: string;
   /** For surfaces: the scheme surface key. */
   key?: string;
@@ -29,6 +29,8 @@ interface UIState {
   windowPreset: number;
   lightKind: 'downlight' | 'spot' | 'pendant' | 'ceiling' | 'wall' | 'strip' | 'track' | 'lamp';
   electricalKind: string;
+  /** Catalogue kind placed by the built-in tool. */
+  builtinKind: string;
   leftPanel: 'materials' | 'library' | 'schemes' | 'lighting' | 'views' | 'checks' | 'none';
   setTool: (t: Tool) => void;
   select: (s: Selection | null) => void;
@@ -52,6 +54,7 @@ export const useUI = create<UIState>((set) => ({
   windowPreset: 0,
   lightKind: 'downlight',
   electricalKind: 'socket-13a-twin',
+  builtinKind: 'kitchen-base',
   leftPanel: 'materials',
   setTool: (tool) => set({ tool }),
   select: (selection) => set({ selection }),

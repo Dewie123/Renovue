@@ -164,6 +164,28 @@ export const DEFAULT_MATERIALS: Material[] = [
   mat({ id: 'wallpaper-grasscloth', name: 'Wallpaper – grasscloth sand', category: 'wallpaper', color: '#c7b694', roughness: 0.9 }),
   mat({ id: 'stone-travertine', name: 'Travertine slab – honed', category: 'stone', color: '#d9cbb3', roughness: 0.5, sizeW: 1200, sizeH: 600, pattern: 'stack', groutWidth: 1, groutColor: '#c4b59c', variation: 0.08 }),
   mat({ id: 'paint-limewash-clay', name: 'Limewash – clay', category: 'paint', color: '#b99c84', lrv: 40, roughness: 0.95 }),
+  // Built-ins: carpentry laminates, counter tops, sanitary and appliance finishes
+  mat({ id: 'laminate-oak', name: 'Laminate – natural oak', category: 'laminate', color: '#b8946a', roughness: 0.5 }),
+  mat({ id: 'laminate-greige', name: 'Laminate – greige (matt)', category: 'laminate', color: '#c2b8a8', roughness: 0.55 }),
+  mat({ id: 'laminate-sage', name: 'Laminate – sage green (matt)', category: 'laminate', color: '#9ba68f', roughness: 0.55 }),
+  mat({ id: 'laminate-navy', name: 'Laminate – deep navy (matt)', category: 'laminate', color: '#2e3a4e', roughness: 0.5 }),
+  mat({ id: 'laminate-ash-grey', name: 'Laminate – ash grey woodgrain', category: 'laminate', color: '#8e8a84', roughness: 0.5 }),
+  mat({ id: 'lacquer-white-gloss', name: 'Lacquer / 2K paint – gloss white', category: 'laminate', color: '#f1f0ec', roughness: 0.12, clearcoat: 0.8 }),
+  mat({ id: 'carcass-white', name: 'Carcass – white melamine board', category: 'laminate', color: '#eceae5', roughness: 0.55 }),
+  mat({ id: 'sintered-stone-grey', name: 'Sintered stone – concrete grey (matt)', category: 'stone', color: '#8f8c87', roughness: 0.35, clearcoat: 0.2 }),
+  mat({ id: 'sintered-stone-white', name: 'Sintered stone – statuario white', category: 'stone', color: '#e9e7e2', roughness: 0.15, clearcoat: 0.6 }),
+  mat({ id: 'sintered-stone-black', name: 'Sintered stone – nero (matt)', category: 'stone', color: '#2a2a2b', roughness: 0.3, clearcoat: 0.3 }),
+  mat({ id: 'solid-surface-white', name: 'Solid surface – white', category: 'stone', color: '#f2f1ed', roughness: 0.35, clearcoat: 0.2 }),
+  mat({ id: 'stainless-steel', name: 'Stainless steel – brushed', category: 'metal', color: '#c9cbcc', roughness: 0.3, metalness: 1 }),
+  mat({ id: 'metal-gunmetal', name: 'Gunmetal (handles, taps)', category: 'metal', color: '#5b5c5e', roughness: 0.35, metalness: 1 }),
+  mat({ id: 'metal-matt-black', name: 'Matt black (taps, handles)', category: 'metal', color: '#1a1a1a', roughness: 0.55, metalness: 0.4 }),
+  mat({ id: 'mirror-silver', name: 'Mirror – silver', category: 'metal', color: '#f3f3f3', roughness: 0.02, metalness: 1 }),
+  mat({ id: 'glass-ceramic-black', name: 'Ceramic glass – black (hob, oven)', category: 'other', color: '#0e0e10', roughness: 0.05, clearcoat: 1 }),
+  mat({ id: 'cast-iron', name: 'Cast iron – black (pan supports)', category: 'metal', color: '#1f1f1f', roughness: 0.65, metalness: 0.5 }),
+  mat({ id: 'rubber-black', name: 'Rubber / gasket – black', category: 'plastic', color: '#161616', roughness: 0.85 }),
+  mat({ id: 'appliance-white', name: 'Appliance plastic – white', category: 'plastic', color: '#f1f1ee', roughness: 0.35, clearcoat: 0.2 }),
+  mat({ id: 'ceramic-matt-white', name: 'Sanitary ceramic – matt white', category: 'plastic', color: '#efefec', roughness: 0.4 }),
+  mat({ id: 'fabric-mattress', name: 'Fabric – mattress white', category: 'fabric', color: '#ecebe6', roughness: 0.95 }),
 ];
 
 /** Floor finish families shown in the floor material picker. */

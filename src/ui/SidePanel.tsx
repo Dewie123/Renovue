@@ -50,7 +50,7 @@ function MaterialsTab() {
   const sel = useUI((s) => s.selection);
   const [filter, setFilter] = useState('');
   const [studio, setStudio] = useState<Material | 'new' | null>(null);
-  const targetKey = sel?.type === 'surface' ? sel.key : sel?.type === 'room' ? `room:${sel.id}:floor` : undefined;
+  const targetKey = sel?.type === 'surface' || (sel?.type === 'builtin' && sel.key) ? sel.key : sel?.type === 'room' ? `room:${sel.id}:floor` : undefined;
   const isFloor = targetKey?.endsWith(':floor');
   const current = targetKey ? surfaceMaterialId(project, targetKey) : undefined;
   const mats = Object.values(project.materials).filter((m) => !filter || m.name.toLowerCase().includes(filter.toLowerCase()));
@@ -107,6 +107,7 @@ export function describeKey(key: string, project = useProject.getState().project
   const [kind, id, part] = key.split(':');
   if (kind === 'room') return `${project.rooms[id]?.name ?? 'room'} ${part}`;
   if (kind === 'wall') return `wall face (${part === 'L' ? 'side A' : 'side B'})`;
+  if (kind === 'builtin') return `${project.builtins?.[id]?.name || 'built-in'} – ${part}`;
   return key;
 }
 

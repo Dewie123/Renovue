@@ -7,6 +7,7 @@ import { findFaces, roomOnSide, roomOutline, solvePlan, type WallSolved, type Ro
 import { add, mul, pointInPolygon } from './vec';
 import { buildElectrical } from './electrical3d';
 import { buildCustomisations } from './custom3d';
+import { buildBuiltins } from './builtins3d';
 import { getMaterial } from '../render/materials';
 import { MeshBuilder } from './meshBuilder';
 
@@ -23,7 +24,7 @@ export interface BuildOptions {
 
 export interface SurfaceInfo {
   key: string; // surface key used by schemes
-  kind: 'wall' | 'floor' | 'ceiling' | 'reveal' | 'threshold' | 'opening' | 'top' | 'object' | 'electrical' | 'feature' | 'skirting' | 'treatment';
+  kind: 'wall' | 'floor' | 'ceiling' | 'reveal' | 'threshold' | 'opening' | 'top' | 'object' | 'electrical' | 'feature' | 'skirting' | 'treatment' | 'builtin';
   id: string; // owning element id
   label: string;
 }
@@ -200,6 +201,7 @@ export function buildScene(project: Project, opts: BuildOptions): BuiltScene {
     return r ? project.rooms[r.id].floorOffset : 0;
   };
   group.add(buildElectrical(project, opts.levelId, plan.walls, floorOf));
+  group.add(buildBuiltins(project, opts, floorOf));
   return { group, roomOutlines, solved: plan.walls };
 }
 

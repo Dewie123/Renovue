@@ -16,6 +16,7 @@ const TOOLS: { id: Tool; label: string; key: string }[] = [
   { id: 'opening', label: 'Opening', key: '' },
   { id: 'light', label: 'Light', key: 'L' },
   { id: 'electrical', label: 'Electrical', key: 'E' },
+  { id: 'builtin', label: 'Built-in', key: 'B' },
   { id: 'measure', label: 'Measure', key: 'M' },
 ];
 
