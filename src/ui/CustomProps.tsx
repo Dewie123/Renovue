@@ -137,6 +137,12 @@ export function SkirtingEditor({ roomId }: { roomId: string }) {
         <>
           <Num label="Height" value={sk.height} onChange={(v) => set({ height: Math.max(0, v) })} />
           <Num label="Thickness" value={sk.depth} onChange={(v) => set({ depth: Math.max(5, v) })} />
+          <label>Profile</label>
+          <div className="row chips">
+            {([['flat', 'Square'], ['bevel', 'Bevelled'], ['round', 'Rounded'], ['classic', 'Classic']] as const).map(([p, name]) => (
+              <button key={p} className={(sk.profile ?? 'flat') === p ? 'active' : ''} onClick={() => set({ profile: p })}>{name}</button>
+            ))}
+          </div>
           <MaterialPicker label="Skirting finish" surfaceKey={`room:${roomId}:skirting`} fallbackId={sk.materialId} categories={['plastic', 'timber', 'metal', 'tile', 'stone', 'paint']} />
         </>
       )}

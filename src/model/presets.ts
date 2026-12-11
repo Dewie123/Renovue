@@ -209,7 +209,7 @@ export type GlassType = keyof typeof GLASS_TYPES;
 
 /** Defaults for fields added to openings and rooms. */
 export const OPENING_DEFAULTS = { glass: 'clear', panesX: 0, panesY: 0, frameWidth: 50 } as const;
-export const SKIRTING_DEFAULT = { height: 80, depth: 12, materialId: 'skirting-white' };
+export const SKIRTING_DEFAULT = { height: 80, depth: 12, materialId: 'skirting-white', profile: 'flat' as const };
 
 export const DEFAULT_SURFACES = {
   wall: 'paint-white',

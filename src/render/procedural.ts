@@ -92,7 +92,9 @@ export function proceduralTile(kind: SurfaceKind, m: Material, w: number, h: num
   const W = c.width;
   const H = c.height;
   // Swatch-level tone variation (per tile / plank).
-  const tone = 1 + (hash2(seed, 7, 3) - 0.5) * 2 * Math.min(0.12, m.variation + 0.02);
+  // Wood gets half the swing: boards from one batch differ a little, and a floor of alternating
+  // light and dark planks reads as stripes, not timber.
+  const tone = 1 + (hash2(seed, 7, 3) - 0.5) * 2 * Math.min(0.12, m.variation + 0.02) * (kind === 'wood' ? 0.45 : 1);
   const mmW = W / pxPerMm;
   const mmH = H / pxPerMm;
   for (let y = 0; y < H; y++) {
@@ -106,13 +108,17 @@ export function proceduralTile(kind: SurfaceKind, m: Material, w: number, h: num
       switch (kind) {
         case 'wood': {
           // Growth rings stretched along the plank, warped by low-frequency noise; pores as fine streaks.
-          const rings = Math.max(1, Math.round(mmH * 0.11));
-          const warp = fbmA(u, v, 2, 3, 3, seed) * 3 + fbmA(u, v, 1, 1, 2, seed + 9) * 2;
+          // Long fibres: soft bands a few millimetres across that wander along the board, fine
+          // pores on top, and faint growth lines. Low contrast throughout; strong regular lines
+          // look like corduroy from across a room.
+          const rings = Math.max(1, Math.round(mmH * 0.045));
+          const warp = fbmA(u, v, 2, 2, 3, seed) * 2.4 + fbmA(u, v, 1, 1, 2, seed + 9) * 1.6;
           const ring = Math.sin((v * rings + warp) * Math.PI);
-          const late = Math.pow(Math.abs(ring), 6);
-          const streak = fbmA(u, v, Math.max(1, Math.round(mmW / 120)), Math.max(2, Math.round(mmH / 1.5)), 2, seed + 33);
-          k = 0.92 + 0.1 * (1 - late) - 0.16 * late + (streak - 0.5) * 0.12;
-          dr = 4 * (1 - late);
+          const late = Math.pow(Math.abs(ring), 3);
+          const bands = fbmA(u, v, Math.max(1, Math.round(mmW / 500)), Math.max(3, Math.round(mmH / 7)), 4, seed + 33);
+          const pores = fbmA(u, v, Math.max(1, Math.round(mmW / 90)), Math.max(4, Math.round(mmH / 1.2)), 2, seed + 71);
+          k = 0.98 + (bands - 0.5) * 0.2 + (pores - 0.5) * 0.08 - 0.045 * late;
+          dr = 3 * (1 - late);
           break;
         }
         case 'marble': {

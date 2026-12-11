@@ -44,7 +44,14 @@ export function Inspector() {
       {sel?.type === 'feature' && project.features[sel.id] && <FeatureProps id={sel.id} />}
       {sel?.type === 'treatment' && project.treatments[sel.id] && <TreatmentProps id={sel.id} />}
       {sel?.type === 'builtin' && project.builtins?.[sel.id] && <BuiltinProps b={project.builtins[sel.id]} />}
-      {sel.type !== 'surface' && (
+      {sel?.type === 'skirting' && project.rooms[sel.id] && (
+        <>
+          {/* Clicking a skirting board in 3D opens its own settings: height, thickness, profile, finish. */}
+          <h3>{project.rooms[sel.id].name} skirting</h3>
+          <SkirtingEditor roomId={sel.id} />
+        </>
+      )}
+      {sel.type !== 'surface' && sel.type !== 'skirting' && (
         <button className="danger" onClick={() => { deleteSelection(sel); ui.select(null); }}>Delete</button>
       )}
     </div>

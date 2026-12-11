@@ -6,6 +6,13 @@ import type { StripLight } from '../geometry/custom3d';
 
 const M = 0.001;
 
+/**
+ * Things on this layer are drawn in the view but left out of the room probe: the glowing faces of
+ * light fittings (their light is already in the scene as a real light; the probe counting the glow
+ * as well would light the room twice) and editing overlays such as the selection box.
+ */
+export const LAYER_VIEW_ONLY = 1;
+
 /** Luminous intensity (cd) of a source emitting `lumens` uniformly into a cone of full angle `beamDeg`. */
 export function candelaFromLumens(lumens: number, beamDeg: number): number {
   const half = Math.min(179.9, beamDeg) * 0.5 * (Math.PI / 180);
@@ -38,13 +45,16 @@ export function buildLights(
     holder.position.set(l.position.x * M, h, l.position.y * M);
     // Visible fitting (emissive disc) so the source shows in renders.
     const r = Math.max(0.02, (l.size * M) / 2);
-    const emissiveStrength = flux > 0 ? 6 : 0;
+    // The lit face at its real luminance, L = flux / (pi * area), so it reads as a light source
+    // (it is far brighter than the wall it sits in) and blooms a little; off, it is a plain disc.
+    const emissiveStrength = flux > 0 ? Math.min(60000, flux / (Math.PI * Math.PI * r * r)) : 0;
     const fitting = new THREE.Mesh(
       new THREE.CylinderGeometry(r, r, 0.01, 24),
       new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: color, emissiveIntensity: emissiveStrength, roughness: 0.4 }),
     );
     fitting.position.y = l.kind === 'pendant' ? 0 : 0.008;
     fitting.userData.lightId = l.id;
+    fitting.layers.set(LAYER_VIEW_ONLY);
     holder.add(fitting);
     if (flux > 0) {
       if (l.kind === 'downlight' || l.kind === 'spot' || l.kind === 'track') {
@@ -55,9 +65,10 @@ export function buildLights(
         holder.add(s, s.target);
         if (shadows < maxShadows) {
           s.castShadow = true;
-          s.shadow.mapSize.set(512, 512);
+          // A sharper map with a tighter blur: a wide blur on a coarse map shows as grain on the walls.
+          s.shadow.mapSize.set(1024, 1024);
           s.shadow.bias = -0.0005;
-          s.shadow.radius = 4;
+          s.shadow.radius = 1.5;
           shadows++;
         }
       } else {
@@ -151,7 +162,7 @@ export function sunState(d: Daylight, wbK = WB_NEUTRAL): SunState {
 }
 
 /** Degree of chromatic adaptation (0 = none, camera at D65; 1 = full, everything neutral). */
-const ADAPTATION = 0.65;
+const ADAPTATION = 0.85;
 
 /**
  * The white point the view is balanced to. 'auto' models partial chromatic adaptation of the eye

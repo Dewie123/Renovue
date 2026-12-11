@@ -36,7 +36,7 @@ const DEFAULTS = new Map(DEFAULT_MATERIALS.map((m) => [m.id, m]));
 let ledMat: THREE.MeshStandardMaterial | null = null;
 function led() {
   if (!ledMat) {
-    ledMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: new THREE.Color(1, 0.86, 0.66), emissiveIntensity: 4, roughness: 0.5 });
+    ledMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: new THREE.Color(1, 0.86, 0.66), emissiveIntensity: 6000, roughness: 0.5 });
     ledMat.name = 'LED strip';
   }
   return ledMat;

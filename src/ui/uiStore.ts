@@ -5,7 +5,8 @@ import { applyTheme, storedTheme, type Theme } from './theme';
 export type Tool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'opening' | 'light' | 'electrical' | 'measure' | 'roomLabel' | 'builtin';
 
 export interface Selection {
-  type: 'wall' | 'opening' | 'room' | 'light' | 'surface' | 'electrical' | 'object' | 'feature' | 'treatment' | 'builtin';
+  type: 'wall' | 'opening' | 'room' | 'light' | 'surface' | 'electrical' | 'object' | 'feature' | 'treatment' | 'builtin' | 'skirting';
+  /** For 'skirting': the id of the room whose skirting it is. */
   id: string;
   /** For surfaces: the surface key. */
   key?: string;

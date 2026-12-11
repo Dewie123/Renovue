@@ -6,8 +6,14 @@ import { ceilingHeightAt, stripLights } from '../geometry/custom3d';
 import type { Project, Vec2 } from '../model/types';
 import { buildScene, setOverlayExposure, type BuiltScene, type SurfaceInfo } from '../geometry/build3d';
 import { roomOnSide } from '../geometry/plan';
-import { activeSun, autoEv100, buildLights, estimateIndoorLux, exposureFromEv, whiteBalanceK } from './lighting';
+import { activeSun, autoEv100, buildLights, estimateIndoorLux, exposureFromEv, LAYER_VIEW_ONLY, whiteBalanceK } from './lighting';
+import { pointInPolygon } from '../geometry/vec';
+import { castGains, exposureFromMetering, RoomProbe } from './probe';
+import { createSky } from './sky';
+import { autoQualityTier, effectiveTier, FRAME_BUDGET_MS, lowerTier, qualitySetting, setAutoTier, subscribeQuality } from './quality';
 import { SG } from '../model/presets';
+import { pmremTexture, saturation } from 'three/tsl';
+import { createLivePipeline, type LivePipeline, type QualityTier } from './pipeline';
 
 // Linearly transformed cosines for rectangular area lights (LED strips in coves).
 THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());
@@ -53,6 +59,16 @@ export interface ViewportStats {
   backend: string;
 }
 
+/** Diagnostic switches (localStorage 'renovue.fx'), to find what a slow or wrong picture comes from. */
+const DIAG: { noProbe?: boolean; noPipeline?: boolean; noEnv?: boolean; noPrime?: boolean } = (() => {
+  try { return JSON.parse(localStorage.getItem('renovue.fx') ?? '{}'); } catch { return {}; }
+})();
+
+/** EV100 that gives a renderer exposure multiplier (the inverse of exposureFromEv). */
+function evFromExposure(exposure: number) {
+  return Math.log2(1 / (1.2 * Math.max(1e-9, exposure)));
+}
+
 let changeFill: THREE.MeshBasicMaterial | null = null;
 /** Shared see-through amber for version-history change marks. */
 function changeFillMat() {
@@ -62,6 +78,8 @@ function changeFillMat() {
 }
 
 export class Viewport {
+  /** Every viewport now alive (the main view and any compare panes), for diagnostics and tests. */
+  static readonly live = new Set<Viewport>();
   readonly renderer: THREE.WebGPURenderer;
   readonly scene = new THREE.Scene();
   readonly persp: THREE.PerspectiveCamera;
@@ -86,6 +104,35 @@ export class Viewport {
   private changeMatch: ((info: SurfaceInfo) => boolean) | null = null;
   private changeMarks: THREE.Group | null = null;
   private needsRender = true;
+  /** Post-processing for the perspective camera; null on the low tier, WebGL2 and before init. */
+  private pipeline: LivePipeline | null = null;
+  /** The same for the parallel camera: scene, glow and white balance, no bounce effects. */
+  private pipelineOrtho: LivePipeline | null = null;
+  private tier: QualityTier = effectiveTier();
+  private unsubscribeQuality: () => void;
+  /**
+   * The main view sets this: once its first home has settled it times a few frames and, on
+   * 'auto', steps the quality down until the view is smooth. Compare panes just follow.
+   */
+  tunesQuality = false;
+  private tuned = false;
+  /** Frames still to draw so the temporal effects settle after the last change. */
+  private settle = 0;
+  /** The room probe: bounce light, reflections and the light meter (see probe.ts). */
+  private probe = new RoomProbe();
+  /** Probe rounds still to take; each adds one more bounce of light. */
+  private probeRounds = 0;
+  private probeRoom = '';
+  private roomSeeds = new Map<string, Vec2>();
+  private autoExposure = true;
+  /** Off when the project fixes the camera's white point: warm lamps are then meant to look warm. */
+  private autoWhite = true;
+  /** Exposure from the last probe reading, kept across rebuilds so the picture does not flash. */
+  private metered: number | null = null;
+  private meterSeq = 0;
+  private gains: [number, number, number] = [1, 1, 1];
+  private lastCast: [number, number, number] = [1, 1, 1];
+  private sky = createSky();
   private ro: ResizeObserver;
   /** Keyboard walking (W A S D). Off for the follower panes of the compare view. */
   acceptKeys = true;
@@ -127,7 +174,10 @@ export class Viewport {
     this.setMouseScheme('cad');
 
     // No scene background: sunlight and sky light still enter through the windows.
-    this.scene.background = null;
+    (this.scene as any).backgroundNode = this.sky.node;
+    if (!DIAG.noEnv) this.setEnvironment();
+    this.persp.layers.enable(LAYER_VIEW_ONLY);
+    this.ortho.layers.enable(LAYER_VIEW_ONLY);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004;
@@ -140,6 +190,8 @@ export class Viewport {
       const backend = (this.renderer.backend as any)?.isWebGPUBackend ? 'WebGPU' : 'WebGL2 (fallback)';
       this.stats.backend = backend;
       this.resize();
+      this.rebuildPipeline();
+      this.prime();
       this.renderer.setAnimationLoop(() => this.tick());
     });
 
@@ -148,6 +200,122 @@ export class Viewport {
     window.addEventListener('keydown', this.onKey);
     window.addEventListener('keyup', this.onKey);
     this.controls.addEventListener('update', () => (this.needsRender = true));
+    this.unsubscribeQuality = subscribeQuality(() => this.setQuality(effectiveTier()));
+    Viewport.live.add(this);
+  }
+
+  /** 'Auto' quality: time the settled view and step down while it is too slow for this machine. */
+  private async tuneQuality() {
+    for (let guard = 0; guard < 3; guard++) {
+      if (this.disposed || qualitySetting() !== 'auto' || this.camera !== this.persp) return;
+      const ms = await this.measureFrameMs(12);
+      const next = lowerTier(autoQualityTier());
+      if (ms <= FRAME_BUDGET_MS || !next) return;
+      setAutoTier(next); // every viewport follows through its subscription
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  }
+
+  /**
+   * Light every surface by the room probe, at reduced saturation. Light that has bounced off an
+   * oak floor is orange, and physically a white ceiling above it turns tan; the eye discounts most
+   * of that, and renderers for interiors expose it as "GI saturation" for the same reason.
+   */
+  private setEnvironment() {
+    (this.scene as any).environmentNode = saturation(pmremTexture(this.probe.texture), 0.55);
+  }
+
+  /**
+   * Draw one throwaway frame of a stand-in scene (a box under one light of each kind) before the
+   * home is first drawn.
+   *
+   * Why: three.js lays out a shader's shared uniforms in the order its nodes are first met, and
+   * with the room probe lighting the scene that order came out differently for the very first
+   * build than for every later one. The first edit after opening a home therefore produced shaders
+   * that differed from the originals by one line, all of which were compiled again: a freeze of
+   * four to six seconds, and the same again for every pane of the compare view. Meeting the nodes
+   * once here puts the first real build in the same state as all later ones (measured: 28 shaders
+   * recompiled on the first edit without this, none with it).
+   */
+  private prime() {
+    if (DIAG.noPrime) return;
+    const hidden: THREE.Object3D[] = [];
+    for (const o of this.scene.children) if (o.visible && o !== this.bounce) { o.visible = false; hidden.push(o); }
+    const g = new THREE.Group();
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshPhysicalMaterial({ color: 0x888888 }));
+    m.castShadow = m.receiveShadow = true;
+    const s = new THREE.SpotLight(0xffffff, 10); s.position.set(0, 3, 0); s.castShadow = true;
+    const p = new THREE.PointLight(0xffffff, 10); p.position.set(1, 3, 0); p.castShadow = true;
+    const r = new THREE.RectAreaLight(0xffffff, 10, 1, 0.1); r.position.set(0, 2, 1);
+    g.add(m, s, s.target, p, r);
+    this.scene.add(g);
+    try { this.draw(); } catch (e) { console.warn('Primer frame failed; the first edit may stall.', e); }
+    this.scene.remove(g);
+    m.geometry.dispose(); (m.material as THREE.Material).dispose();
+    for (const o of hidden) o.visible = true;
+  }
+
+  /** (Re)create the post-processing chain for the current quality tier. */
+  private rebuildPipeline() {
+    this.pipeline?.dispose();
+    this.pipeline = null;
+    this.pipelineOrtho?.dispose();
+    this.pipelineOrtho = null;
+    const webgpu = !!(this.renderer.backend as any)?.isWebGPUBackend;
+    if (webgpu && !this.disposed && !DIAG.noPipeline) {
+      try {
+        this.pipeline = createLivePipeline(this.renderer, this.scene, this.persp, this.tier);
+        this.pipelineOrtho = createLivePipeline(this.renderer, this.scene, this.ortho, this.tier);
+        for (const p of [this.pipeline, this.pipelineOrtho]) {
+          p.setExposure(this.renderer.toneMappingExposure);
+          p.setGains(this.gains);
+        }
+      } catch (e) {
+        console.warn('Live view effects unavailable; drawing without them.', e);
+        this.pipeline = null;
+        this.pipelineOrtho = null;
+      }
+    }
+    this.needsRender = true;
+  }
+
+  setQuality(tier: QualityTier) {
+    if (tier === this.tier) return;
+    this.tier = tier;
+    if (this.stats.backend) this.rebuildPipeline();
+  }
+
+  getQuality() {
+    return this.tier;
+  }
+
+  /**
+   * Average time to draw one frame of the current view, in milliseconds, waiting for the GPU to
+   * finish each one. Used to pick a quality tier the machine can hold.
+   */
+  async measureFrameMs(frames = 20): Promise<number> {
+    await this.ready;
+    const device = (this.renderer.backend as any)?.device as { queue?: { onSubmittedWorkDone?: () => Promise<void> } } | undefined;
+    const done = async () => { if (device?.queue?.onSubmittedWorkDone) await device.queue.onSubmittedWorkDone(); };
+    for (let i = 0; i < 4; i++) this.draw(); // warm up: compile pipelines, fill histories
+    await done();
+    // The median, so one stall (a texture finishing, the garbage collector) does not count.
+    const times: number[] = [];
+    for (let i = 0; i < frames; i++) {
+      const t0 = performance.now();
+      this.draw();
+      await done();
+      times.push(performance.now() - t0);
+    }
+    times.sort((a, b) => a - b);
+    return times[Math.floor(times.length / 2)];
+  }
+
+  /** One frame, through the pipeline of the camera in use (drawn directly only without WebGPU). */
+  private draw() {
+    const p = this.camera === this.persp ? this.pipeline : this.pipelineOrtho;
+    if (p) p.render();
+    else this.renderer.render(this.scene, this.camera);
   }
 
   whenReady() {
@@ -295,7 +463,9 @@ export class Viewport {
    */
   capture(maxW = 360): string | null {
     try {
-      this.renderer.render(this.scene, this.camera);
+      // A few frames, so the temporal effects have something to average.
+      const n = this.pipeline && this.camera === this.persp ? 8 : 1;
+      for (let i = 0; i < n; i++) this.draw();
       const src = this.renderer.domElement;
       // A centred 16:10 crop, so thumbnails share one shape whatever the pane's proportions.
       const aspect = 16 / 10;
@@ -337,7 +507,11 @@ export class Viewport {
   private applyEv(ev: number) {
     this.stats.ev100 = ev;
     this.renderer.toneMappingExposure = exposureFromEv(ev);
+    // The surroundings never go fully black on screen, whatever the exposure.
+    this.sky.setFloor(0.035 / this.renderer.toneMappingExposure);
     setOverlayExposure(this.renderer.toneMappingExposure);
+    this.pipeline?.setExposure(this.renderer.toneMappingExposure);
+    this.pipelineOrtho?.setExposure(this.renderer.toneMappingExposure);
     this.needsRender = true;
   }
 
@@ -355,7 +529,11 @@ export class Viewport {
       this.shadowProxy.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
       this.shadowProxy = null;
     }
-    this.building = buildScene(project, { ...opts, onTextureReady: () => (this.needsRender = true) });
+    this.building = buildScene(project, {
+      ...opts,
+      // Finishes arrive a moment after the geometry; the probe must see them too.
+      onTextureReady: () => { this.needsRender = true; this.probeRounds = Math.max(this.probeRounds, 2); },
+    });
     this.scene.add(this.building.group);
     if (this.changeMatch) this.applyChangeMarks();
     // When ceilings are hidden or walls cut away for viewing, light must still behave as in the real,
@@ -367,11 +545,12 @@ export class Viewport {
         if (!m.isMesh) return;
         const info = m.userData.surface as SurfaceInfo | undefined;
         const keep = info && (info.kind === 'ceiling' || (opts.cutHeight !== undefined && (info.kind === 'wall' || info.kind === 'reveal')));
+        // Kept so the room probe can see the home closed (see takeProbe).
+        m.userData = { real: { material: m.material, cast: m.castShadow, receive: m.receiveShadow, visible: m.visible }, keep: !!keep };
         m.material = shadowOnlyMaterial;
         m.castShadow = !!keep;
         m.receiveShadow = false;
         m.visible = !!keep;
-        m.userData = {};
       });
       this.shadowProxy = full.group;
       this.scene.add(full.group);
@@ -391,7 +570,7 @@ export class Viewport {
     // shadow/comparison samplers all share it; measured: 6 non-shadow samplers + 10 shadows fit.
     // Priority: sun, then window skylights (they stop daylight leaking through walls), then the
     // light fittings. Lights beyond the budget still light the room, just without shadows.
-    const SHADOW_BUDGET = 10;
+    const SHADOW_BUDGET = 9; // one sampler now goes to the room probe
     const sunShadow = !!sun && sun.direct > 0;
     const windowShadowCap = Math.max(0, SHADOW_BUDGET - (sunShadow ? 1 : 0));
     const exteriorWindows = sun && sun.diffuse > 5 ? this.countExteriorWindows(roomOutlines) : 0;
@@ -420,7 +599,12 @@ export class Viewport {
     this.stats.indoorLux = lux;
     // Ambient light approximates inter-reflected light: about ρ_avg of the average illuminance.
     // (three.js ambient intensity is irradiance in lux; diffuse radiance = albedo · E / π.)
-    this.bounce.intensity = lux * 0.5 * env.realtimeBounce;
+    // The room probe supplies the bounce light; the flat ambient term stays only as the fallback
+    // for a renderer that could not take a probe.
+    this.bounce.intensity = this.probeWorks ? 0 : lux * 0.5 * env.realtimeBounce;
+    this.roomSeeds.clear();
+    for (const r of rooms) this.roomSeeds.set(r.id, r.seed);
+    this.probeRounds = 4;
 
     // Skylight through each window: a wide, soft, shadowed source just inside the glass, so it
     // lights the room it faces and nothing behind walls. Its flux = area × transmittance × E_vertical.
@@ -464,8 +648,16 @@ export class Viewport {
       this.windowLights = g;
       this.scene.add(g);
     }
-    const ev = env.exposureMode === 'auto' ? autoEv100(lux) : env.ev100;
+    this.autoExposure = env.exposureMode === 'auto';
+    this.autoWhite = env.whiteBalance === 'auto';
+    this.gains = this.autoWhite ? this.lastCast : [1, 1, 1];
+    this.pipeline?.setGains(this.gains);
+    this.pipelineOrtho?.setGains(this.gains);
+    // Auto: the probe's reading once there is one; the estimate from the fittings until then.
+    const ev = this.autoExposure ? (this.metered !== null ? evFromExposure(this.metered) : autoEv100(lux)) : env.ev100;
     this.applyEv(ev);
+    // Night outside (daylight is off): a faint blue sky glow over dark ground.
+    this.sky.set(new THREE.Color(0.02, 0.03, 0.06), new THREE.Color(0.05, 0.05, 0.07), new THREE.Color(0.02, 0.02, 0.02));
     this.renderer.toneMapping = env.toneMapping === 'agx' ? THREE.AgXToneMapping : env.toneMapping === 'aces' ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
     this.needsRender = true;
   }
@@ -480,6 +672,7 @@ export class Viewport {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     const ray = new THREE.Raycaster();
+    ray.layers.enable(LAYER_VIEW_ONLY);
     ray.setFromCamera(ndc, this.camera);
     const targets: THREE.Object3D[] = [this.building.group];
     if (this.lights) targets.push(this.lights);
@@ -525,9 +718,11 @@ export class Viewport {
         const fill = new THREE.Mesh(new THREE.BoxGeometry(sz.x, sz.y, sz.z), changeFillMat());
         bb.getCenter(fill.position);
         fill.renderOrder = 10;
+        fill.layers.set(LAYER_VIEW_ONLY);
         g.add(fill);
         const edges = new THREE.BoxHelper(o, 0xffb020);
         (edges.material as THREE.LineBasicMaterial).toneMapped = false;
+        edges.layers.set(LAYER_VIEW_ONLY);
         g.add(edges);
       });
       this.changeMarks = g;
@@ -544,6 +739,7 @@ export class Viewport {
     }
     if (object) {
       this.selectionHelper = new THREE.BoxHelper(object, 0x3b82f6);
+      this.selectionHelper.layers.set(LAYER_VIEW_ONLY);
       this.scene.add(this.selectionHelper);
     }
     this.needsRender = true;
@@ -567,9 +763,97 @@ export class Viewport {
       this.fpsTime = 0;
       this.onStats?.({ ...this.stats });
     }
+    this.takeProbe();
     if (moved || this.needsRender) {
       this.needsRender = false;
-      this.renderer.render(this.scene, this.camera);
+      this.settle = this.pipeline && this.camera === this.persp ? this.pipeline.settleFrames : 0;
+      this.draw();
+    } else if (this.settle > 0) {
+      // Nothing changed, but the temporal effects are still converging on the still picture.
+      this.settle--;
+      this.draw();
+    }
+  }
+
+  private probeWorks = !DIAG.noProbe;
+
+  /** The room the camera is in; failing that the one it looks at; failing that the largest. */
+  private cameraRoom(): string {
+    const outlines = this.building?.roomOutlines;
+    if (!outlines || !outlines.size) return '';
+    const t = new THREE.Vector3();
+    this.controls.getTarget(t);
+    for (const p of [this.camera.position, t]) {
+      const q = { x: p.x * 1000, y: p.z * 1000 };
+      for (const [id, o] of outlines) if (pointInPolygon(q, o.centre)) return id;
+    }
+    let best = '';
+    let area = -1;
+    for (const [id, o] of outlines) if (o.areaM2 > area) { area = o.areaM2; best = id; }
+    return best;
+  }
+
+  /**
+   * Take the room probe when the scene or the camera's room has changed. One round per frame; each
+   * round sees the previous one as its surroundings, which adds a bounce of light.
+   */
+  private takeProbe() {
+    if (!this.probeWorks || !this.building) return;
+    const room = this.cameraRoom();
+    if (room !== this.probeRoom) {
+      this.probeRoom = room;
+      this.probeRounds = Math.max(this.probeRounds, 3);
+    }
+    if (this.probeRounds <= 0) return;
+    this.probeRounds--;
+    const seed = this.roomSeeds.get(room);
+    const outline = this.building.roomOutlines.get(room);
+    const at = new THREE.Vector3(4.5, 1.4, 3.5);
+    if (seed) at.set(seed.x / 1000, 1.4, seed.y / 1000);
+    else if (outline) at.set(outline.centre[0].x / 1000, 1.4, outline.centre[0].y / 1000);
+    // With ceilings hidden or walls cut, the probe must still see the closed home, or the sky
+    // would pour in from above: show the full-height copy in its real finishes for the shot.
+    const proxy = this.shadowProxy;
+    const swap = (on: boolean) => {
+      if (!proxy) return;
+      this.building!.group.visible = !on;
+      proxy.traverse((o) => {
+        const m = o as THREE.Mesh;
+        const real = m.userData.real;
+        if (!m.isMesh || !real) return;
+        m.material = on ? real.material : shadowOnlyMaterial;
+        m.castShadow = on ? real.cast : m.userData.keep;
+        m.receiveShadow = on ? real.receive : false;
+        m.visible = on ? real.visible : m.userData.keep;
+      });
+    };
+    try {
+      swap(true);
+      this.probe.update(this.renderer, this.scene, at, this.pipeline?.probeScene ?? null);
+    } catch (e) {
+      console.warn('Room probe unavailable; using flat ambient light.', e);
+      this.probeWorks = false;
+      (this.scene as any).environmentNode = null;
+    } finally {
+      swap(false);
+    }
+    this.needsRender = true;
+    if (this.probeRounds === 0 && this.probeWorks) {
+      const seq = ++this.meterSeq;
+      void this.probe.meter(this.renderer).then((m) => {
+        if (!m || seq !== this.meterSeq || this.disposed) return;
+        this.metered = exposureFromMetering(m);
+        this.lastCast = castGains(m);
+        this.gains = this.autoWhite ? this.lastCast : [1, 1, 1];
+        this.pipeline?.setGains(this.gains);
+        this.pipelineOrtho?.setGains(this.gains);
+        this.needsRender = true;
+        if (this.tunesQuality && !this.tuned) {
+          this.tuned = true;
+          setTimeout(() => void this.tuneQuality(), 2500);
+        }
+        if (this.autoExposure) this.applyEv(evFromExposure(this.metered));
+      });
     }
   }
 
@@ -610,11 +894,18 @@ export class Viewport {
 
   dispose() {
     this.disposed = true;
+    Viewport.live.delete(this);
+    this.unsubscribeQuality();
     this.ro.disconnect();
     this.renderer.setAnimationLoop(null);
     window.removeEventListener('keydown', this.onKey);
     window.removeEventListener('keyup', this.onKey);
     this.controls.dispose();
+    this.pipeline?.dispose();
+    this.pipeline = null;
+    this.pipelineOrtho?.dispose();
+    this.pipelineOrtho = null;
+    this.probe.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

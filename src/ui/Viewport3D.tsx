@@ -42,6 +42,7 @@ export function Viewport3D() {
     }
     vp.current = v;
     shared = v;
+    v.tunesQuality = true;
     v.onStats = setStats;
     v.whenReady().catch((e) => setError(String(e)));
     return () => {
@@ -113,7 +114,7 @@ export function Viewport3D() {
     else if (info.kind === 'electrical') select({ type: 'electrical', id: info.id });
     else if (info.kind === 'feature') select({ type: 'feature', id: info.id });
     else if (info.kind === 'treatment') select({ type: 'treatment', id: info.id });
-    else if (info.kind === 'skirting') select({ type: 'room', id: info.id });
+    else if (info.kind === 'skirting') select({ type: 'skirting', id: info.id });
     else if (info.key.startsWith('ceiling:')) {
       const c = useProject.getState().project.ceilings[info.id];
       if (c) select({ type: 'room', id: c.roomId });

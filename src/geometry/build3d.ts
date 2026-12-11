@@ -237,8 +237,11 @@ function buildOpening(project: Project, ws: WallSolved, o: Opening): THREE.Group
   g.position.copy(P(centre, o.sill));
   // Local frame: x along the wall, z along the wall normal (towards L side), y up.
   g.rotation.y = -Math.atan2(ws.dir.y, ws.dir.x);
-  const frameMat = getMaterial(project.materials[o.frameMaterialId ?? DEFAULT_SURFACES.frame]);
   const leafMat = getMaterial(project.materials[o.leafMaterialId ?? DEFAULT_SURFACES.doorLeaf]);
+  // A door's frame is joinery and takes the leaf's finish unless one was chosen; a window's is metal.
+  const frameMat = o.kind === 'door' && !o.frameMaterialId
+    ? leafMat
+    : getMaterial(project.materials[o.frameMaterialId ?? DEFAULT_SURFACES.frame]);
   const W = o.width * M;
   const H = o.height * M;
   const T = w.thickness * M;
@@ -252,10 +255,20 @@ function buildOpening(project: Project, ws: WallSolved, o: Opening): THREE.Group
   } else if (o.kind === 'door') {
     const f = 0.04;
     const depth = Math.min(T, 0.12) + 0.01;
-    // Architrave-less frame.
+    // Frame lining the opening.
     g.add(tag(at(box(f, H, depth, frameMat), -W / 2 + f / 2, H / 2, 0)));
     g.add(tag(at(box(f, H, depth, frameMat), W / 2 - f / 2, H / 2, 0)));
     g.add(tag(at(box(W, f, depth, frameMat), 0, H - f / 2, 0)));
+    // Architrave: the flat trim on each face of the wall that covers the joint between frame and
+    // plaster. Without it a doorway reads as a hole cut in a box.
+    const aw = 0.06;
+    const ad = 0.012;
+    for (const side of [1, -1]) {
+      const z = side * (T / 2 + ad / 2);
+      g.add(tag(at(box(aw, H + aw, ad, frameMat), -W / 2 - aw / 2 + 0.005, (H + aw) / 2, z)));
+      g.add(tag(at(box(aw, H + aw, ad, frameMat), W / 2 + aw / 2 - 0.005, (H + aw) / 2, z)));
+      g.add(tag(at(box(W - 0.01, aw, ad, frameMat), 0, H + aw / 2, z)));
+    }
     const leafW = W - 2 * f;
     const leafH = H - f - 0.01;
     const lt = 0.04;

@@ -9,6 +9,7 @@ import type { Ceiling, Opening, Project, Vec2, WallFeature, WindowTreatment } fr
 import { offsetInwards, roomOnSide, type RoomOutline, type WallSolved } from './plan';
 import { add, dist, dot, mul, norm, perp, pointInPolygon, polygonArea, sub } from './vec';
 import { MeshBuilder } from './meshBuilder';
+import { skirtingProfile } from './skirtingProfile';
 
 const M = 0.001;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -404,7 +405,6 @@ export function buildSkirting(ctx: CustomContext, group: THREE.Group) {
     const b = new MeshBuilder();
     const n = o.inner.length;
     const y0 = room.floorOffset;
-    const y1 = room.floorOffset + sk.height;
     const d = Math.max(5, sk.depth);
     for (let i = 0; i < n; i++) {
       const p0 = o.inner[i];
@@ -424,15 +424,30 @@ export function buildSkirting(ctx: CustomContext, group: THREE.Group) {
       for (const [t0, t1] of subtractIntervals(0, L, cuts)) {
         const a = add(p0, mul(e, t0));
         const bb = add(p0, mul(e, t1));
-        const af = add(a, mul(inward, d));
-        const bf = add(bb, mul(inward, d));
         const V = (p: Vec2, y: number) => new THREE.Vector3(p.x * M, y * M, p.y * M);
-        const nF = new THREE.Vector3(inward.x, 0, inward.y);
-        b.quad([V(af, y0), V(bf, y0), V(bf, y1), V(af, y1)], nF, [[t0 * M, y0 * M], [t1 * M, y0 * M], [t1 * M, y1 * M], [t0 * M, y1 * M]]);
-        b.quad([V(a, y1), V(bb, y1), V(bf, y1), V(af, y1)], UP, [[t0 * M, 0], [t1 * M, 0], [t1 * M, d * M], [t0 * M, d * M]]);
+        // The face is swept along the wall as a profile: points (distance out from the wall, height).
+        const prof = skirtingProfile(sk.profile ?? 'flat', d, sk.height);
+        let run = 0;
+        for (let k = 0; k + 1 < prof.length; k++) {
+          const [o0, h0] = prof[k];
+          const [o1, h1] = prof[k + 1];
+          const seg = Math.hypot(o1 - o0, h1 - h0);
+          if (seg < 1e-6) continue;
+          // Outward normal of this strip: the profile runs up the face, so it is its left-hand side.
+          const no = (h1 - h0) / seg;
+          const nu = -(o1 - o0) / seg;
+          const nrm = new THREE.Vector3(inward.x * no, nu, inward.y * no);
+          const q = (t: Vec2, o: number, h: number) => V(add(t, mul(inward, o)), y0 + h);
+          b.quad([q(a, o0, h0), q(bb, o0, h0), q(bb, o1, h1), q(a, o1, h1)], nrm,
+            [[t0 * M, run * M], [t1 * M, run * M], [t1 * M, (run + seg) * M], [t0 * M, (run + seg) * M]]);
+          run += seg;
+        }
         const nE = new THREE.Vector3(-e.x, 0, -e.y);
-        b.quad([V(a, y0), V(af, y0), V(af, y1), V(a, y1)], nE, [[0, 0], [d * M, 0], [d * M, sk.height * M], [0, sk.height * M]]);
-        b.quad([V(bb, y0), V(bf, y0), V(bf, y1), V(bb, y1)], nE.clone().negate(), [[0, 0], [d * M, 0], [d * M, sk.height * M], [0, sk.height * M]]);
+        // End caps in the shape of the profile (seen where a board stops at a doorway).
+        const outline: [number, number][] = [[0, 0], ...prof];
+        for (const [end, nrm] of [[a, nE], [bb, nE.clone().negate()]] as const) {
+          b.polygon(outline, [], (o, h) => V(add(end, mul(inward, o)), y0 + h), nrm, (o, h) => [o * M, h * M]);
+        }
       }
     }
     if (b.empty()) continue;

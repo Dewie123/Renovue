@@ -73,8 +73,12 @@ export const Room = z.object({
   /** Height of the finished floor above the level datum (step-downs in wet areas are negative). */
   floorOffset: z.number().default(0),
   /** Skirting along the walls (gaps left at doors and openings). Height 0 = none. */
-  skirting: z.object({ height: z.number().min(0), depth: z.number().min(0), materialId: z.string() })
-    .default({ height: 80, depth: 12, materialId: 'skirting-white' }),
+  skirting: z.object({
+    height: z.number().min(0), depth: z.number().min(0), materialId: z.string(),
+    /** Shape of the top edge: square, a 45° bevel, a rounded-over top, or a stepped classic moulding. */
+    profile: z.enum(['flat', 'bevel', 'round', 'classic']).default('flat'),
+  })
+    .default({ height: 80, depth: 12, materialId: 'skirting-white', profile: 'flat' }),
 });
 export type Room = z.infer<typeof Room>;
 
@@ -191,6 +195,7 @@ export const Environment = z.object({
    */
   whiteBalance: z.union([z.literal('auto'), z.number().min(2000).max(10000)]).default('auto'),
   /** Approximate indirect light in the real-time view (the path tracer is always physically based). */
+  /** No longer used on WebGPU (the room probe measures bounce light); kept so old files open, and as the strength of the flat fallback. */
   realtimeBounce: z.number().min(0).max(1),
 });
 export type Environment = z.infer<typeof Environment>;

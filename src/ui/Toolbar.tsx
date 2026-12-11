@@ -3,7 +3,8 @@ import { deleteSelection } from '../model/commands';
 import { useUI } from './uiStore';
 import { getViewport } from './Viewport3D';
 import { newProject, openPath, openProject, refreshRecent, saveProject, useRecent } from './fileio';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { autoQualityTier, qualitySetting, setQualitySetting, subscribeQuality, TIER_LABEL } from '../render/quality';
 import { ExportDialog } from './ExportDialog';
 import { AboutDialog } from './AboutDialog';
 import { checkForUpdates, installUpdate, useAppInfo } from './updates';
@@ -19,6 +20,9 @@ type MenuDef = { id: string; label: string; items: Item[] };
 
 export function Toolbar() {
   const ui = useUI();
+  // Re-render when the 3D quality setting, or what Automatic settled on, changes.
+  const quality = useSyncExternalStore(subscribeQuality, qualitySetting);
+  useSyncExternalStore(subscribeQuality, autoQualityTier);
   const [exportOpen, setExportOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const { channel, updates } = useAppInfo();
@@ -114,6 +118,15 @@ export function Toolbar() {
           label: 'Developer Readouts', checked: ui.devReadouts, onClick: () => ui.set({ devReadouts: !ui.devReadouts }),
           title: 'Show the renderer, frame rate, exposure (EV) and average light level (lux) in the corner of the 3D view',
         },
+        { sep: true },
+        { heading: '3D view quality' },
+        {
+          label: quality === 'auto' ? `Automatic (${TIER_LABEL[autoQualityTier()]} on this computer)` : 'Automatic', radio: true, checked: quality === 'auto',
+          onClick: () => setQualitySetting('auto'), title: 'Measures this computer and picks the best quality that still moves smoothly',
+        },
+        { label: 'High', radio: true, checked: quality === 'high', onClick: () => setQualitySetting('high'), title: 'Bounce light, contact shadows, reflections, glow and smooth edges' },
+        { label: 'Medium', radio: true, checked: quality === 'medium', onClick: () => setQualitySetting('medium'), title: 'Contact shadows, reflections, glow and smooth edges; lighter on the graphics card' },
+        { label: 'Low', radio: true, checked: quality === 'low', onClick: () => setQualitySetting('low'), title: 'No screen effects: for older laptops' },
       ],
     },
     {

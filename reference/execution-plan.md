@@ -23,6 +23,7 @@ interior render of a living room, and the four theme images).
 | Skirting | Settings exist but only under a selected room; make skirting clickable and add profiles. |
 | Sample presets | Delete the seeded preset. Create four themed presets, each a different HDB size: Wabi-sabi Japandi 2-room, Warm Modern Vintage 3-room, Modern Organic 4-room, Contemporary Luxury 5-room. Layouts follow real HDB floor plans. |
 | Themes | Capture the feel, vibe and theme. Furniture and layout need not copy the reference images. |
+| 2D plans | Each seeded preset's 2D plan must be done properly and match its 3D view. |
 | 3D bar | No new controls on the 3D pane bar (it is sized to fit one row). New controls go in the Camera popover, menus or panels. |
 
 ## How to work
@@ -50,34 +51,34 @@ interior render of a living room, and the four theme images).
 
 The largest visible jump. Everything here helps every later stage.
 
-- [ ] 1.1 **Baseline.** Fixed camera views of the sample home (living room two ways, kitchen,
+- [x] 1.1 **Baseline.** Fixed camera views of the sample home (living room two ways, kitchen,
       bedroom, bathroom, a top view), screenshots and frame rates saved as the "before" set.
-- [ ] 1.2 **Post-processing pipeline.** Move the viewport to a render pipeline that can run
+- [x] 1.2 **Post-processing pipeline.** Move the viewport to a render pipeline that can run
       screen effects (three.js ships these for WebGPU). Must also work in the compare panes and
       for thumbnails / exports.
-- [ ] 1.3 **Ambient occlusion**: soft darkening in corners, under carpentry, where walls meet
+- [x] 1.3 **Ambient occlusion**: soft darkening in corners, under carpentry, where walls meet
       floor and ceiling.
-- [ ] 1.4 **Bounce light**: replace the single flat ambient value with screen-space indirect
+- [x] 1.4 **Bounce light**: replace the single flat ambient value with screen-space indirect
       light, so colour and brightness spread between surfaces. Keep a low flat term as a floor.
-- [ ] 1.5 **Reflections**: an environment for glossy materials plus screen-space reflections on
+- [x] 1.5 **Reflections**: an environment for glossy materials plus screen-space reflections on
       floors, glass and stone, scaled by each material's roughness.
-- [ ] 1.6 **Exposure and tone**: white paint must read as white. Re-tune auto exposure (it meters
+- [x] 1.6 **Exposure and tone**: white paint must read as white. Re-tune auto exposure (it meters
       to mid-grey today) and the default tone curve; check dark and bright schemes.
-- [ ] 1.7 **Light fittings that look lit**: glowing lamp surfaces, bloom on bright sources,
+- [x] 1.7 **Light fittings that look lit**: glowing lamp surfaces, bloom on bright sources,
       visible pools and scallops on walls from downlights.
-- [ ] 1.8 **Shadows**: softer, steadier shadows; remove obvious light leaks; make the 10-shadow
+- [x] 1.8 **Shadows**: softer, steadier shadows; remove obvious light leaks; make the 10-shadow
       budget less visible (choose which lights cast by importance to the current view).
-- [ ] 1.9 **Smooth edges**: temporal anti-aliasing so thin lines and textures stop shimmering.
-- [ ] 1.10 **Quality tiers**: High (all effects), Medium, Low (no screen-space bounce or
+- [x] 1.9 **Smooth edges**: temporal anti-aliasing so thin lines and textures stop shimmering.
+- [x] 1.10 **Quality tiers**: High (all effects), Medium, Low (no screen-space bounce or
       reflections). Chosen automatically from the graphics adapter and measured frame time, with a
       manual override in Settings.
-- [ ] 1.11 **Outside the windows**: a sky / backdrop instead of the app's checkerboard, in the
+- [x] 1.11 **Outside the windows**: a sky / backdrop instead of the app's checkerboard, in the
       live view (the transparent background stays for top-down "drawing" views if it reads better).
-- [ ] 1.12 **Skirting**: clickable in 3D and plan to open its settings; profiles (flat, bevelled,
+- [x] 1.12 **Skirting**: clickable in 3D and plan to open its settings; profiles (flat, bevelled,
       shadow gap, none); clean returns at openings and corners instead of a raw stub.
-- [ ] 1.13 **Small geometry fixes**: door frames with real depth and colour, softened edges on
+- [x] 1.13 **Small geometry fixes**: door frames with real depth and colour, softened edges on
       carpentry, anything else that the baseline screenshots show breaking the illusion.
-- [ ] 1.14 **Material pass**: plank and tile scale, colour saturation, roughness values of the
+- [x] 1.14 **Material pass**: plank and tile scale, colour saturation, roughness values of the
       default finishes so they look like their real counterparts.
 
 *Done when:* the baseline views look clearly more real side by side, whites are white, no
@@ -117,6 +118,9 @@ earlier complaint (unrealistic shadows and window light) no longer applies.
       tinted glass, paper. Fabric needs a soft sheen, not a plastic one.
 - [ ] 3.5 **Lamps are lights**: a table lamp, pendant or lantern placed from the catalogue also
       lights the room.
+- [ ] 3.5b **Plan symbols**: every furniture and decor piece has a clear symbol in the 2D plan
+      (sofa with arms and back, bed with pillows, round and rectangular tables, rugs as outlines,
+      plants, lamps), so the plan reads like a furnished drawing.
 - [ ] 3.6 **Exports**: loose furniture is left out of carpentry quantities and costs (listed
       separately if at all).
 - [ ] 3.7 Project format: migration and tests for any new fields.
@@ -154,6 +158,12 @@ embarrassment: soft bounce light, no noise, correct materials.
       feel like its reference? Compare side by side with the reference image and fix what is off
       (palette, materials, light, clutter level) before calling it done.
 - [ ] 5.7 Compare view across the four works and looks good.
+- [ ] 5.8 **2D plan check** for each preset (the owner's instruction: the plan must be done
+      properly and match the 3D view). Plan and 3D come from the same data, so check the things
+      that can still go wrong: every room named, walls closed so areas compute, doors swing the
+      right way and don't clash, windows on the right walls, furniture and carpentry symbols
+      present and not overlapping walls or each other, lights and electrical points placed
+      sensibly, dimensions legible. Screenshot each plan next to its 3D view.
 
 *Done when:* the four presets each pass the theme check in the live view, and a Render photo of
 each is good enough to show a client.
@@ -177,5 +187,36 @@ each is good enough to show a client.
 
 Add a line when a stage item lands or a decision changes.
 
+- 2026-12-12: **Stage 1 done.** What was built, and where it differs from the plan as written:
+  - 1.4 Bounce light is a **room probe** (a small cube-map picture of the room, used as the
+    scene's environment and re-taken on every change), not screen-space GI alone. Screen-space GI
+    only sees what is on screen; the probe gives the whole room's bounce and also the reflections
+    (1.5) and the light meter (1.6). SSGI stays on the High tier for contact shading and local
+    colour bleed. Bounce saturation is reduced to 0.55 (white ceilings over oak were going tan).
+  - 1.5 Reflections come from the probe. Screen-space reflections were not added: the probe
+    already reads well on stone, glass and the cooker hood, and SSR costs a lot on laptops.
+    Mirrors still do not show a true mirror image; revisit in Stage 4 (the photo render will).
+  - 1.6 Exposure is metered from the probe (bright walls placed just under white) and automatic
+    white balance removes part of the room's cast. White paint now reads white.
+  - 1.8 Shadows: fittings use 1024 px maps with a tighter blur (the wide blur showed as grain).
+    The budget is 9 (one sampler went to the probe). Sun shadows are Stage 2.
+  - 1.10 Tiers: Automatic / High / Medium / Low in Settings. Measured here at 1522×792:
+    High 11–19 ms a frame, Medium 5–9 ms, Low about 8 ms (it uses 4× MSAA instead of TRAA).
+    No laptop without a graphics card has been measured yet; Automatic steps down by itself.
+  - 1.11 Backdrop is a sky node (night values for now). The view is no longer transparent.
+  - 1.12 Skirting: click it in 3D for its own panel; four profiles; Materials applies to it.
+    Not yet clickable in the 2D plan (it has no drawn line there): do with 3.5b plan symbols.
+  - 1.13 Doors: frame in the leaf's finish plus an architrave on both faces. Edge softening on
+    carpentry was not done; fold into Stage 3 when the furniture models are built.
+  - 1.14 Wood grain reworked (no corduroy lines, half the plank-to-plank swing). Other
+    materials wait for Stage 3's material work.
+  - Two performance traps found and fixed, both documented in the README's architecture notes:
+    the probe must draw with the scene pass's outputs, and the viewport draws a primer frame.
+    Start-up stall is 4.1 s (3.6 s before this stage); edits do not stall; compare panes reach
+    60 fps about 5 s after opening.
+  - Carried forward: a 3.6 s stall at start is procedural texture generation on the main thread
+    (it was there before); move it to a worker or cache it when Stage 3 adds many materials.
+- 2026-12-12: Owner said go: execute without asking permission. Stage 1 started (baseline views
+  captured). Added the 2D plan check (5.8) and plan symbols (3.5b) at the owner's request.
 - 2026-12-12: Plan written. Theme briefs written (themes.md). No code changed yet; waiting for the
   owner's go-ahead to start stage 1.

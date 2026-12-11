@@ -91,7 +91,7 @@ function MaterialsTab() {
   const [studio, setStudio] = useState<Material | 'new' | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const ui = useUI();
-  const targetKey = sel?.type === 'surface' || (sel?.type === 'builtin' && sel.key) ? sel.key : sel?.type === 'room' ? `room:${sel.id}:floor` : undefined;
+  const targetKey = sel?.type === 'surface' || (sel?.type === 'builtin' && sel.key) ? sel.key : sel?.type === 'room' ? `room:${sel.id}:floor` : sel?.type === 'skirting' ? `room:${sel.id}:skirting` : undefined;
   const isFloor = targetKey?.endsWith(':floor');
   const current = targetKey ? surfaceMaterialId(project, targetKey) : undefined;
   const mats = Object.values(project.materials).filter((m) => !filter || m.name.toLowerCase().includes(filter.toLowerCase()));
