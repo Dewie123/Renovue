@@ -3,7 +3,8 @@ import type { Patch } from 'immer';
 import { Project } from './types';
 import { sampleProject } from './sample';
 import { useProject } from './store';
-import { applyPreset, matchingPreset } from './designPresets';
+import { openPreset } from './designPresets';
+import { activePreset } from './workspace';
 import { upgradeHistoryPatches } from './legacy';
 import { loadProjectBytes } from './renoFile';
 import { strToU8 } from 'fflate';
@@ -35,9 +36,9 @@ describe('schemes → surfaces upgrade (schema 2 → 3)', () => {
     expect(p.presets.map((x) => x.name)).toEqual(['Warm oak', 'Grey tile']);
     useProject.getState().load(p);
     // The current design is the active scheme's preset...
-    expect(matchingPreset(useProject.getState().project)?.name).toBe('Grey tile');
+    expect(activePreset(useProject.getState().project)?.name).toBe('Grey tile');
     // ...and the other scheme can be switched to.
-    applyPreset(p.presets[0].id);
+    openPreset(p.presets[0].id);
     expect(useProject.getState().project.surfaces['room:r-living:floor']).toBe('spc-oak-natural');
   });
 

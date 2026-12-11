@@ -8,7 +8,6 @@ import { buildScene, setOverlayExposure, type BuiltScene, type SurfaceInfo } fro
 import { roomOnSide } from '../geometry/plan';
 import { activeSun, autoEv100, buildLights, estimateIndoorLux, exposureFromEv, whiteBalanceK } from './lighting';
 import { SG } from '../model/presets';
-import type { AccurateQuality, AccurateRenderer, AccurateStatus } from './accurate';
 
 // Linearly transformed cosines for rectangular area lights (LED strips in coves).
 THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());
@@ -52,7 +51,6 @@ export interface ViewportStats {
   ev100: number;
   indoorLux: number;
   backend: string;
-  accurate?: AccurateStatus;
 }
 
 let changeFill: THREE.MeshBasicMaterial | null = null;
@@ -91,13 +89,6 @@ export class Viewport {
   private ro: ResizeObserver;
   /** Keyboard walking (W A S D). Off for the follower panes of the compare view. */
   acceptKeys = true;
-  private accurate: AccurateRenderer | null = null;
-  private accurateOn = false;
-  private accurateQuality: AccurateQuality = 'good';
-  /** EV100 metered from the path-traced image (auto exposure in accurate mode). */
-  private accurateEv: number | null = null;
-  private realtimeEv = 6;
-  private last: { project: Project; opts: ViewOptions } | null = null;
   stats: ViewportStats = { fps: 0, ev100: 6, indoorLux: 0, backend: '' };
   onStats?: (s: ViewportStats) => void;
   eyeHeight = SG.eyeHeight / 1000;
@@ -198,7 +189,6 @@ export class Viewport {
     this.ortho.left = -halfH * aspect;
     this.ortho.right = halfH * aspect;
     this.ortho.updateProjectionMatrix();
-    this.accurate?.resized();
     this.needsRender = true;
   }
 
@@ -344,43 +334,6 @@ export class Viewport {
     if (!smooth) this.needsRender = true;
   }
 
-  /** Rebuild the building, lights and environment from the project. */
-  /** Toggle the physically based path-traced mode (WebGPU only). */
-  async setAccurate(on: boolean) {
-    this.accurateOn = on;
-    this.needsRender = true;
-    if (!on) {
-      this.stats.accurate = undefined;
-      this.applyEv(this.realtimeEv);
-      this.onStats?.({ ...this.stats });
-      return;
-    }
-    await this.ready;
-    if (!(this.renderer.backend as any)?.isWebGPUBackend) {
-      this.stats.accurate = { stage: 'unsupported', samples: 0, message: 'Accurate mode needs WebGPU (not available in this window).' };
-      this.onStats?.({ ...this.stats });
-      return;
-    }
-    if (!this.accurate) {
-      const { AccurateRenderer } = await import('./accurate');
-      this.accurate = new AccurateRenderer(this.renderer, () => this.camera);
-      this.accurate.onStatus = (st) => {
-        if (this.accurateOn) this.stats.accurate = st;
-      };
-      this.accurate.onMeter = (ev) => {
-        this.accurateEv = ev;
-        if (this.accurateOn && this.last?.project.environment.exposureMode === 'auto') this.applyEv(ev);
-      };
-      this.accurate.setQuality(this.accurateQuality);
-    }
-    if (this.last && this.accurateOn) this.accurate.setProject(this.last.project, this.last.opts.levelId);
-  }
-
-  setAccurateQuality(q: AccurateQuality) {
-    this.accurateQuality = q;
-    this.accurate?.setQuality(q);
-  }
-
   private applyEv(ev: number) {
     this.stats.ev100 = ev;
     this.renderer.toneMappingExposure = exposureFromEv(ev);
@@ -388,17 +341,8 @@ export class Viewport {
     this.needsRender = true;
   }
 
-  isAccurate() {
-    return this.accurateOn;
-  }
-
-  isAccurateFromAbove() {
-    return this.accurateOn && !!this.accurate?.isCameraAbove();
-  }
-
+  /** Rebuild the building, lights and environment from the project. */
   update(project: Project, opts: ViewOptions) {
-    this.last = { project, opts };
-    if (this.accurateOn && this.accurate) this.accurate.setProject(project, opts.levelId);
     if (this.building) {
       this.scene.remove(this.building.group);
       this.building.group.traverse((o) => {
@@ -521,8 +465,7 @@ export class Viewport {
       this.scene.add(g);
     }
     const ev = env.exposureMode === 'auto' ? autoEv100(lux) : env.ev100;
-    this.realtimeEv = ev;
-    this.applyEv(this.accurateOn && env.exposureMode === 'auto' && this.accurateEv !== null ? this.accurateEv : ev);
+    this.applyEv(ev);
     this.renderer.toneMapping = env.toneMapping === 'agx' ? THREE.AgXToneMapping : env.toneMapping === 'aces' ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
     this.needsRender = true;
   }
@@ -624,13 +567,6 @@ export class Viewport {
       this.fpsTime = 0;
       this.onStats?.({ ...this.stats });
     }
-    if (this.accurateOn && this.accurate && this.stats.accurate?.stage !== 'unsupported') {
-      if (moved) this.accurate.cameraMoved();
-      if (this.accurate.renderSample()) {
-        this.needsRender = false;
-        return;
-      }
-    }
     if (moved || this.needsRender) {
       this.needsRender = false;
       this.renderer.render(this.scene, this.camera);
@@ -679,7 +615,6 @@ export class Viewport {
     window.removeEventListener('keydown', this.onKey);
     window.removeEventListener('keyup', this.onKey);
     this.controls.dispose();
-    this.accurate?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

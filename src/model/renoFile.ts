@@ -13,6 +13,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { Project } from './types';
 import { planSvg } from '../export/planSvg';
+import { syncActive } from './workspace';
 import { compact, type HistoryFile, type TimelineEntry } from './history';
 import { activeSchemeIndex, hasSchemes, upgradeHistoryPatches } from './legacy';
 
@@ -79,7 +80,9 @@ export interface PackHistory { entries: TimelineEntry[]; names: Record<string, s
  * Pack a project into .reno bytes, with its version history when given. Images (data URLs) in the
  * project and in the history become files under textures/, named by content so each is stored once.
  */
-export function packReno(project: Project, appVersion = '0', history?: PackHistory): Uint8Array {
+export function packReno(live: Project, appVersion = '0', history?: PackHistory): Uint8Array {
+  // The open preset is saved with the design as it is now (workspace.ts).
+  const project = syncActive(live);
   const files: Zippable = {};
   const toAsset = (s: string) => {
     const m = DATA_URL.exec(s);

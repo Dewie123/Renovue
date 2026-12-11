@@ -7,7 +7,7 @@ import { analyseLevel } from '../export/common';
 import { useUI } from './uiStore';
 import { MaterialTile } from './MaterialTile';
 import { MaterialStudio } from './MaterialStudio';
-import { StepMark, ToolColumn } from './ToolColumn';
+import { ToolColumn } from './ToolColumn';
 import { PresetsTab } from './PresetsTab';
 import { CarpentryTab } from './CarpentryPanel';
 
@@ -20,14 +20,14 @@ type PanelId = 'carpentry' | 'lighting' | 'materials' | 'presets';
 
 /**
  * Rail entries in the order a renovation is designed: the plan (Plan tools, above these), then
- * carpentry, lighting and finishes, then presets to keep and compare options. `step` is that
- * order; `done` says whether the project has anything for that step yet, shown as a tick.
+ * carpentry, lighting and finishes, then presets to keep and compare options. `count` puts a
+ * number badge on the button (Presets: how many presets the project has).
  */
-const PANELS: { id: PanelId; step: number; label: string; title: string; icon: string; done: (p: Project) => boolean }[] = [
-  { id: 'carpentry', step: 2, label: 'Carpentry', title: 'Carpentry & built-ins', icon: 'M4 3h16v18H4zM4 12h16M12 3v9M10 7.5h.01M14 7.5h.01M10 16.5h4M7 21v1M17 21v1', done: (p) => Object.keys(p.builtins ?? {}).length > 0 },
-  { id: 'lighting', step: 3, label: 'Lighting', title: 'Lighting: light fittings', icon: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z', done: (p) => Object.keys(p.lights).length > 0 },
-  { id: 'materials', step: 4, label: 'Materials', title: 'Materials & finishes', icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', done: (p) => Object.values(p.surfaces).some(Boolean) },
-  { id: 'presets', step: 5, label: 'Presets', title: 'Design presets: save and compare options', icon: 'M12 3 3 7.5l9 4.5 9-4.5L12 3zM3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5', done: (p) => p.presets.length > 0 },
+const PANELS: { id: PanelId; label: string; title: string; icon: string; count?: (p: Project) => number }[] = [
+  { id: 'carpentry', label: 'Carpentry', title: 'Carpentry & built-ins', icon: 'M4 3h16v18H4zM4 12h16M12 3v9M10 7.5h.01M14 7.5h.01M10 16.5h4M7 21v1M17 21v1' },
+  { id: 'lighting', label: 'Lighting', title: 'Lighting: light fittings', icon: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z' },
+  { id: 'materials', label: 'Materials', title: 'Materials & finishes', icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
+  { id: 'presets', label: 'Presets', title: 'Presets: your design options', icon: 'M12 3 3 7.5l9 4.5 9-4.5L12 3zM3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5', count: (p) => p.presets.length },
 ];
 
 function Icon({ d }: { d: string }) {
@@ -55,10 +55,10 @@ export function SidePanel() {
           <button
             key={p.id} className={`rail-btn${openId === p.id ? ' active' : ''}`}
             onClick={() => ui.set({ leftPanel: openId === p.id ? 'none' : p.id })}
-            title={openId === p.id ? `Hide ${p.label.toLowerCase()}` : `Step ${p.step}: ${p.title}`}
+            title={openId === p.id ? `Hide ${p.label.toLowerCase()}` : p.title}
             aria-pressed={openId === p.id}
           >
-            <StepMark step={p.step} done={p.done(project)} />
+            {(() => { const n = p.count?.(project) ?? 0; return n > 0 ? <span className="rail-count" aria-label={`${n} presets`}>{n}</span> : null; })()}
             <Icon d={p.icon} />
             <span>{p.label}</span>
           </button>

@@ -2,67 +2,105 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useProject } from './store';
 import { sampleProject } from './sample';
 import { assignMaterial } from './commands';
-import { applyPreset, deletePreset, designUnstored, duplicatePreset, matchingPreset, nextPresetName, savePreset, updatePreset } from './designPresets';
+import { deletePreset, duplicatePreset, newPreset, nextPresetName, openPreset, applyLayoutToPresets, keepLayoutHere, presetProject } from './designPresets';
+import { activePreset, ensureActivePreset, pendingLayoutChanges } from './workspace';
 import { loadProjectBytes, packReno } from './renoFile';
 
 const st = () => useProject.getState();
 const floorKey = () => `room:${Object.keys(st().project.rooms)[0]}:floor`;
 const floorOf = () => st().project.surfaces[floorKey()];
+const firstWall = () => Object.keys(st().project.walls)[0];
+const moveWall = (dx: number) => st().update('Move wall', (d) => { d.walls[firstWall()].a.x += dx; });
 
-describe('design presets', () => {
+describe('presets as tabs in a workspace', () => {
   beforeEach(() => st().load(sampleProject()));
 
-  it('stores the design and switches between presets', () => {
-    expect(designUnstored(st().project)).toBe(true);
-    assignMaterial(floorKey(), 'paint-white');
-    const a = savePreset('Option A');
-    assignMaterial(floorKey(), 'paint-sage');
-    expect(designUnstored(st().project)).toBe(true);
-    const b = savePreset('Option B');
-    expect(nextPresetName(st().project)).toBe('Option C');
+  it('a project always has an open preset ("Option A")', () => {
+    expect(st().project.presets.map((p) => p.name)).toEqual(['Option A']);
+    expect(activePreset(st().project)?.name).toBe('Option A');
+  });
 
-    applyPreset(a);
+  it('edits stay in the preset they were made in when switching', () => {
+    const a = st().project.activePresetId!;
+    assignMaterial(floorKey(), 'paint-white');
+    const b = newPreset('Option B');
+    expect(st().project.activePresetId).toBe(b);
+    expect(floorOf()).toBe('paint-white'); // a new option starts as a copy
+    assignMaterial(floorKey(), 'paint-sage');
+
+    openPreset(a);
     expect(floorOf()).toBe('paint-white');
-    expect(st().project.activePresetId).toBe(a);
-    expect(matchingPreset(st().project)?.id).toBe(a);
-    applyPreset(b);
-    expect(floorOf()).toBe('paint-sage');
-    // Presets and the project name survive a switch.
+    openPreset(b);
+    expect(floorOf()).toBe('paint-sage'); // kept without any "update" step
     expect(st().project.presets.map((p) => p.name)).toEqual(['Option A', 'Option B']);
     expect(st().project.name).toBe(sampleProject().name);
+    expect(nextPresetName(st().project)).toBe('Option C');
   });
 
   it('switching is one undo step', () => {
-    assignMaterial(floorKey(), 'paint-white');
-    const a = savePreset('A');
+    const a = st().project.activePresetId!;
+    newPreset('B');
     assignMaterial(floorKey(), 'paint-sage');
-    savePreset('B');
-    applyPreset(a);
-    expect(floorOf()).toBe('paint-white');
+    openPreset(a);
+    expect(floorOf()).not.toBe('paint-sage');
     st().undo();
     expect(floorOf()).toBe('paint-sage');
   });
 
-  it('update, duplicate and delete', () => {
-    const a = savePreset('A');
+  it('duplicate copies the live design; delete opens a neighbour and keeps the last one', () => {
+    const a = st().project.activePresetId!;
     assignMaterial(floorKey(), 'paint-sage');
-    expect(designUnstored(st().project)).toBe(true);
-    updatePreset(a);
-    expect(designUnstored(st().project)).toBe(false);
     const c = duplicatePreset(a)!;
-    expect(st().project.presets.map((p) => p.name)).toEqual(['A', 'A copy']);
-    deletePreset(a);
-    expect(st().project.activePresetId).toBeUndefined();
-    expect(st().project.presets.map((p) => p.id)).toEqual([c]);
+    expect(presetProject(st().project, st().project.presets.find((p) => p.id === c)!).surfaces[floorKey()]).toBe('paint-sage');
+    expect(deletePreset(a)).toBe(true);
+    expect(st().project.activePresetId).toBe(c);
+    expect(floorOf()).toBe('paint-sage');
+    expect(deletePreset(c)).toBe(false);
+    expect(st().project.presets).toHaveLength(1);
   });
 
-  it('presets round-trip through a .reno file', () => {
+  it('File > Save writes every preset, the open one as it is now', () => {
+    const a = st().project.activePresetId!;
+    newPreset('B');
     assignMaterial(floorKey(), 'paint-sage');
-    savePreset('A', { thumbnail: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==' });
     const back = loadProjectBytes(packReno(st().project)).project;
-    expect(back.presets).toHaveLength(1);
-    expect(back.presets[0].thumbnail).toBe('data:image/jpeg;base64,/9j/4AAQSkZJRg==');
+    expect(back.presets).toHaveLength(2);
     st().load(back);
-    expect(designUnstored(st().project)).toBe(false);
+    expect(floorOf()).toBe('paint-sage');
+    openPreset(a);
+    expect(floorOf()).not.toBe('paint-sage');
+  });
+
+  it('a file from an older version with an unstored working copy loses nothing', () => {
+    const p = st().project;
+    const old = { ...p, surfaces: { ...p.surfaces, [floorKey()]: 'paint-sage' } };
+    const fixed = ensureActivePreset(old);
+    expect(fixed.presets.map((x) => x.name)).toEqual(['Option A', 'Option A (unsaved changes)']);
+    expect(activePreset(fixed)?.name).toBe('Option A (unsaved changes)');
+  });
+
+  it('layout changes are offered to the other presets, and copied only when asked', () => {
+    const a = st().project.activePresetId!;
+    const b = newPreset('B');
+    assignMaterial(floorKey(), 'paint-sage'); // a finish: never offered
+    expect(pendingLayoutChanges(st().project)).toEqual([]);
+    moveWall(100);
+    const ch = pendingLayoutChanges(st().project);
+    expect(ch).toEqual([{ coll: 'walls', id: firstWall() }]);
+
+    applyLayoutToPresets(ch, [a]);
+    expect(pendingLayoutChanges(st().project)).toEqual([]);
+    const x = st().project.walls[firstWall()].a.x;
+    openPreset(a);
+    expect(st().project.walls[firstWall()].a.x).toBe(x); // the wall fix arrived
+    expect(floorOf()).not.toBe('paint-sage'); // the finish did not
+    openPreset(b);
+  });
+
+  it('"only this option" stops offering a change', () => {
+    newPreset('B');
+    moveWall(50);
+    keepLayoutHere(pendingLayoutChanges(st().project));
+    expect(pendingLayoutChanges(st().project)).toEqual([]);
   });
 });

@@ -32,13 +32,15 @@
 | Area | Features |
 |---|---|
 | **2D plan** | Draw walls (RC, lightweight, drywall, brick, glass) and rooms to the millimetre; snap to the visible grid (hold **Alt** for free placement); live rulers and dimensions; doors, windows, openings; edit face lengths exactly; existing / new / demolished walls. |
-| **3D view** | WebGPU real-time render (three.js), orbit and walk-through at eye height (walls can be walked through), top view, ceilings on/off, *Before / After / Changes* views. **Accurate** mode path-traces the scene (real bounce light, soft shadows, reflections) with denoising. |
+| **3D view** | WebGPU real-time render (three.js), orbit and walk-through at eye height (walls can be walked through), top view, ceilings on/off, *Before / After / Changes* views. (The path-traced *Accurate* mode was removed on 2026-12-12: it was not used.) |
 | **Finishes** | Paint (manufacturer colour + LRV), tiles, vinyl (SPC/LVT), cement, timber, stone, laminate, wallpaper… Create a material from a **photo** of the real sample: perspective-correct it, set its true size, white-balance it, choose joint pattern and grout. Drag a finish onto the plan or 3D view, or select a surface and click. |
-| **Presets** | Store the design (layout, finishes, carpentry, light fittings) as a preset (Option A, Option B…) and flip between presets (click, 3D-bar dropdown or **Alt+1…9**). Camera settings are not part of a preset, so every option is seen under the same exposure. Presets replaced the older *design schemes*: opening an older project turns each extra scheme into a preset. |
-| **Compare** | **Compare** on the 3D bar (or *Compare side by side* in Presets) shows 2–4 options at once from one camera, each a live 3D view: side by side, or two options in one picture split by a draggable **slider**. Moving the camera in any pane moves them all; every pane uses the same fixed exposure so brightness differences are real. *Use this* switches the design to that option; **Esc** or *Done* closes it. |
+| **Presets** | A project file is a **workspace** of presets (Option A, Option B…). Each preset is a complete, independent design: its own plan (walls, doors, windows, rooms), finishes, carpentry and light fittings. You are always working in one preset, like a tab: your edits go straight into it, switching (click a preset, or **Alt+1…9**) keeps them, and **File › Save / Save as** saves the whole workspace with every preset. The open preset's name sits next to the file name in the title bar. *New option from this one* starts a new preset as a copy. Fixing the layout in one preset doesn't change the others; a bar offers **Also apply to other options…** (copies the changed walls, doors / windows and rooms into the presets you tick, never finishes or fittings) or **Keep in … only**. Camera settings are not part of a preset, so every option is seen under the same exposure. Older files: each scheme becomes a preset, a project with no presets becomes *Option A*, and an unsaved working copy is kept as *… (unsaved changes)*. |
+| **Compare** | *Compare side by side* in Presets shows 2–4 options at once from one camera, each a live 3D view: side by side, or two options in one picture split by a draggable **slider**. Moving the camera in any pane moves them all; every pane uses the same fixed exposure so brightness differences are real. *Use this* switches the design to that option; **Esc** or *Done* closes it. |
 | **Lighting** | The Lighting panel is for light fittings only (a design decision): downlights, spots, pendants, strips, tracks… with lumens, colour temperature, CRI, beam angle; cove lighting. Fittings are grouped by room with the light output per m² as a brightness guide. |
 | **Camera** | How the 3D picture is exposed lives on the 3D bar's **Camera** button: brightness (auto like your eyes, or fixed for fair comparisons), colour style (true colours / bright windows / cinematic), white balance, live-view bounce light. Saved with the project, not with presets. |
-| **Workflow rail** | The left rail follows the order a renovation is designed in, numbered 1–5: **Plan** (drawing tools) → **Carpentry** → **Lighting** → **Materials** → **Presets**. Each step shows a tick once the project has something for it. |
+| **Workflow rail** | The left rail follows the order a renovation is designed in: **Plan** (drawing tools) → **Carpentry** → **Lighting** → **Materials** → **Presets**. The Presets button shows how many presets the project has. **Plan** is open when the app starts and for every new project; each tool has a short label under its icon (Select, Wall, Room, Door, Window, Opening, Carpentry, Light, Power, Name, Measure). |
+| **Getting started** | An empty plan says where to start: *Draw your walls (W) or a room (R)*, with buttons for both and a link to the sample flat; the empty 3D view says the home appears there as you draw. With nothing selected, the properties panel shows tips for the current tool and can be folded to a thin strip (it opens again when you select something). |
+| **Settings** | The **Settings** menu in the top bar: **Developer Readouts** shows the renderer, frame rate, exposure (EV) and average light level (lux) in the corner of the 3D view. Off by default; remembered between sessions. |
 | **Built-ins** | Kitchen runs, wardrobes, vanities, shoe cabinets, WC, shower, bathtub… placed against walls, with finish slots (carcass, fronts, tops, handles…). |
 | **Customisations** | Wall features, false ceilings and coves, curtains / blinds, window panes. |
 | **Electrical** | Sockets, switches, isolators, data / TV points with heights; switch-to-light links. |
@@ -53,7 +55,7 @@
 |---|---|
 | Desktop shell | **Electron 45** (`electron/main.cjs`, `electron/preload.cjs`), custom title bar (`titleBarOverlay`) |
 | UI | **React 19** + **TypeScript** (strict), **Vite 8**, **zustand** (+ immer patches for undo), **lucide-react** icons |
-| 3D | **three.js r187** (`three/webgpu`, WebGPURenderer), **camera-controls**, **three-gpu-pathtracer** (Accurate mode) with OIDN denoising |
+| 3D | **three.js r187** (`three/webgpu`, WebGPURenderer), **camera-controls** |
 | Data | **zod 4** schemas (`src/model/types.ts`); units are **millimetres**; plan (x, y) maps to three.js (X, Z) |
 | Files | **fflate** (ZIP container for `.reno`) |
 | Packaging | **electron-builder** (NSIS installer), **electron-updater** (updates) |
@@ -229,9 +231,9 @@ scripts/
 src/
   main.tsx                  entry; dev hook window.__renoview = { useProject, useUI, getViewport, commands }
   model/                    data: types.ts (zod schema), store.ts (zustand + undo), commands.ts,
-                            renoFile.ts (.reno), designPresets.ts, materialOps.ts, builtins*.ts, sample.ts
+                            renoFile.ts (.reno), workspace.ts + designPresets.ts (presets as tabs), materialOps.ts, builtins*.ts, sample.ts
   geometry/                 plan solving, 3D building (build3d.ts, builtins3d.ts)
-  render/                   viewport.ts (WebGPU real-time), accurate.ts (path tracer), lighting,
+  render/                   viewport.ts (WebGPU real-time), lighting,
                             procedural textures, photo correction
   export/                   takeoff, electrical schedule, DXF, plan SVG, PDF report
   ui/                       React components, app.css (design tokens for dark + light themes)

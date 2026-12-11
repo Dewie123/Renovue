@@ -12,6 +12,7 @@ import {
   addElectrical, addLight, addOpening, addRectRoom, addRoomLabel, addWall, deleteSelection, moveNode, moveWall,
 } from '../model/commands';
 import { useUI } from './uiStore';
+import { newProject } from './fileio';
 import { PaneBar, Sep, Toggle } from './PaneBar';
 import { dropTargetAt, draggedMaterial, MATERIAL_MIME, type DropTarget } from './dropTarget';
 import { assignMaterial } from '../model/commands';
@@ -52,6 +53,7 @@ export function Plan2D() {
   const project = useProject((s) => s.project);
   const ui = useUI();
   const levelId = ui.levelId;
+  const planEmpty = !Object.values(project.walls).some((w) => w.levelId === levelId) && !Object.values(project.rooms).some((r) => r.levelId === levelId);
 
   const plan = useMemo(() => solvePlan(project, levelId), [project, levelId]);
   const faces = useMemo(() => findFaces(project, levelId), [project, levelId]);
@@ -819,6 +821,7 @@ export function Plan2D() {
           return <polygon points={poly.map((q) => { const v = toScreen(q); return `${v.x},${v.y}`; }).join(' ')} className={cls + ' area'} />;
         })()}
       </svg>
+      {planEmpty && ui.tool !== 'wall' && ui.tool !== 'room' && <EmptyPlanHint />}
       {drop && (
         <div className={`drop-tip${drop.target?.key ? '' : ' bad'}`} style={{ left: drop.at.x + 16, top: drop.at.y + 18 }}>
           {drop.target ? drop.target.label : 'Drop on a wall, floor, feature, curtain or built-in'}
@@ -919,4 +922,22 @@ function builtinFootprint(project: { builtins: Record<string, { position: Vec2; 
   const p0 = b.position;
   const p1 = add(p0, mul(u, b.width));
   return [p0, p1, add(p1, mul(f, b.depth)), add(p0, mul(f, b.depth))];
+}
+
+/**
+ * Shown over an empty plan, so a new project says where to start: draw walls or a room. It goes
+ * away once a drawing tool is chosen (the status bar then explains the tool).
+ */
+function EmptyPlanHint() {
+  const setTool = useUI((s) => s.setTool);
+  return (
+    <div className="view-empty plan-empty">
+      <div className="view-empty-title">Draw your walls <kbd>W</kbd> or a room <kbd>R</kbd> to start</div>
+      <div className="view-empty-actions">
+        <button className="primary" onClick={() => setTool('wall')}>Draw walls</button>
+        <button className="primary" onClick={() => setTool('room')}>Draw a room</button>
+      </div>
+      <div className="hint">or <button className="link" onClick={() => void newProject(true)}>open the sample flat</button> to look around first</div>
+    </div>
+  );
 }

@@ -10,7 +10,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { Viewport } from '../render/viewport';
 import { useProject } from '../model/store';
 import type { Project } from '../model/types';
-import { designUnstored, matchingPreset, presetProject } from '../model/designPresets';
+import { presetProject } from '../model/designPresets';
 import { planBounds, planSvg, type PlanBounds } from '../export/planSvg';
 import { useUI } from './uiStore';
 import { getViewport } from './Viewport3D';
@@ -18,14 +18,13 @@ import { switchToPreset } from './PresetsTab';
 import { toast } from './Toast';
 import { PaneBar, Segmented, Sep, Toggle } from './PaneBar';
 
-/** Option id for the design as it is now (saved as a preset or not). */
+/** Legacy option id for the open design; the open preset now stands for it (see workspace.ts). */
 export const CURRENT = 'current';
 export const MAX_COMPARE = 4;
 
-/** Options that can be compared: the current design (when it isn't already a preset) and every preset. */
+/** Options that can be compared: every preset (the open one as it is now). */
 export function compareOptions(p: Project): { id: string; name: string }[] {
-  const out = designUnstored(p) ? [{ id: CURRENT, name: 'Current design (unsaved)' }] : [];
-  return [...out, ...p.presets.map((x) => ({ id: x.id, name: x.name }))];
+  return p.presets.map((x) => ({ id: x.id, name: x.id === p.activePresetId ? `${x.name} (editing)` : x.name }));
 }
 
 export function canCompare(p: Project) {
@@ -37,12 +36,11 @@ export function startCompare(ids?: string[]) {
   const p = useProject.getState().project;
   const list = (ids ?? compareOptions(p).map((o) => o.id)).slice(0, MAX_COMPARE);
   if (list.length < 2) {
-    toast('Save at least two presets (or one preset plus a change) to compare options.');
+    toast('Make a second option (Presets › New option) to compare options.');
     return;
   }
   const prev = useUI.getState().compare;
-  // Accurate (path tracing) is paused: the main 3D view is hidden while comparing.
-  useUI.getState().set({ compare: { ids: list, mode: prev?.mode ?? 'side', show: prev?.show ?? 'both' }, accurate: false, navMode: 'orbit' });
+  useUI.getState().set({ compare: { ids: list, mode: prev?.mode ?? 'side', show: prev?.show ?? 'both' }, navMode: 'orbit' });
 }
 
 export function stopCompare() {
@@ -74,7 +72,8 @@ export function CompareView() {
 
   // The project to draw for each option shown.
   const built = useMemo(() => shown.map((id) => {
-    if (id === CURRENT) return { id, project: { ...project, environment: env } as Project, error: null as string | null };
+    // The open preset is drawn from the live design (no copy to validate on every edit).
+    if (id === CURRENT || id === project.activePresetId) return { id, project: { ...project, environment: env } as Project, error: null as string | null };
     const pr = project.presets.find((x) => x.id === id)!;
     try {
       return { id, project: { ...presetProject(project, pr), environment: env }, error: null };
@@ -170,7 +169,7 @@ export function CompareView() {
       <select value={id} onChange={(e) => choose(slot, e.target.value)} aria-label={`Option ${slot + 1}`}>
         {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
       </select>
-      {id !== CURRENT && matchingPreset(project)?.id !== id && (
+      {id !== CURRENT && project.activePresetId !== id && (
         <button className="pb-btn" onClick={() => use(id)} title="Close compare and switch the design to this option">Use this</button>
       )}
       {compare.mode === 'side' && n > 2 && <button className="pb-btn icon" onClick={() => remove(slot)} title="Remove from the comparison">✕</button>}

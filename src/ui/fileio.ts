@@ -17,6 +17,7 @@ import { emptyProject, sampleProject } from '../model/sample';
 import { loadProjectBytes, packReno, RenoFileError } from '../model/renoFile';
 import { Project } from '../model/types';
 import { askChoice } from './Dialog';
+import { useUI } from './uiStore';
 import { clearSnapshot, readSnapshot, writeSnapshot } from './recovery';
 
 export interface RecentFile { path: string; name: string; mtime: number }
@@ -172,6 +173,8 @@ export const isProjectFile = (name: string) => /\.reno$|\.json$/i.test(name);
 export async function newProject(sample = false) {
   if (!(await confirmDiscard('starting a new project'))) return;
   useProject.getState().load(sample ? sampleProject() : emptyProject());
+  // Start on the plan: Plan tools open, no side panel, nothing selected.
+  useUI.getState().set({ leftPanel: 'none', drawOpen: true, tool: 'select', selection: null, compare: null, layout: 'split' });
   void snapshotNow();
 }
 

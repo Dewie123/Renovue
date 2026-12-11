@@ -28,6 +28,7 @@ export function Toolbar() {
   useEffect(() => { if (open === 'file') void refreshRecent(); }, [open]);
   const { undo, redo, past, future, dirty, filePath, project } = useProject();
   const docName = filePath ? filePath.split(/[\\/]/).pop()! : project.name || 'Untitled';
+  const activeName = project.presets.find((x) => x.id === project.activePresetId)?.name;
 
   // The window title follows the document (taskbar / Alt+Tab).
   useEffect(() => {
@@ -105,11 +106,14 @@ export function Toolbar() {
         { label: 'After renovation', radio: true, checked: ui.phase === 'proposed', onClick: () => ui.set({ phase: 'proposed' }) },
         { label: 'Before (existing)', radio: true, checked: ui.phase === 'existing', onClick: () => ui.set({ phase: 'existing' }) },
         { label: 'Show changes (demolish / build)', radio: true, checked: ui.phase === 'changes', onClick: () => ui.set({ phase: 'changes' }) },
-        { heading: 'Quality' },
-        { label: 'Accurate (path-traced)', checked: ui.accurate, onClick: () => ui.set({ accurate: !ui.accurate }), title: 'Real bounce light, soft shadows, reflections. Refines while the camera is still.' },
-        { label: 'Draft — 64 samples', radio: true, checked: ui.accurateQuality === 'draft', disabled: !ui.accurate, onClick: () => ui.set({ accurateQuality: 'draft' }) },
-        { label: 'Good — 256 samples', radio: true, checked: ui.accurateQuality === 'good', disabled: !ui.accurate, onClick: () => ui.set({ accurateQuality: 'good' }) },
-        { label: 'Best — 1024 samples', radio: true, checked: ui.accurateQuality === 'best', disabled: !ui.accurate, onClick: () => ui.set({ accurateQuality: 'best' }) },
+      ],
+    },
+    {
+      id: 'settings', label: 'Settings', items: [
+        {
+          label: 'Developer Readouts', checked: ui.devReadouts, onClick: () => ui.set({ devReadouts: !ui.devReadouts }),
+          title: 'Show the renderer, frame rate, exposure (EV) and average light level (lux) in the corner of the 3D view',
+        },
       ],
     },
     {
@@ -167,6 +171,12 @@ export function Toolbar() {
       <div className="titlebar-doc" title={filePath ?? 'Not saved yet'}>
         <span className="doc-name">{docName}</span>
         {dirty && <span className="doc-dirty" title="Unsaved changes" />}
+        {activeName && (
+          <button
+            className="doc-preset" onClick={() => ui.set({ leftPanel: 'presets' })}
+            title={`You are working in the preset “${activeName}”. Click to see every preset.`}
+          >{activeName}</button>
+        )}
       </div>
 
       {/* Always-visible essentials: undo/redo, current tool, render mode, time of day. */}

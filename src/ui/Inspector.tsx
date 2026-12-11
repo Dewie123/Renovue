@@ -8,7 +8,7 @@ import { findFaces, roomOutline, solvePlan } from '../geometry/plan';
 import { dist } from '../geometry/vec';
 import { cctToHex } from '../render/color';
 import { candelaFromLumens } from '../render/lighting';
-import { useUI } from './uiStore';
+import { useUI, type Tool } from './uiStore';
 import { MaterialSwatch } from './MaterialSwatch';
 import { describeKey } from './SidePanel';
 import { CeilingDesign, FaceFeatures, FeatureProps, GlazingEditor, OpeningTreatments, SkirtingEditor, TreatmentProps } from './CustomProps';
@@ -30,6 +30,16 @@ export function Inspector() {
   const sel = useUI((s) => s.selection);
   const ui = useUI();
   const project = useProject((s) => s.project);
+  // With nothing selected the panel only holds tips, so it can fold to a strip. Selecting
+  // something always shows its properties.
+  if (!sel && ui.propsFolded) {
+    return (
+      <div className="inspector folded">
+        <button className="icon-btn" onClick={() => ui.set({ propsFolded: false })} title="Show tips and tool options" aria-label="Show properties panel">‹</button>
+        <span className="insp-strip-label" aria-hidden>Tips</span>
+      </div>
+    );
+  }
   return (
     <div className="inspector">
       {!sel && <ToolOptions />}
@@ -49,11 +59,38 @@ export function Inspector() {
   );
 }
 
+const TOOL_TITLES: Partial<Record<Tool, string>> = {
+  select: 'Select', wall: 'Wall tool', room: 'Room tool', door: 'Door tool', window: 'Window tool', opening: 'Opening tool',
+  builtin: 'Carpentry', light: 'Light tool', electrical: 'Electrical points', roomLabel: 'Name a room', measure: 'Measure',
+};
+
+/** Short tips for the current tool, shown while nothing is selected. */
+const TOOL_TIPS: Partial<Record<Tool, string[]>> = {
+  select: [
+    'Click a wall, room, door or fitting in the plan or the 3D view to see and change its properties.',
+    'Drag to move things; drag a wall end to reshape. Del deletes, Esc deselects.',
+    'Start a new home with Wall (W) or Room (R) from the Plan tools on the left.',
+  ],
+  wall: ['Click to start, click for each corner; double-click or Esc to finish.'],
+  room: ['Drag a rectangle: a room with its four walls. Hold Alt for no snapping.'],
+  door: ['Pick a door type below, then click on a wall to place it.'],
+  window: ['Pick a window type below, then click on a wall to place it.'],
+  opening: ['Click on a wall to cut an opening with no door leaf (an archway or pass-through).'],
+  light: ['Pick a fitting below, then click in the plan. The Lighting panel lists every fitting by room.'],
+  electrical: ['Pick a point below (socket, switch, data, aircon…), then click near a wall. The list shows each point’s mounting height.'],
+  roomLabel: ['Click inside a room where its name should go, then type the name (Living, Master bedroom, …).'],
+  measure: ['Click two points to measure between them. Snaps to corners and walls; hold Alt for free points.'],
+};
+
 function ToolOptions() {
   const ui = useUI();
   return (
     <div>
-      <div className="insp-title">Tool options</div>
+      <div className="insp-title insp-title-row">
+        <span>{TOOL_TITLES[ui.tool] ?? 'Tool options'}</span>
+        <button className="icon-btn" onClick={() => ui.set({ propsFolded: true })} title="Fold this panel away (it opens again when you select something)" aria-label="Fold properties panel">›</button>
+      </div>
+      {TOOL_TIPS[ui.tool] && <ul className="tool-tips">{TOOL_TIPS[ui.tool]!.map((t) => <li key={t}>{t}</li>)}</ul>}
       {(ui.tool === 'wall' || ui.tool === 'room') && (
         <>
           <label>Wall type
@@ -103,7 +140,6 @@ function ToolOptions() {
           {ui.leftPanel !== 'carpentry' && <button onClick={() => ui.set({ leftPanel: 'carpentry' })}>Open Carpentry</button>}
         </div>
       )}
-      {ui.tool === 'select' && <div className="hint">Select something in the plan or the 3D view to see its properties.</div>}
     </div>
   );
 }

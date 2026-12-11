@@ -6,6 +6,7 @@ import { nanoid } from 'nanoid';
 import { Project } from './types';
 import { sampleProject } from './sample';
 import { MAX_ENTRIES, ORIGIN, pathTo, stateAt, type TimelineEntry } from './history';
+import { ensureActivePreset } from './workspace';
 
 enablePatches();
 
@@ -63,7 +64,7 @@ const MAX_HISTORY = 500;
 let lastCoalesce: { key: string; at: number } | null = null;
 
 export const useProject = create<ProjectState>((set, get) => ({
-  project: sampleProject(),
+  project: ensureActivePreset(sampleProject()),
   timeline: [],
   versionNames: {},
   preview: null,
@@ -120,8 +121,9 @@ export const useProject = create<ProjectState>((set, get) => ({
   load: (p, filePath = null, history) => {
     lastCoalesce = null;
     session = newSession();
+    // A workspace always has an open preset (workspace.ts).
     set({
-      project: p, past: [], future: [], revision: get().revision + 1, dirty: false, filePath,
+      project: ensureActivePreset(p), past: [], future: [], revision: get().revision + 1, dirty: false, filePath,
       timeline: history?.entries ?? [], versionNames: history?.names ?? {}, preview: null,
     });
   },

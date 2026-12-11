@@ -94,7 +94,7 @@ export function CameraSettings() {
       )}
 
       <div className="section-title">Bounce light (live view)</div>
-      <label title="An approximation of light reflected off walls in the live view. Accurate mode always computes it properly.">
+      <label title="An approximation of light reflected off walls in the 3D view.">
         <span className="cam-row"><span>None</span><span>{Math.round(env.realtimeBounce * 100)}%</span><span>Full</span></span>
         <input type="range" min={0} max={1} step={0.05} value={env.realtimeBounce} onChange={(e) => update('Bounce light', (d) => void (d.environment.realtimeBounce = Number(e.target.value)), 'bounce')} />
       </label>

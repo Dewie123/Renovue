@@ -403,8 +403,6 @@ details.mat-group > summary:hover { color: var(--text); }
 .studio-canvas { display: block; margin: 8px 0; cursor: crosshair; border: 1px solid var(--line); max-width: 100%; }
 .studio-canvas.picking { cursor: copy; outline: 2px solid var(--warn); }
 .studio-preview { display: flex; gap: 12px; margin-top: 10px; }
-.viewport-accurate { position: absolute; right: 8px; top: 8px; max-width: 320px; background: var(--hud-bg); padding: 5px 9px; border-radius: 4px; font-size: 11px; color: var(--hud-text); pointer-events: none; }
-.viewport-accurate .sub { margin-top: 3px; color: var(--warn); }
 button.accent.active { background: #b5862f; border-color: #d9a441; color: var(--on-accent); }
 
 /* ---- Export dialog ---------------------------------------------------------------------------- */
@@ -495,10 +493,6 @@ input.numfield { font-variant-numeric: tabular-nums; }
   .pb-seg button { padding: 0 6px; }
   /* Buttons with an icon keep just the icon (the tooltip names them). */
   .pb-label { display: none; }
-}
-/* Very narrow (laptop, split view): the Accurate quality is also in the Render menu. */
-@container (max-width: 420px) {
-  .pb-quality { display: none; }
 }
 
 /* Scrollbars: slim, dark and rounded to match the UI (Electron/Chromium). The thumb is faint
@@ -906,19 +900,13 @@ button.full { width: 100%; margin-top: 6px; }
 .light-symbol.changed circle, .elec-symbol.changed circle { stroke: var(--hist-change); stroke-width: 2.5; }
 .builtin.changed .outline { stroke: var(--hist-change); stroke-width: 2.4; fill: var(--hist-change-soft); }
 
-/* ==== Rail steps: the panels in the order a renovation is designed ============================ */
-/* A small step number in the corner of each rail button; a tick once the project has something
-   for that step. Quiet on purpose: it orients, it doesn't nag. */
-.step-mark {
-  position: absolute; top: 4px; right: 5px; width: 13px; height: 13px; border-radius: 50%;
-  font-size: 8.5px; line-height: 13px; font-weight: 650; text-align: center; font-variant-numeric: tabular-nums;
-  color: var(--faint); border: 1px solid var(--line); box-sizing: border-box; line-height: 11px;
+/* ==== Rail count: the number of presets on the Presets button ================================== */
+.rail-count {
+  position: absolute; top: 3px; right: 5px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; box-sizing: border-box;
+  font-size: 9.5px; line-height: 15px; font-weight: 650; text-align: center; font-variant-numeric: tabular-nums;
+  color: var(--text-2); background: var(--surface-3); border: 1px solid var(--line-strong); line-height: 13px;
 }
-.step-mark.done { color: var(--on-accent, #fff); background: var(--accent); border-color: var(--accent); font-size: 8px; }
-.rail-btn:hover .step-mark:not(.done), .rail-btn.active .step-mark:not(.done) { color: var(--muted); }
-.draw-btn .step-mark { right: 4px; }
-/* While folded the Plan button shows the active tool in that corner instead. */
-.draw-btn.busy .step-mark { display: none; }
+.rail-btn.active .rail-count { color: var(--accent-text); border-color: var(--accent-line); background: var(--accent-soft); }
 
 /* ==== Lighting panel ========================================================================== */
 .lighting-panel > .row { margin: 8px 0 4px; }
@@ -988,3 +976,48 @@ details.whole-paint .section { padding: 2px 0 10px; display: flex; flex-directio
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 28px; height: 28px; border-radius: 50%;
   display: grid; place-items: center; background: #fff; color: #222; font-size: 13px; box-shadow: 0 1px 6px rgba(0,0,0,.45);
 }
+
+/* ==== Onboarding & UX (empty views, tool labels, folding properties, preset in title) ========== */
+/* Plan tools: a short label under each icon (the tooltip keeps the full name and shortcut). */
+.tool-btn { width: 46px; height: 42px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.tool-label { font-size: 9px; line-height: 1.1; letter-spacing: -0.01em; color: inherit; white-space: nowrap; max-width: 44px; overflow: hidden; text-overflow: ellipsis; }
+.tool-key { top: 2px; bottom: auto; }
+
+/* Empty plan / 3D: say where to start. Only the buttons take clicks, so drawing still works. */
+.view-empty {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 22px; width: max-content; max-width: 90%;
+  background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-pop);
+  text-align: center; color: var(--text-2);
+}
+.view-empty button { pointer-events: auto; }
+.view-empty.small { background: var(--hud-bg); color: var(--hud-text); border: none; box-shadow: none; padding: 6px 12px; font-size: 12px; }
+.view-empty-title { font-size: 15px; font-weight: 600; color: var(--text); }
+.view-empty-title kbd {
+  font: inherit; font-size: 12px; padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface-2); color: var(--text-2);
+}
+.view-empty-actions { display: flex; gap: 8px; }
+.view-empty .hint { margin: 0; }
+button.link { pointer-events: auto; background: none; border: none; padding: 0; min-height: 0; color: var(--accent-text); text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* Properties panel: tips for the current tool; folds to a strip while nothing is selected. */
+.insp-title-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.tool-tips { margin: 0 0 10px; padding-left: 16px; color: var(--text-2); font-size: 12px; line-height: 1.45; }
+.tool-tips li { margin-bottom: 4px; }
+.inspector.folded { width: 30px; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; gap: 10px; overflow: hidden; }
+.insp-strip-label { writing-mode: vertical-rl; font-size: 11px; color: var(--muted); letter-spacing: 0.06em; }
+
+/* The preset being edited, next to the document name in the title bar. */
+.doc-preset {
+  min-height: 0; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11.5px; flex: none;
+  background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--accent-text);
+}
+
+/* "Also apply to other options": layout changed in one preset. */
+.layout-sync {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 30; max-width: calc(100% - 24px);
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; font-size: 12px; color: var(--text-2);
+  background: var(--surface-1); border: 1px solid var(--accent-line); border-radius: var(--r-md); box-shadow: var(--shadow-pop);
+}
+.layout-sync > span { flex: 1; min-width: 0; white-space: nowrap; }
+.layout-sync button { white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }

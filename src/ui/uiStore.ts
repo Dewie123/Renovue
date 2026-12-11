@@ -16,11 +16,8 @@ interface UIState {
   selection: Selection | null;
   levelId: string;
   hideCeilings: boolean;
-  /** Path-traced physically accurate rendering. */
-  accurate: boolean;
   /** 3D shows the home after the renovation, before it, or the changes highlighted. */
   phase: 'proposed' | 'existing' | 'changes';
-  accurateQuality: 'draft' | 'good' | 'best';
   layout: 'split' | 'plan' | '3d';
   navMode: 'orbit' | 'walk';
   /** Wall type used by the wall tool. */
@@ -43,6 +40,10 @@ interface UIState {
   drawOpen: boolean;
   /** Presets: also move the 3D camera to the preset's saved camera when switching. */
   presetCamera: boolean;
+  /** Settings › Developer Readouts: renderer, frame rate, exposure and light level in the 3D view (remembered). */
+  devReadouts: boolean;
+  /** The properties panel folded to a strip while nothing is selected (remembered). */
+  propsFolded: boolean;
   /**
    * Compare view, over the plan and 3D panes: the options shown together ('current' = the design as
    * it is now, otherwise preset ids), side by side or split by a slider, each as its plan, its 3D view
@@ -62,9 +63,7 @@ export const useUI = create<UIState>((set) => ({
   selection: null,
   levelId: 'level-1',
   hideCeilings: true,
-  accurate: false,
   phase: 'proposed',
-  accurateQuality: 'good',
   layout: 'split',
   navMode: 'orbit',
   wallType: 'lightweight',
@@ -75,16 +74,36 @@ export const useUI = create<UIState>((set) => ({
   electricalKind: 'socket-13a-twin',
   builtinKind: 'kitchen-base',
   builtinTemplate: null,
-  leftPanel: 'materials',
-  drawOpen: false,
+  // A new session starts on the plan: Plan tools dropped down, no side panel over the views.
+  leftPanel: 'none',
+  drawOpen: true,
   historyOpen: false,
   historyHighlight: true,
   presetCamera: false,
+  devReadouts: readPref('devReadouts', false),
+  propsFolded: readPref('propsFolded', false),
   compare: null,
   theme: storedTheme(),
   setTheme: (theme) => { applyTheme(theme); set({ theme }); },
   // The Carpentry tool works from its panel: choosing the tool opens it.
   setTool: (tool) => set(tool === 'builtin' ? { tool, leftPanel: 'carpentry' } : { tool }),
   select: (selection) => set({ selection }),
-  set: (p) => set(p),
+  set: (p) => {
+    for (const k of PREFS) if (k in p) writePref(k, !!p[k]);
+    set(p);
+  },
 }));
+
+/** UI settings remembered between sessions (localStorage, outside the project). */
+const PREFS = ['devReadouts', 'propsFolded'] as const;
+function readPref(k: (typeof PREFS)[number], fallback: boolean): boolean {
+  try {
+    const v = localStorage.getItem(`renovue.${k}`);
+    return v === null ? fallback : v === '1';
+  } catch {
+    return fallback;
+  }
+}
+function writePref(k: (typeof PREFS)[number], v: boolean) {
+  try { localStorage.setItem(`renovue.${k}`, v ? '1' : '0'); } catch { /* private mode: not remembered */ }
+}

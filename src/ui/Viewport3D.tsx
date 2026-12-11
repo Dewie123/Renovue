@@ -21,7 +21,8 @@ export function Viewport3D() {
   const [stats, setStats] = useState<ViewportStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const project = useProject((s) => s.project);
-  const { levelId, hideCeilings, navMode, accurate, accurateQuality, phase, select, set, compare } = useUI();
+  const { levelId, hideCeilings, navMode, phase, select, set, compare, devReadouts } = useUI();
+  const empty = !Object.values(project.walls).some((w) => w.levelId === levelId);
 
   // Coming back from the compare view: keep looking where the compare panes were.
   useEffect(() => {
@@ -63,15 +64,6 @@ export function Viewport3D() {
   useEffect(() => {
     if (vp.current && vp.current.getNavMode() !== navMode) vp.current.setNavMode(navMode);
   }, [navMode]);
-
-
-  useEffect(() => {
-    vp.current?.setAccurate(accurate);
-  }, [accurate]);
-
-  useEffect(() => {
-    vp.current?.setAccurateQuality(accurateQuality);
-  }, [accurateQuality]);
 
   // Click-to-select (ignore drags).
   const down = useRef<{ x: number; y: number } | null>(null);
@@ -149,14 +141,6 @@ export function Viewport3D() {
         </select>
         <Sep />
         <CameraButton />
-        <Toggle on={accurate} accent onClick={() => set({ accurate: !accurate })} title="Path-traced render: real bounce light, soft shadows, reflections. Refines while the camera is still.">Accurate</Toggle>
-        {accurate && (
-          <select className="pb-select pb-quality" value={accurateQuality} onChange={(e) => set({ accurateQuality: e.target.value as 'draft' | 'good' | 'best' })} title="Samples per pixel before denoising">
-            <option value="draft">Draft</option>
-            <option value="good">Good</option>
-            <option value="best">Best</option>
-          </select>
-        )}
       </>}
     />
   );
@@ -172,24 +156,13 @@ export function Viewport3D() {
       {drop && <div className={`drop-tip${drop.ok ? '' : ' bad'}`} style={{ left: drop.x + 16, top: drop.y + 18 }}>{drop.label}</div>}
       <div ref={host} className="viewport3d-canvas" onPointerDown={onPointerDown} onPointerUp={onPointerUp} />
       {error && <div className="viewport-error">3D view failed to start: {error}</div>}
-      {stats && (
+      {/* Developer readouts (Settings › Developer Readouts): renderer, frame rate, exposure, light level. */}
+      {stats && devReadouts && (
         <div className="viewport-hud">
           {stats.backend} · {stats.fps.toFixed(0)} fps · EV {stats.ev100.toFixed(1)} · ~{stats.indoorLux.toFixed(0)} lx avg
         </div>
       )}
-      {accurate && stats?.accurate && (
-        <div className="viewport-accurate">
-          {stats.accurate.stage === 'unsupported' || stats.accurate.stage === 'error'
-            ? stats.accurate.message
-            : stats.accurate.stage === 'building' || stats.accurate.stage === 'compiling'
-              ? 'Accurate: preparing scene…'
-              : stats.accurate.stage === 'denoising'
-                ? `Accurate: denoising (${Math.floor(stats.accurate.samples)} samples)…`
-                : stats.accurate.stage === 'complete'
-                  ? `Accurate: done · ${Math.floor(stats.accurate.samples)} samples, denoised`
-                  : `Accurate: ${Math.floor(stats.accurate.samples)} samples${stats.accurate.samples < 2 ? ' — hold still to refine' : ''}`}
-        </div>
-      )}
+      {empty && !error && <div className="view-empty small">Your home appears here in 3D as you draw the plan.</div>}
       {navMode === 'walk' && !compare && <div className="viewport-hint">Walk: W A S D / arrows to move, drag to look, Shift to go faster</div>}
     </div>
     </div>

@@ -3,6 +3,7 @@ import { DialogHost } from './Dialog';
 import { ToastHost } from './Toast';
 import { switchToPreset } from './PresetsTab';
 import { CompareView, stopCompare } from './CompareView';
+import { LayoutSyncBar } from './LayoutSync';
 import { initAppInfo } from './updates';
 import { MATERIAL_MIME } from './dropTarget';
 import { useEffect } from 'react';
@@ -136,6 +137,7 @@ export function App() {
             </div>
           )}
           {comparing && <CompareView />}
+          {!comparing && <LayoutSyncBar />}
         </div>
         {historyOpen ? <HistoryPanel /> : !comparing && <Inspector />}
       </div>
