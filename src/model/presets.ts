@@ -174,6 +174,17 @@ export const FLOOR_TYPES = [
   { id: 'timber', label: 'Timber / laminate', categories: ['timber', 'laminate'] },
 ] as const;
 
+/** Glazing types: look (tint, haze) and default visible light transmittance. */
+export const GLASS_TYPES = {
+  clear: { label: 'Clear float', tint: '#ffffff', transmittance: 0.82, haze: 0 },
+  'low-e': { label: 'Low-E (solar control)', tint: '#e4efe9', transmittance: 0.7, haze: 0 },
+  'tinted-grey': { label: 'Tinted grey', tint: '#7f8589', transmittance: 0.45, haze: 0 },
+  'tinted-bronze': { label: 'Tinted bronze', tint: '#9e8566', transmittance: 0.5, haze: 0 },
+  frosted: { label: 'Frosted / acid-etched', tint: '#f3f5f5', transmittance: 0.72, haze: 1 },
+  reflective: { label: 'Reflective (one-way look)', tint: '#8ea2b2', transmittance: 0.3, haze: 0 },
+} as const;
+export type GlassType = keyof typeof GLASS_TYPES;
+
 /** Defaults for fields added to openings and rooms. */
 export const OPENING_DEFAULTS = { glass: 'clear', panesX: 0, panesY: 0, frameWidth: 50 } as const;
 export const SKIRTING_DEFAULT = { height: 80, depth: 12, materialId: 'skirting-white' };

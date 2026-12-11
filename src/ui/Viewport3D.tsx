@@ -74,6 +74,13 @@ export function Viewport3D() {
     if (info.key.startsWith('light:')) select({ type: 'light', id: info.id });
     else if (info.kind === 'opening') select({ type: 'opening', id: info.id });
     else if (info.kind === 'electrical') select({ type: 'electrical', id: info.id });
+    else if (info.kind === 'feature') select({ type: 'feature', id: info.id });
+    else if (info.kind === 'treatment') select({ type: 'treatment', id: info.id });
+    else if (info.kind === 'skirting') select({ type: 'room', id: info.id });
+    else if (info.key.startsWith('ceiling:')) {
+      const c = useProject.getState().project.ceilings[info.id];
+      if (c) select({ type: 'room', id: c.roomId });
+    }
     else select({ type: 'surface', id: info.id, key: info.key });
   };
 

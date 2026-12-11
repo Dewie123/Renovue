@@ -10,6 +10,7 @@ import { candelaFromLumens } from '../render/lighting';
 import { useUI } from './uiStore';
 import { MaterialSwatch } from './MaterialSwatch';
 import { describeKey } from './SidePanel';
+import { CeilingDesign, FaceFeatures, FeatureProps, GlazingEditor, OpeningTreatments, SkirtingEditor, TreatmentProps } from './CustomProps';
 
 function Num({ label, value, onChange, step = 10, min, max, unit = 'mm' }: {
   label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; unit?: string;
@@ -42,6 +43,8 @@ export function Inspector() {
       {sel?.type === 'light' && project.lights[sel.id] && <LightProps l={project.lights[sel.id]} />}
       {sel?.type === 'surface' && sel.key && <SurfaceProps surfaceKey={sel.key} />}
       {sel?.type === 'electrical' && project.electrical[sel.id] && <ElectricalProps id={sel.id} />}
+      {sel?.type === 'feature' && project.features[sel.id] && <FeatureProps id={sel.id} />}
+      {sel?.type === 'treatment' && project.treatments[sel.id] && <TreatmentProps id={sel.id} />}
       {sel && sel.type !== 'surface' && (
         <button className="danger" onClick={() => { deleteSelection(sel); ui.select(null); }}>Delete</button>
       )}
@@ -139,6 +142,8 @@ function WallProps({ wall }: { wall: Wall }) {
       </label>
       <label className="check"><input type="checkbox" checked={wall.noHack} onChange={(e) => set({ noHack: e.target.checked })} /> Structural – do not hack</label>
       {wall.noHack && wall.phase === 'demolish' && <div className="warn">Warning: structural wall marked for hacking.</div>}
+      <FaceFeatures wallId={wall.id} side="L" />
+      <FaceFeatures wallId={wall.id} side="R" />
     </div>
   );
 }
@@ -179,11 +184,8 @@ function OpeningProps({ o }: { o: Opening }) {
           <button onClick={() => set({ flipY: !o.flipY })}>Flip swing</button>
         </div>
       )}
-      {o.kind === 'window' && (
-        <label>Glass light transmission {Math.round(o.glassTransmittance * 100)}%
-          <input type="range" min={0.1} max={0.9} step={0.05} value={o.glassTransmittance} onChange={(e) => set({ glassTransmittance: Number(e.target.value) })} />
-        </label>
-      )}
+      {o.kind === 'window' && <GlazingEditor o={o} />}
+      {o.kind !== 'opening' && <OpeningTreatments openingId={o.id} />}
     </div>
   );
 }
@@ -207,6 +209,8 @@ function RoomProps({ id }: { id: string }) {
       <Num label="Floor level" value={room.floorOffset} onChange={(v) => set({ floorOffset: v })} />
       <SurfaceProps surfaceKey={`room:${id}:floor`} compact />
       <SurfaceProps surfaceKey={`room:${id}:ceiling`} compact />
+      <CeilingDesign roomId={id} />
+      <SkirtingEditor roomId={id} />
     </div>
   );
 }
@@ -272,6 +276,9 @@ function SurfaceProps({ surfaceKey, compact }: { surfaceKey: string; compact?: b
       <button onClick={() => { ui.select({ type: 'surface', id: surfaceKey.split(':')[1], key: surfaceKey }); ui.set({ leftPanel: 'materials' }); }}>
         Change material…
       </button>
+      {!compact && /^wall:[^:]+:[LR]$/.test(surfaceKey) && (
+        <FaceFeatures wallId={surfaceKey.split(':')[1]} side={surfaceKey.split(':')[2] as 'L' | 'R'} />
+      )}
     </div>
   );
 }

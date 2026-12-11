@@ -1,6 +1,6 @@
 // Editing commands. Each runs as one undoable step on the project store.
 import type { Draft } from 'immer';
-import type { ElectricalKind, Light, LightKind, Opening, OpeningKind, Project, Vec2, Wall, WallType } from './types';
+import type { Ceiling, ElectricalKind, Light, LightKind, Opening, OpeningKind, Project, TreatmentKind, Vec2, Wall, WallFeature, WallType, WindowTreatment } from './types';
 import { newId, useProject } from './store';
 import { ELECTRICAL_PRESETS, LIGHT_PRESETS, OPENING_DEFAULTS, SG, SKIRTING_DEFAULT, WALL_PRESETS } from './presets';
 import { closestOnSegment, dist, dot, norm, sub } from '../geometry/vec';
@@ -204,7 +204,10 @@ export function deleteSelection(sel: { type: string; id: string } | null) {
       deleteWall(sel.id);
       break;
     case 'opening':
-      st.update('Delete opening', (d) => void delete d.openings[sel.id]);
+      st.update('Delete opening', (d) => {
+        delete d.openings[sel.id];
+        for (const t of Object.values(d.treatments)) if (t.openingId === sel.id) delete d.treatments[t.id];
+      });
       break;
     case 'room':
       st.update('Delete room label', (d) => void delete d.rooms[sel.id]);
@@ -218,6 +221,12 @@ export function deleteSelection(sel: { type: string; id: string } | null) {
     case 'object':
       st.update('Delete object', (d) => void delete d.objects[sel.id]);
       break;
+    case 'feature':
+      st.update('Delete wall feature', (d) => void delete d.features[sel.id]);
+      break;
+    case 'treatment':
+      st.update('Delete curtain / blind', (d) => void delete d.treatments[sel.id]);
+      break;
   }
 }
 
@@ -225,5 +234,84 @@ export function assignMaterial(surfaceKey: string, materialId: string) {
   useProject.getState().update('Assign material', (d) => {
     const s = d.schemes.find((x) => x.id === d.activeSchemeId) ?? d.schemes[0];
     s.surfaces[surfaceKey] = materialId;
+  });
+}
+
+// ---- Renovation customisations ---------------------------------------------------------------
+
+export const FEATURE_KINDS: { kind: WallFeature['kind']; label: string }[] = [
+  { kind: 'finish', label: 'Feature finish (paint / wallpaper / tile / stone)' },
+  { kind: 'slats', label: 'Timber slats' },
+  { kind: 'fluted', label: 'Fluted panel' },
+  { kind: 'panelled', label: 'Wainscot / panel moulding' },
+  { kind: 'shelf', label: 'Floating shelf' },
+];
+
+/** Add a wall feature spanning the whole face, with sensible defaults per kind. */
+export function addFeature(wallId: string, side: 'L' | 'R', kind: WallFeature['kind'], range: [number, number]) {
+  const id = newId('f');
+  useProject.getState().update(`Add ${kind}`, (d) => {
+    const w = d.walls[wallId];
+    if (!w) return;
+    const [a, b] = [Math.min(...range), Math.max(...range)];
+    const base: WallFeature = {
+      id, wallId, side, kind, start: a, end: b, bottom: 0, top: w.height, depth: 2, materialId: 'paint-sage',
+      module: 40, gap: 20, panelsX: 3, panelsY: 1, ledLumensPerM: 0, ledCct: 3000, label: '',
+    };
+    const presets: Record<WallFeature['kind'], Partial<WallFeature>> = {
+      finish: {},
+      slats: { materialId: 'slat-oak', backMaterialId: 'felt-black', depth: 20, module: 40, gap: 15 },
+      fluted: { materialId: 'fluted-white', depth: 12, module: 30 },
+      panelled: { materialId: 'paint-white', top: 1000, depth: 10, panelsX: Math.max(1, Math.round((b - a) / 700)) },
+      shelf: { materialId: 'laminate-walnut', bottom: 1200, top: 1230, depth: 250, module: 30, start: (a + b) / 2 - 600, end: (a + b) / 2 + 600 },
+    };
+    d.features[id] = { ...base, ...presets[kind] };
+  });
+  return id;
+}
+
+export const TREATMENT_KINDS: { kind: TreatmentKind; label: string; defaults: Partial<WindowTreatment> }[] = [
+  { kind: 'curtain', label: 'Curtains', defaults: { materialId: 'fabric-dimout-linen', mount: 'ceiling', open: 0.7 } },
+  { kind: 'day-night', label: 'Day & night curtains', defaults: { materialId: 'fabric-blackout-beige', mount: 'ceiling', open: 0.7 } },
+  { kind: 'sheer', label: 'Sheer only', defaults: { materialId: 'fabric-sheer-white', mount: 'ceiling', open: 0.2 } },
+  { kind: 'roller', label: 'Roller blind', defaults: { materialId: 'blind-roller-white', mount: 'recess', open: 0.3 } },
+  { kind: 'zebra', label: 'Zebra blind', defaults: { materialId: 'blind-zebra-beige', mount: 'recess', open: 0.3 } },
+  { kind: 'venetian', label: 'Venetian blind', defaults: { materialId: 'blind-venetian-white', mount: 'recess', open: 0.1, tilt: 30 } },
+  { kind: 'vertical', label: 'Vertical blind', defaults: { materialId: 'fabric-linen', mount: 'wall', open: 0.2, tilt: 30 } },
+  { kind: 'roman', label: 'Roman blind', defaults: { materialId: 'fabric-linen', mount: 'wall', open: 0.4 } },
+];
+
+export function addTreatment(openingId: string, kind: TreatmentKind) {
+  const id = newId('t');
+  const preset = TREATMENT_KINDS.find((k) => k.kind === kind)!;
+  useProject.getState().update(`Add ${preset.label.toLowerCase()}`, (d) => {
+    d.treatments[id] = {
+      id, openingId, kind, mount: 'ceiling', drop: 'floor', overlap: 150, open: 0.7, tilt: 20,
+      materialId: 'fabric-linen', sheerMaterialId: 'fabric-sheer-white', side: 'auto', ...preset.defaults,
+    };
+  });
+  return id;
+}
+
+/** Set (or clear with null) the false-ceiling design of a room. */
+export function setCeilingDesign(roomId: string, kind: Ceiling['kind'] | null, lboxWalls: string[] = []) {
+  useProject.getState().update('Ceiling design', (d) => {
+    const existing = Object.values(d.ceilings).find((c) => c.roomId === roomId);
+    if (!kind) {
+      if (existing) delete d.ceilings[existing.id];
+      return;
+    }
+    if (existing) {
+      existing.kind = kind;
+      if (kind === 'lbox' && existing.walls.length === 0) existing.walls = lboxWalls;
+      return;
+    }
+    const room = d.rooms[roomId];
+    const id = newId('c');
+    d.ceilings[id] = {
+      id, roomId, kind, height: Math.max(2200, (room?.ceilingHeight ?? SG.ceilingHeight) - 200), band: kind === 'lbox' ? 450 : 600,
+      walls: lboxWalls, cove: kind === 'perimeter' || kind === 'island', coveLip: 120, coveLumensPerM: 800, coveCct: 3000, coveOn: true,
+      materialId: 'paint-ceiling',
+    };
   });
 }

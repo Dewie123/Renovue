@@ -40,7 +40,7 @@ function openings(): Record<string, Opening> {
     { id: 'o-win-living', wallId: 'w-top-l', kind: 'window', style: 'sliding', offset: 2500, width: 2400, height: 2000, sill: 300, flipX: false, flipY: false, glassTransmittance: 0.7, ...OPENING_DEFAULTS },
     { id: 'o-win-bed', wallId: 'w-top-r', kind: 'window', style: 'casement', offset: 2000, width: 1500, height: 1200, sill: 900, flipX: false, flipY: false, glassTransmittance: 0.7, ...OPENING_DEFAULTS },
     { id: 'o-win-kitchen', wallId: 'w-bot-m', kind: 'window', style: 'casement', offset: 1000, width: 1200, height: 1000, sill: 1050, flipX: false, flipY: false, glassTransmittance: 0.7, ...OPENING_DEFAULTS },
-    { id: 'o-win-bath', wallId: 'w-right-b', kind: 'window', style: 'tophung', offset: 1600, width: 600, height: 600, sill: 1500, flipX: false, flipY: false, glassTransmittance: 0.5, ...OPENING_DEFAULTS },
+    { id: 'o-win-bath', wallId: 'w-right-b', kind: 'window', style: 'tophung', offset: 1600, width: 600, height: 600, sill: 1500, flipX: false, flipY: false, glassTransmittance: 0.72, ...OPENING_DEFAULTS, glass: 'frosted' },
   ];
   return Object.fromEntries(list.map((o) => [o.id, o]));
 }

@@ -125,7 +125,7 @@ function openingRects(ws: WallSolved, margin = 0) {
 // False ceilings
 // ---------------------------------------------------------------------------------------------
 
-interface CeilingGeom {
+export interface CeilingGeom {
   c: Ceiling;
   inner: Vec2[];
   /** Offset polygon: inner edge of the band (perimeter/lbox) or the island outline. */
@@ -136,7 +136,7 @@ interface CeilingGeom {
   h: number;
 }
 
-function ceilingGeom(project: Project, roomOutlines: Map<string, RoomOutline>, c: Ceiling): CeilingGeom | null {
+export function ceilingGeom(project: Project, roomOutlines: Map<string, RoomOutline>, c: Ceiling): CeilingGeom | null {
   const o = roomOutlines.get(c.roomId);
   const room = project.rooms[c.roomId];
   if (!o || !room) return null;

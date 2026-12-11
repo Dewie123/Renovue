@@ -4,7 +4,7 @@ import { create } from 'zustand';
 export type Tool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'opening' | 'light' | 'electrical' | 'measure' | 'roomLabel';
 
 export interface Selection {
-  type: 'wall' | 'opening' | 'room' | 'light' | 'surface' | 'electrical' | 'object';
+  type: 'wall' | 'opening' | 'room' | 'light' | 'surface' | 'electrical' | 'object' | 'feature' | 'treatment';
   id: string;
   /** For surfaces: the scheme surface key. */
   key?: string;

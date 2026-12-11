@@ -4,6 +4,7 @@ import { useProject } from '../model/store';
 import type { Vec2 } from '../model/types';
 import { DOOR_PRESETS, WINDOW_PRESETS, ELECTRICAL_PRESETS } from '../model/presets';
 import { findFaces, roomOutline, solvePlan, nearestWall } from '../geometry/plan';
+import { PlanCustomLayer } from './PlanCustom';
 import { add, angleOf, closestOnSegment, dist, mul, norm, perp, pointInPolygon, polygonCentroid, sub } from '../geometry/vec';
 import {
   addElectrical, addLight, addOpening, addRectRoom, addRoomLabel, addWall, deleteSelection, moveNode, moveWall,
@@ -588,6 +589,12 @@ export function Plan2D() {
               return <Dim key={`${ws.wall.id}${side}`} a={toScreen(a)} b={toScreen(b)} offsetPx={16} normal={{ x: ws.normal.x * s, y: ws.normal.y * s }} label={fmt(len)} subtle />;
             }),
           )}
+
+        {/* Ceilings, wall features, curtains & blinds */}
+        <PlanCustomLayer
+          project={project} plan={plan} scale={view.s} toScreen={toScreen}
+          roomOutlines={new Map(rooms.filter((r) => r.outline).map((r) => [r.room.id, r.outline!]))}
+        />
 
         {/* Room labels */}
         {rooms.map(({ room, outline }) => {

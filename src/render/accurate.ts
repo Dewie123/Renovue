@@ -153,9 +153,14 @@ export class AccurateRenderer {
       const mat = m.material as THREE.MeshPhysicalMaterial;
       if (mat?.userData?.isGlass) {
         // Physically based glazing: thin transmissive glass with the specified transmittance.
+        // Tint keeps its hue at the specified luminous transmittance; frosted glass scatters.
         const t = (mat.userData.transmittance as number | undefined) ?? 0.7;
+        const tint = new THREE.Color((mat.userData.tint as string | undefined) ?? '#ffffff');
+        const lum = 0.2126 * tint.r + 0.7152 * tint.g + 0.0722 * tint.b || 1;
+        const haze = (mat.userData.haze as number | undefined) ?? 0;
         const g = new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color().setRGB(t, t, t, THREE.LinearSRGBColorSpace), transmission: 1, roughness: 0.0,
+          color: new THREE.Color().setRGB((tint.r / lum) * t, (tint.g / lum) * t, (tint.b / lum) * t, THREE.LinearSRGBColorSpace),
+          transmission: 1, roughness: haze > 0 ? 0.45 : 0.0,
           ior: 1.52, thickness: 0.006, metalness: 0, side: THREE.DoubleSide,
         });
         m.material = g;

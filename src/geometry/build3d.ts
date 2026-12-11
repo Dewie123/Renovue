@@ -1,7 +1,7 @@
 // Builds the three.js scene graph (in metres) from the plan solution.
 import * as THREE from 'three/webgpu';
 import type { Opening, Project, Vec2 } from '../model/types';
-import { DEFAULT_SURFACES } from '../model/presets';
+import { DEFAULT_SURFACES, GLASS_TYPES } from '../model/presets';
 import { surfaceMaterialId } from '../model/store';
 import { findFaces, roomOnSide, roomOutline, solvePlan, type WallSolved, type RoomOutline } from './plan';
 import { add, mul, pointInPolygon } from './vec';
@@ -238,29 +238,7 @@ function buildOpening(project: Project, ws: WallSolved, o: Opening): THREE.Group
     return m;
   };
   if (o.kind === 'window') {
-    const f = 0.05;
-    const depth = 0.07;
-    g.add(tag(at(box(W, f, depth, frameMat), 0, f / 2, 0)));
-    g.add(tag(at(box(W, f, depth, frameMat), 0, H - f / 2, 0)));
-    g.add(tag(at(box(f, H, depth, frameMat), -W / 2 + f / 2, H / 2, 0)));
-    g.add(tag(at(box(f, H, depth, frameMat), W / 2 - f / 2, H / 2, 0)));
-    const panes = o.style === 'sliding' ? 2 : o.width > 900 ? 2 : 1;
-    for (let i = 1; i < panes; i++) g.add(tag(at(box(f * 0.8, H, depth, frameMat), -W / 2 + (W * i) / panes, H / 2, 0)));
-    const glass = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff, roughness: 0.02, transparent: true, depthWrite: false,
-      opacity: 0.08 + (1 - o.glassTransmittance) * 0.5, metalness: 0,
-    });
-    glass.userData.isGlass = true;
-    glass.userData.transmittance = o.glassTransmittance;
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(W - 2 * f, H - 2 * f), glass);
-    pane.position.set(0, H / 2, 0);
-    pane.userData.surface = info;
-    pane.userData.glassTransmittance = o.glassTransmittance;
-    pane.castShadow = false;
-    g.add(pane);
-    const pane2 = pane.clone();
-    pane2.rotation.y = Math.PI;
-    g.add(pane2);
+    buildWindow(g, o, W, H, frameMat, getMaterial(project.materials['metal-chrome']), tag, info);
   } else if (o.kind === 'door') {
     const f = 0.04;
     const depth = Math.min(T, 0.12) + 0.01;
@@ -293,6 +271,114 @@ function buildOpening(project: Project, ws: WallSolved, o: Opening): THREE.Group
     }
   }
   return g;
+}
+
+const glassCache = new Map<string, THREE.MeshPhysicalMaterial>();
+/** Real-time glass look for a glazing type; the path tracer swaps in transmissive glass. */
+function glassMaterial(o: Opening) {
+  const type = GLASS_TYPES[o.glass] ?? GLASS_TYPES.clear;
+  const key = `${o.glass}:${o.glassTransmittance.toFixed(2)}`;
+  let m = glassCache.get(key);
+  if (!m) {
+    const frosted = type.haze > 0;
+    m = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(type.tint), roughness: frosted ? 0.6 : 0.02, transparent: true, depthWrite: false,
+      opacity: frosted ? 0.82 : 0.08 + (1 - o.glassTransmittance) * 0.55, metalness: o.glass === 'reflective' ? 0.6 : 0,
+    });
+    m.userData.isGlass = true;
+    m.userData.transmittance = o.glassTransmittance;
+    m.userData.tint = type.tint;
+    m.userData.haze = type.haze;
+    glassCache.set(key, m);
+  }
+  return m;
+}
+
+/**
+ * Window: outer frame, then sashes or fixed lights. Sliding windows have overlapping sashes on
+ * two tracks; casement / top-hung have a sash frame and handle on the opening light; mullions
+ * and transoms follow panesX/panesY (0 = automatic from style and size).
+ */
+function buildWindow(
+  g: THREE.Group, o: Opening, W: number, H: number, frameMat: THREE.Material, handleMat: THREE.Material,
+  tag: (m: THREE.Object3D) => THREE.Object3D, info: SurfaceInfo,
+) {
+  const f = (o.frameWidth ?? 50) * M;
+  const depth = 0.07;
+  g.add(tag(at(box(W, f, depth, frameMat), 0, f / 2, 0)));
+  g.add(tag(at(box(W, f, depth, frameMat), 0, H - f / 2, 0)));
+  g.add(tag(at(box(f, H, depth, frameMat), -W / 2 + f / 2, H / 2, 0)));
+  g.add(tag(at(box(f, H, depth, frameMat), W / 2 - f / 2, H / 2, 0)));
+  const glass = glassMaterial(o);
+  const pane = (w: number, h: number, x: number, y: number, z: number) => {
+    for (const r of [0, Math.PI]) {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glass);
+      p.position.set(x, y, z);
+      p.rotation.y = r;
+      p.userData.surface = info;
+      p.castShadow = false;
+      g.add(p);
+    }
+  };
+  const sashFrame = (x0: number, x1: number, y0: number, y1: number, z: number, sf: number, d: number) => {
+    const w = x1 - x0;
+    const h = y1 - y0;
+    g.add(tag(at(box(w, sf, d, frameMat), (x0 + x1) / 2, y0 + sf / 2, z)));
+    g.add(tag(at(box(w, sf, d, frameMat), (x0 + x1) / 2, y1 - sf / 2, z)));
+    g.add(tag(at(box(sf, h, d, frameMat), x0 + sf / 2, (y0 + y1) / 2, z)));
+    g.add(tag(at(box(sf, h, d, frameMat), x1 - sf / 2, (y0 + y1) / 2, z)));
+  };
+  const ix0 = -W / 2 + f;
+  const ix1 = W / 2 - f;
+  const iy0 = f;
+  const iy1 = H - f;
+  const iw = ix1 - ix0;
+  const ih = iy1 - iy0;
+  const auto = o.style === 'sliding' ? 2 : o.width > 1800 ? 3 : o.width > 900 ? 2 : 1;
+  const cols = o.panesX > 0 ? o.panesX : auto;
+  const rows = o.panesY > 0 ? o.panesY : 1;
+  const sf = f * 0.6;
+  if (o.style === 'sliding') {
+    // Overlapping sashes on alternating tracks.
+    const sw = iw / cols + sf;
+    for (let i = 0; i < cols; i++) {
+      const x0 = Math.max(ix0, ix0 + (iw / cols) * i - sf / 2);
+      const x1 = Math.min(ix1, x0 + sw);
+      const z = (i % 2 === 0 ? 1 : -1) * 0.016;
+      sashFrame(x0, x1, iy0, iy1, z, sf, 0.028);
+      for (let r = 0; r < rows; r++) {
+        const y0 = iy0 + sf + ((ih - 2 * sf) / rows) * r;
+        const y1 = y0 + (ih - 2 * sf) / rows;
+        if (r > 0) g.add(tag(at(box(x1 - x0, sf * 0.7, 0.028, frameMat), (x0 + x1) / 2, y0, z)));
+        pane(x1 - x0 - 2 * sf, y1 - y0 - (rows > 1 ? sf * 0.35 : 0), (x0 + x1) / 2, (y0 + y1) / 2, z);
+      }
+      const hx = i % 2 === 0 ? x1 - sf * 0.5 : x0 + sf * 0.5;
+      g.add(at(box(0.012, 0.12, 0.02, handleMat), hx, iy0 + ih * 0.45, z + (i % 2 === 0 ? 0.02 : -0.02)));
+    }
+    return;
+  }
+  // Fixed lights / casements in a mullion & transom grid.
+  const mw = f * 0.8;
+  for (let i = 1; i < cols; i++) g.add(tag(at(box(mw, ih, depth, frameMat), ix0 + (iw * i) / cols, H / 2, 0)));
+  for (let r = 1; r < rows; r++) g.add(tag(at(box(iw, mw, depth, frameMat), 0, iy0 + (ih * r) / rows, 0)));
+  const operable = o.style === 'casement' || o.style === 'tophung';
+  for (let i = 0; i < cols; i++) {
+    for (let r = 0; r < rows; r++) {
+      const x0 = ix0 + (iw * i) / cols + (i > 0 ? mw / 2 : 0);
+      const x1 = ix0 + (iw * (i + 1)) / cols - (i < cols - 1 ? mw / 2 : 0);
+      const y0 = iy0 + (ih * r) / rows + (r > 0 ? mw / 2 : 0);
+      const y1 = iy0 + (ih * (r + 1)) / rows - (r < rows - 1 ? mw / 2 : 0);
+      // One opening sash per window (first column, bottom row) for casement / top-hung styles.
+      if (operable && i === 0 && r === 0) {
+        sashFrame(x0, x1, y0, y1, 0.012, sf, 0.045);
+        pane(x1 - x0 - 2 * sf, y1 - y0 - 2 * sf, (x0 + x1) / 2, (y0 + y1) / 2, 0.012);
+        const handle = o.style === 'tophung' ? at(box(0.1, 0.014, 0.02, handleMat), (x0 + x1) / 2, y0 + sf / 2, 0.05) : at(box(0.014, 0.1, 0.02, handleMat), x1 - sf / 2, (y0 + y1) / 2, 0.05);
+        g.add(handle);
+      } else {
+        pane(x1 - x0, y1 - y0, (x0 + x1) / 2, (y0 + y1) / 2, 0);
+      }
+    }
+  }
 }
 
 function at(m: THREE.Object3D, x: number, y: number, z: number) {
