@@ -5,7 +5,7 @@ import { getViewport } from './Viewport3D';
 import { newProject, openPath, openProject, refreshRecent, saveProject, useRecent } from './fileio';
 import { useEffect, useRef, useState } from 'react';
 import { ExportDialog } from './ExportDialog';
-import { Box, Moon, Redo2, Sun, Undo2 } from 'lucide-react';
+import { Moon, Redo2, Sun, Undo2 } from 'lucide-react';
 
 /** A menu entry: an action, a check/radio toggle, a heading or a separator. */
 type Item =
@@ -27,7 +27,7 @@ export function Toolbar() {
 
   // The window title follows the document (taskbar / Alt+Tab).
   useEffect(() => {
-    document.title = `${dirty ? '• ' : ''}${docName} — 3Drenoview`;
+    document.title = `${dirty ? '• ' : ''}${docName} — Renovue`;
   }, [docName, dirty]);
 
   // Close on outside click / Escape.
@@ -108,7 +108,7 @@ export function Toolbar() {
 
   return (
     <div className="toolbar menubar titlebar" ref={barRef}>
-      <span className="brand"><Box size={16} strokeWidth={2.2} /> 3Drenoview</span>
+      <span className="brand"><img src="./favicon.png" alt="" width={18} height={18} /> Renovue</span>
       <nav className="menus">
         {menus.map((m) => (
           <div key={m.id} className="menu">

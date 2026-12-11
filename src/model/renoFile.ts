@@ -1,6 +1,6 @@
 // The .reno project file: a ZIP container (like .docx) holding
 //
-//   manifest.json   { format: '3drenoview', fileVersion, schema, app, savedAt, name }
+//   manifest.json   { format: 'renovue' (files from before the rename say '3drenoview'), fileVersion, schema, app, savedAt, name }
 //   project.json    the project, with every embedded image replaced by a reno-asset: reference
 //   textures/<hash>.<ext>   each distinct image once, as the real JPEG/PNG/WebP bytes
 //   thumbnail.svg   the plan of the first level (paper style), for previews
@@ -14,7 +14,9 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { Project } from './types';
 import { planSvg } from '../export/planSvg';
 
-export const RENO_FORMAT = '3drenoview';
+export const RENO_FORMAT = 'renovue';
+/** The format tag written before the app was renamed from 3Drenoview; still accepted on open. */
+const LEGACY_FORMATS = ['3drenoview'];
 /** Bump when the container layout changes; readers refuse files newer than they understand. */
 export const RENO_FILE_VERSION = 1;
 const ASSET = 'reno-asset:';
@@ -102,7 +104,7 @@ export function loadProjectBytes(bytes: Uint8Array): { project: Project; manifes
     try {
       raw = JSON.parse(strFromU8(bytes));
     } catch {
-      throw new RenoFileError('This is not a 3Drenoview project file.');
+      throw new RenoFileError('This is not a Renovue project file.');
     }
     return { project: Project.parse(migrate(raw)), manifest: null };
   }
@@ -113,11 +115,11 @@ export function loadProjectBytes(bytes: Uint8Array): { project: Project; manifes
     throw new RenoFileError('The project file is damaged and cannot be read.');
   }
   const manifest = files['manifest.json'] ? (JSON.parse(strFromU8(files['manifest.json'])) as RenoManifest) : null;
-  if (!manifest || manifest.format !== RENO_FORMAT || !files['project.json']) {
-    throw new RenoFileError('This is not a 3Drenoview project file.');
+  if (!manifest || (manifest.format !== RENO_FORMAT && !LEGACY_FORMATS.includes(manifest.format)) || !files['project.json']) {
+    throw new RenoFileError('This is not a Renovue project file.');
   }
   if (manifest.fileVersion > RENO_FILE_VERSION) {
-    throw new RenoFileError('This project was saved by a newer version of 3Drenoview. Update the app to open it.');
+    throw new RenoFileError('This project was saved by a newer version of Renovue. Update the app to open it.');
   }
   const raw = mapStrings(JSON.parse(strFromU8(files['project.json'])), (s) => {
     if (!s.startsWith(ASSET)) return s;
@@ -136,7 +138,7 @@ export function loadProjectBytes(bytes: Uint8Array): { project: Project; manifes
  */
 function migrate(raw: unknown): unknown {
   const v = (raw as { schema?: number })?.schema ?? 1;
-  if (v > 1) throw new RenoFileError('This project was saved by a newer version of 3Drenoview. Update the app to open it.');
+  if (v > 1) throw new RenoFileError('This project was saved by a newer version of Renovue. Update the app to open it.');
   return raw;
 }
 

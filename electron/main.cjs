@@ -7,6 +7,19 @@ const DEV_URL = process.env.RENOVIEW_DEV_URL || 'http://localhost:5173';
 const isDev = !app.isPackaged;
 // Tests run against a throwaway profile so they never touch the user's recent files or recovery data.
 if (process.env.RENOVIEW_USER_DATA) app.setPath('userData', process.env.RENOVIEW_USER_DATA);
+else {
+  // The app was renamed from 3Drenoview, which moved its profile folder (%APPDATA%\<productName>).
+  // On the first run under the new name, carry the old profile over so recent files, crash
+  // recovery and settings survive.
+  const fsSync = require('node:fs');
+  const oldDir = path.join(app.getPath('appData'), '3Drenoview');
+  const newDir = app.getPath('userData');
+  try {
+    if (oldDir !== newDir && fsSync.existsSync(oldDir) && !fsSync.existsSync(newDir)) fsSync.renameSync(oldDir, newDir);
+  } catch (e) {
+    console.warn('Could not move the old 3Drenoview profile:', e);
+  }
+}
 
 // Make sure WebGPU is available on every Windows GPU driver.
 app.commandLine.appendSwitch('enable-unsafe-webgpu');
@@ -26,7 +39,9 @@ function createWindow() {
     width: 1600,
     height: 1000,
     backgroundColor: OVERLAY.dark.bg,
-    title: '3Drenoview',
+    title: 'Renovue',
+    // Packaged builds take the icon from the .exe; this covers dev and the taskbar before that.
+    icon: path.join(__dirname, '..', isDev ? 'public' : 'dist', 'favicon.png'),
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: OVERLAY.dark.color, symbolColor: OVERLAY.dark.symbolColor, height: TITLE_BAR_HEIGHT },
     webPreferences: {
@@ -81,8 +96,8 @@ ipcMain.on('theme:set', (e, theme) => {
 // Writes are atomic: the new file goes to <path>.tmp, the previous version is kept as
 // <path>.bak, then the temp file is renamed over the original. A crash mid-save can never leave a
 // half-written project behind.
-const PROJECT_FILTERS = [{ name: '3Drenoview project', extensions: ['reno'] }];
-const OPEN_FILTERS = [{ name: '3Drenoview project', extensions: ['reno', 'json'] }];
+const PROJECT_FILTERS = [{ name: 'Renovue project', extensions: ['reno'] }];
+const OPEN_FILTERS = [{ name: 'Renovue project', extensions: ['reno', 'json'] }];
 const RECENT_MAX = 10;
 const recentFile = () => path.join(app.getPath('userData'), 'recent.json');
 
@@ -158,7 +173,7 @@ ipcMain.handle('recent:list', async () => {
   return out;
 });
 
-// A project passed on the command line (double-click in Explorer → "3Drenoview.exe file.reno").
+// A project passed on the command line (double-click in Explorer → "Renovue.exe file.reno").
 const fileArg = (argv) => argv.slice(1).find((a) => /\.(reno|json)$/i.test(a) && !a.endsWith('package.json')) || null;
 let launchFile = fileArg(process.argv);
 ipcMain.handle('app:launchFile', () => {
@@ -185,7 +200,7 @@ ipcMain.handle('export:pdf', async (_e, { suggestedName, html }) => {
     filters: [{ name: 'PDF document', extensions: ['pdf'] }],
   });
   if (res.canceled || !res.filePath) return null;
-  const tmp = path.join(require('node:os').tmpdir(), `renoview-report-${process.pid}-${Date.now()}.html`);
+  const tmp = path.join(require('node:os').tmpdir(), `renovue-report-${process.pid}-${Date.now()}.html`);
   await fs.writeFile(tmp, html, 'utf8');
   const win = new BrowserWindow({ show: false, webPreferences: { javascript: false } });
   try {

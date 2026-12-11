@@ -30,7 +30,7 @@ describe('.reno file', () => {
     expect(textures[0]).toMatch(/\.png$/);
     expect(files[textures[0]].slice(1, 4)).toEqual(strToU8('PNG'));
     expect(strFromU8(files['project.json'])).not.toContain('data:image');
-    expect(JSON.parse(strFromU8(files['manifest.json'])).format).toBe('3drenoview');
+    expect(JSON.parse(strFromU8(files['manifest.json'])).format).toBe('renovue');
   });
 
   it('includes a plan thumbnail', () => {
@@ -44,13 +44,21 @@ describe('.reno file', () => {
     expect(project.name).toBe(p.name);
   });
 
+  it('still opens .reno files saved before the rename (format "3drenoview")', () => {
+    const p = sampleProject();
+    const files = unzipSync(packReno(p));
+    const m = JSON.parse(strFromU8(files['manifest.json']));
+    files['manifest.json'] = strToU8(JSON.stringify({ ...m, format: '3drenoview' }));
+    expect(loadProjectBytes(zipSync(files)).project.name).toBe(p.name);
+  });
+
   it('refuses files from a newer app and non-project files with a clear message', () => {
     const files = unzipSync(packReno(sampleProject()));
     const m = JSON.parse(strFromU8(files['manifest.json']));
     files['manifest.json'] = strToU8(JSON.stringify({ ...m, fileVersion: 99 }));
     expect(() => loadProjectBytes(zipSync(files))).toThrow(/newer version/);
     expect(() => loadProjectBytes(strToU8('hello'))).toThrow(RenoFileError);
-    expect(() => loadProjectBytes(zipSync({ 'a.txt': strToU8('x') }))).toThrow(/not a 3Drenoview/);
+    expect(() => loadProjectBytes(zipSync({ 'a.txt': strToU8('x') }))).toThrow(/not a Renovue/);
   });
 
   it('is much smaller than the old JSON when photos are present', () => {

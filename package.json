@@ -1,5 +1,5 @@
 {
-  "name": "3drenoview",
+  "name": "renovue",
   "version": "0.1.0",
   "private": true,
   "description": "Accurate, to-scale 3D renovation visualiser for Singapore homes",
@@ -55,8 +55,8 @@
   },
   "author": "Dewie123",
   "build": {
-    "appId": "com.dewie123.renoview",
-    "productName": "3Drenoview",
+    "appId": "com.dewie123.renovue",
+    "productName": "Renovue",
     "copyright": "Copyright © 2026 Dewie123",
     "directories": {
       "output": "release",
@@ -80,13 +80,13 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "3Drenoview"
+      "shortcutName": "Renovue"
     },
     "fileAssociations": [
       {
         "ext": "reno",
-        "name": "3Drenoview project",
-        "description": "3Drenoview project",
+        "name": "Renovue project",
+        "description": "Renovue project",
         "role": "Editor"
       }
     ]

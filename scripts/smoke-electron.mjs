@@ -1,10 +1,10 @@
-// Smoke test of the packaged app: launches release/win-unpacked/3Drenoview.exe, waits for the UI and
+// Smoke test of the packaged app: launches release/win-unpacked/Renovue.exe, waits for the UI and
 // the 3D view, screenshots it, prints console errors, then quits.
 // Usage: node scripts/smoke-electron.mjs out.png
 import { _electron as electron } from 'playwright';
 
 const out = process.argv[2] ?? 'electron.png';
-const app = await electron.launch({ executablePath: 'release/win-unpacked/3Drenoview.exe' });
+const app = await electron.launch({ executablePath: 'release/win-unpacked/Renovue.exe' });
 const win = await app.firstWindow();
 const logs = [];
 win.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && logs.push(`[${m.type()}] ${m.text()}`));
