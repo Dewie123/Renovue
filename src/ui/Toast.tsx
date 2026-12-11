@@ -38,6 +38,7 @@ export function toastUndo(message: string) {
 
 function ToastItem({ t }: { t: Toast }) {
   useEffect(() => {
+    if (t.ms <= 0) return; // ms 0: stays until dismissed or acted on
     const h = window.setTimeout(() => dismiss(t.id), t.ms);
     return () => window.clearTimeout(h);
   }, [t]);

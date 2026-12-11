@@ -45,5 +45,31 @@ $g.DrawString('Renovue', $font, $brush, 54, 15)
 $g.Dispose()
 $bmp.Save((Join-Path $root 'build\installerHeader.bmp'), [System.Drawing.Imaging.ImageFormat]::Bmp)
 $bmp.Dispose()
-$logo.Dispose()
+
+# ---- Test channel: header with a TEST tag, and the app icon with an orange TEST band ----
+$bmp, $g = New-Canvas 150 57
+$src = New-Object System.Drawing.Rectangle(330, 230, 370, 400)
+$g.DrawImage($logo, (New-Object System.Drawing.Rectangle(8, 7, 40, 43)), $src, [System.Drawing.GraphicsUnit]::Pixel)
+$g.DrawString('Renovue', (New-Object System.Drawing.Font('Segoe UI Semibold', 12)), (New-Object System.Drawing.SolidBrush($navy)), 52, 8)
+$g.FillRectangle((New-Object System.Drawing.SolidBrush($orange)), 55, 33, 38, 15)
+$g.DrawString('TEST', (New-Object System.Drawing.Font('Segoe UI', 7.5, [System.Drawing.FontStyle]::Bold)), [System.Drawing.Brushes]::White, 59, 33)
+$g.Dispose()
+$bmp.Save((Join-Path $root 'build\installerHeader-test.bmp'), [System.Drawing.Imaging.ImageFormat]::Bmp)
+$bmp.Dispose()
+
+$icon = [System.Drawing.Image]::FromFile((Join-Path $root 'build\icon.png'))
+$w = $icon.Width; $h = $icon.Height
+$out = New-Object System.Drawing.Bitmap($w, $h, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$g = [System.Drawing.Graphics]::FromImage($out)
+$g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+$g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+$g.DrawImage($icon, 0, 0, $w, $h)
+$band = [int]($h * 0.26)
+$g.FillRectangle((New-Object System.Drawing.SolidBrush($orange)), 0, ($h - $band), $w, $band)
+$fmt = New-Object System.Drawing.StringFormat
+$fmt.Alignment = [System.Drawing.StringAlignment]::Center; $fmt.LineAlignment = [System.Drawing.StringAlignment]::Center
+$g.DrawString('TEST', (New-Object System.Drawing.Font('Segoe UI', [float]($band * 0.5), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)), [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF(0, ($h - $band), $w, $band)), $fmt)
+$g.Dispose(); $icon.Dispose(); $logo.Dispose()
+$out.Save((Join-Path $root 'build\icon-test.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+$out.Dispose()
 Write-Output 'ok'

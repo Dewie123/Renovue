@@ -3,6 +3,11 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('renoview', {
   isElectron: true,
   setTheme: (theme) => ipcRenderer.send('theme:set', theme),
+  // App version / channel and automatic updates
+  appInfo: () => ipcRenderer.invoke('app:info'),
+  checkForUpdates: () => ipcRenderer.invoke('update:check'),
+  installUpdate: () => ipcRenderer.send('update:install'),
+  onUpdateStatus: (cb) => ipcRenderer.on('update:status', (_e, s) => cb(s)),
   // Project files (.reno)
   saveProjectAs: (suggestedName, bytes) => ipcRenderer.invoke('project:saveAs', { suggestedName, bytes }),
   writeProject: (filePath, bytes) => ipcRenderer.invoke('project:write', { filePath, bytes }),

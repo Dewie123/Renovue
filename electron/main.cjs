@@ -5,9 +5,13 @@ const fs = require('node:fs/promises');
 
 const DEV_URL = process.env.RENOVIEW_DEV_URL || 'http://localhost:5173';
 const isDev = !app.isPackaged;
+// Release channel, written into the packaged package.json by electron-builder.config.cjs:
+// 'production' (Renovue) or 'test' (Renovue Test). Unpackaged runs are 'dev'.
+const CHANNEL = isDev ? 'dev' : (require('../package.json').renovueChannel || 'production');
 // Tests run against a throwaway profile so they never touch the user's recent files or recovery data.
 if (process.env.RENOVIEW_USER_DATA) app.setPath('userData', process.env.RENOVIEW_USER_DATA);
-else {
+else if (CHANNEL === 'production') {
+  // (Production only: the Test app must never take over the real profile.)
   // The app was renamed from 3Drenoview, which moved its profile folder (%APPDATA%\<productName>).
   // On the first run under the new name, carry the old profile over so recent files, crash
   // recovery and settings survive.
@@ -66,7 +70,7 @@ function createWindow() {
   // 1.5 s (crashed, still loading) the window just closes.
   let allowClose = false;
   win.on('close', (e) => {
-    if (allowClose || win.webContents.isCrashed()) return;
+    if (allowClose || quittingForUpdate || win.webContents.isCrashed()) return;
     e.preventDefault();
     let acked = false;
     ipcMain.once('app:close-ack', () => { acked = true; });
@@ -228,9 +232,66 @@ if (!app.requestSingleInstanceLock()) {
   });
 }
 
+// ---- App info and automatic updates -------------------------------------------------------
+// The installed app checks the public releases repo (see electron-builder.config.cjs "publish") on
+// start and every 4 hours, downloads a newer version in the background, then tells the page
+// ('update:status' → "Update ready, restart"). Restart installs it silently and reopens the app;
+// otherwise it installs the next time the app is closed. Disabled in dev, and when
+// RENOVUE_NO_UPDATE is set (automated tests).
+let quittingForUpdate = false;
+const updates = { state: 'idle', version: null, percent: 0, message: '' };
+const sendUpdate = () => {
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('update:status', { ...updates });
+};
+const setUpdate = (patch) => { Object.assign(updates, patch); sendUpdate(); };
+let autoUpdater = null;
+const updatesEnabled = !isDev && !process.env.RENOVUE_NO_UPDATE;
+
+function initUpdater() {
+  if (!updatesEnabled) { setUpdate({ state: 'disabled', message: isDev ? 'Updates are off in development.' : 'Updates are turned off.' }); return; }
+  autoUpdater = require('electron-updater').autoUpdater;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  // Installer files keep the same name in every release, which would confuse block-level
+  // (differential) downloads; always download the whole installer instead.
+  autoUpdater.disableDifferentialDownload = true;
+  const logFile = path.join(app.getPath('userData'), 'updates.log');
+  const log = (level) => (...a) => fs.appendFile(logFile, `${new Date().toISOString()} [${level}] ${a.join(' ')}\n`).catch(() => {});
+  autoUpdater.logger = { info: log('info'), warn: log('warn'), error: log('error'), debug: () => {} };
+  autoUpdater.on('checking-for-update', () => setUpdate({ state: 'checking', message: '' }));
+  autoUpdater.on('update-not-available', () => setUpdate({ state: 'none', version: null, message: '' }));
+  autoUpdater.on('update-available', (i) => setUpdate({ state: 'downloading', version: i.version, percent: 0 }));
+  autoUpdater.on('download-progress', (p) => setUpdate({ state: 'downloading', percent: Math.round(p.percent) }));
+  autoUpdater.on('update-downloaded', (i) => setUpdate({ state: 'ready', version: i.version, percent: 100 }));
+  autoUpdater.on('error', (e) => {
+    // No release published yet (404) is normal for a fresh channel: report "up to date".
+    const msg = String(e && e.message || e);
+    if (/404|Cannot find channel|HttpError: 404/i.test(msg)) setUpdate({ state: 'none', message: '' });
+    else setUpdate({ state: 'error', message: msg.split('\n')[0].slice(0, 200) });
+  });
+  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  setTimeout(check, 8000); // let the window and the 3D view start first
+  setInterval(check, 4 * 60 * 60 * 1000);
+}
+
+ipcMain.handle('app:info', () => ({ version: app.getVersion(), channel: CHANNEL, updates: { ...updates } }));
+ipcMain.handle('update:check', async () => {
+  if (!autoUpdater) return { ...updates };
+  if (updates.state === 'downloading' || updates.state === 'ready') return { ...updates };
+  try { await autoUpdater.checkForUpdates(); } catch { /* reported through 'error' */ }
+  return { ...updates };
+});
+ipcMain.on('update:install', () => {
+  if (!autoUpdater || updates.state !== 'ready') return;
+  quittingForUpdate = true;
+  // Silent install (the app already asked about unsaved work), then start the new version.
+  autoUpdater.quitAndInstall(true, true);
+});
+
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   createWindow();
+  initUpdater();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

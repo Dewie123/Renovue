@@ -5,6 +5,8 @@ import { getViewport } from './Viewport3D';
 import { newProject, openPath, openProject, refreshRecent, saveProject, useRecent } from './fileio';
 import { useEffect, useRef, useState } from 'react';
 import { ExportDialog } from './ExportDialog';
+import { AboutDialog } from './AboutDialog';
+import { checkForUpdates, installUpdate, useAppInfo } from './updates';
 import { Moon, Redo2, Sun, Undo2 } from 'lucide-react';
 
 /** A menu entry: an action, a check/radio toggle, a heading or a separator. */
@@ -18,6 +20,8 @@ type MenuDef = { id: string; label: string; items: Item[] };
 export function Toolbar() {
   const ui = useUI();
   const [exportOpen, setExportOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const { channel, updates } = useAppInfo();
   const [open, setOpen] = useState<string | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const recent = useRecent((s) => s.files);
@@ -102,13 +106,27 @@ export function Toolbar() {
         { label: 'Best — 1024 samples', radio: true, checked: ui.accurateQuality === 'best', disabled: !ui.accurate, onClick: () => ui.set({ accurateQuality: 'best' }) },
       ],
     },
+    {
+      id: 'help', label: 'Help', items: [
+        ...(updates.state === 'ready' ? [{ label: `Restart to install ${updates.version}`, onClick: () => void installUpdate() }] : []),
+        { label: 'Check for updates', disabled: channel === 'dev' || updates.state === 'checking' || updates.state === 'downloading', onClick: () => { void checkForUpdates(); setAboutOpen(true); } },
+        { sep: true },
+        { label: 'About Renovue', onClick: () => setAboutOpen(true) },
+      ],
+    },
   ];
 
   const menus = allMenus.filter((m) => m.show !== false);
 
   return (
     <div className="toolbar menubar titlebar" ref={barRef}>
-      <span className="brand"><img src="./favicon.png" alt="" width={18} height={18} /> Renovue</span>
+      <span className="brand"><img src="./favicon.png" alt="" width={18} height={18} /> Renovue
+        {channel !== 'production' && (
+          <span className={`channel-badge ${channel}`} title={channel === 'test' ? 'Renovue Test: test builds, separate data' : 'Development build'}>
+            {channel === 'test' ? 'TEST' : 'DEV'}
+          </span>
+        )}
+      </span>
       <nav className="menus">
         {menus.map((m) => (
           <div key={m.id} className="menu">
@@ -155,6 +173,7 @@ export function Toolbar() {
         >{ui.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}</button>
       </div>
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} />}
+      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
     </div>
   );
 }

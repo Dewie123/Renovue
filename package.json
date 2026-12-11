@@ -13,8 +13,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "electron": "electron .",
-    "dist": "pnpm build && electron-builder --win nsis",
-    "dist:dir": "pnpm build && electron-builder --win --dir"
+    "dist": "pnpm build && electron-builder --config electron-builder.config.cjs --win nsis --publish never",
+    "dist:dir": "pnpm build && electron-builder --config electron-builder.config.cjs --win --dir --publish never",
+    "dist:test": "node scripts/release.mjs test --build-only",
+    "release": "node scripts/release.mjs production",
+    "release:test": "node scripts/release.mjs test"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -25,6 +28,7 @@
   "dependencies": {
     "camera-controls": "^3.1.2",
     "earcut": "^3.2.4",
+    "electron-updater": "^6.8.11",
     "fflate": "^0.8.4",
     "immer": "^11.2.14",
     "lucide-react": "^1.90.0",
@@ -53,49 +57,5 @@
     "vitest": "^5.1.2",
     "wait-on": "^9.5.1"
   },
-  "author": "Dewie123",
-  "build": {
-    "appId": "com.dewie123.renovue",
-    "productName": "Renovue",
-    "copyright": "Copyright © 2026 Dewie123",
-    "directories": {
-      "output": "release",
-      "buildResources": "build"
-    },
-    "files": [
-      "dist/**/*",
-      "electron/**/*",
-      "package.json"
-    ],
-    "asar": true,
-    "win": {
-      "target": [
-        "nsis"
-      ],
-      "icon": "build/icon.png"
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "perMachine": false,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "Renovue",
-      "uninstallDisplayName": "Renovue",
-      "artifactName": "Renovue_Installer.${ext}",
-      "installerSidebar": "build/installerSidebar.bmp",
-      "uninstallerSidebar": "build/installerSidebar.bmp",
-      "installerHeader": "build/installerHeader.bmp",
-      "runAfterFinish": true,
-      "deleteAppDataOnUninstall": false
-    },
-    "fileAssociations": [
-      {
-        "ext": "reno",
-        "name": "Renovue project",
-        "description": "Renovue project",
-        "role": "Editor"
-      }
-    ]
-  }
+  "author": "Dewie123"
 }

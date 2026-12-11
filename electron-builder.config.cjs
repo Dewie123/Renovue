@@ -1,0 +1,61 @@
+// electron-builder configuration for both release channels.
+//
+//   RENOVUE_CHANNEL=production (default)  →  "Renovue"       Renovue_Installer.exe
+//   RENOVUE_CHANNEL=test                  →  "Renovue Test"  Renovue_Test_Installer.exe
+//
+// The two are separate apps (different appId and productName), so both can be installed at once,
+// each with its own Start-menu entry and its own data folder (%APPDATA%\Renovue vs
+// %APPDATA%\Renovue Test). Only Production registers the .reno file type.
+//
+// RENOVUE_VERSION overrides the version baked into the build (the release script uses it for
+// test builds, e.g. 0.1.1-test.202612121530). Updates are served from the public releases repo:
+//   Production: https://github.com/Dewie123/renovue-releases/releases/latest/download/latest.yml
+//   Test:       https://github.com/Dewie123/renovue-releases/releases/download/test-latest/test.yml
+// See scripts/release.mjs and README.md ("Releasing").
+const RELEASES = 'https://github.com/Dewie123/renovue-releases/releases';
+const channel = process.env.RENOVUE_CHANNEL === 'test' ? 'test' : 'production';
+const test = channel === 'test';
+const name = test ? 'Renovue Test' : 'Renovue';
+
+/** @type {import('electron-builder').Configuration} */
+module.exports = {
+  appId: test ? 'com.dewie123.renovue.test' : 'com.dewie123.renovue',
+  productName: name,
+  copyright: 'Copyright © 2026 Dewie123',
+  directories: { output: test ? 'release/test' : 'release', buildResources: 'build' },
+  files: ['dist/**/*', 'electron/**/*', 'package.json'],
+  asar: true,
+  // Written into the packaged package.json; electron/main.cjs reads renovueChannel.
+  extraMetadata: {
+    renovueChannel: channel,
+    // Separate package name for Test, so its updater download cache (%LOCALAPPDATA%\<name>-updater)
+    // never mixes with Production's. (The data folder follows productName, already separate.)
+    ...(test ? { name: 'renovue-test' } : {}),
+    ...(process.env.RENOVUE_VERSION ? { version: process.env.RENOVUE_VERSION } : {}),
+  },
+  win: {
+    target: ['nsis'],
+    icon: test ? 'build/icon-test.png' : 'build/icon.png',
+  },
+  nsis: {
+    oneClick: false,
+    allowToChangeInstallationDirectory: true,
+    perMachine: false,
+    createDesktopShortcut: true,
+    createStartMenuShortcut: true,
+    shortcutName: name,
+    uninstallDisplayName: name,
+    artifactName: test ? 'Renovue_Test_Installer.${ext}' : 'Renovue_Installer.${ext}',
+    installerSidebar: 'build/installerSidebar.bmp',
+    uninstallerSidebar: 'build/installerSidebar.bmp',
+    installerHeader: test ? 'build/installerHeader-test.bmp' : 'build/installerHeader.bmp',
+    runAfterFinish: true,
+    deleteAppDataOnUninstall: false,
+  },
+  // Generates resources/app-update.yml (where the installed app looks for updates). Uploading is
+  // done by scripts/release.mjs, never by electron-builder itself (--publish never).
+  publish: [{ provider: 'generic', url: test ? `${RELEASES}/download/test-latest` : `${RELEASES}/latest/download` }],
+  fileAssociations: test ? [] : [
+    { ext: 'reno', name: 'Renovue project', description: 'Renovue project', role: 'Editor' },
+  ],
+};

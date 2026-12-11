@@ -1,0 +1,278 @@
+# Renovue
+
+**See your renovation before it's built.** Renovue is a Windows desktop app for planning the interior renovation of a home (designed around Singapore HDB / condo flats): you draw the floor plan to scale, choose real finishes from photos, add lighting, built-in carpentry, kitchens and bathrooms, and walk through an accurate 3D render of the result.
+
+> This repository holds the **source code** and is private. Installers are published to the public
+> releases repo **[Dewie123/renovue-releases](https://github.com/Dewie123/renovue-releases)**, which is
+> where installed apps download their updates from.
+
+---
+
+## Contents
+
+1. [What it does](#what-it-does)
+2. [Tech stack](#tech-stack)
+3. [Getting started (development)](#getting-started-development)
+4. [Scripts](#scripts)
+5. [Environments: Dev, Test, Production](#environments-dev-test-production)
+6. [Releasing](#releasing)
+7. [Automatic updates](#automatic-updates)
+8. [Project files (`.reno`)](#project-files-reno)
+9. [Where the app keeps its data](#where-the-app-keeps-its-data)
+10. [Repository layout](#repository-layout)
+11. [Architecture notes](#architecture-notes)
+12. [Testing](#testing)
+13. [Conventions](#conventions)
+14. [Troubleshooting](#troubleshooting)
+
+---
+
+## What it does
+
+| Area | Features |
+|---|---|
+| **2D plan** | Draw walls (RC, lightweight, drywall, brick, glass) and rooms to the millimetre; snap to the visible grid (hold **Alt** for free placement); live rulers and dimensions; doors, windows, openings; edit face lengths exactly; existing / new / demolished walls. |
+| **3D view** | WebGPU real-time render (three.js), orbit and walk-through at eye height (walls can be walked through), top view, ceilings on/off, *Before / After / Changes* views. **Accurate** mode path-traces the scene (real bounce light, soft shadows, reflections) with denoising. |
+| **Finishes** | Paint (manufacturer colour + LRV), tiles, vinyl (SPC/LVT), cement, timber, stone, laminate, wallpaper… Create a material from a **photo** of the real sample: perspective-correct it, set its true size, white-balance it, choose joint pattern and grout. Drag a finish onto the plan or 3D view, or select a surface and click. |
+| **Design schemes** | Several finish schemes per project; switch between them. |
+| **Presets** | Store the whole design as a preset (Option A, Option B…) and flip between presets (click, 3D-bar dropdown or **Alt+1…9**) to compare options from the same camera angle. |
+| **Lighting** | Downlights, spots, pendants, strips, tracks… with lumens, colour temperature, CRI, beam angle; cove lighting; exposure. |
+| **Built-ins** | Kitchen runs, wardrobes, vanities, shoe cabinets, WC, shower, bathtub… placed against walls, with finish slots (carcass, fronts, tops, handles…). |
+| **Customisations** | Wall features, false ceilings and coves, curtains / blinds, window panes. |
+| **Electrical** | Sockets, switches, isolators, data / TV points with heights; switch-to-light links. |
+| **Exports** | Quantities and cost take-off (CSV), electrical and lighting schedule (CSV), DXF plan, PDF report. |
+| **App** | Dark and light themes; single merged title bar; `.reno` project files with crash recovery; recent files; automatic updates. |
+
+---
+
+## Tech stack
+
+| Layer | Choice |
+|---|---|
+| Desktop shell | **Electron 45** (`electron/main.cjs`, `electron/preload.cjs`), custom title bar (`titleBarOverlay`) |
+| UI | **React 19** + **TypeScript** (strict), **Vite 8**, **zustand** (+ immer patches for undo), **lucide-react** icons |
+| 3D | **three.js r187** (`three/webgpu`, WebGPURenderer), **camera-controls**, **three-gpu-pathtracer** (Accurate mode) with OIDN denoising |
+| Data | **zod 4** schemas (`src/model/types.ts`); units are **millimetres**; plan (x, y) maps to three.js (X, Z) |
+| Files | **fflate** (ZIP container for `.reno`) |
+| Packaging | **electron-builder** (NSIS installer), **electron-updater** (updates) |
+| Tests | **vitest** (unit), **Playwright** (screenshots, Electron end-to-end) |
+| Package manager | **pnpm** |
+
+---
+
+## Getting started (development)
+
+**Requirements:** Windows 10/11 x64, Node.js 22+ (developed on Node 26), pnpm 10, a GPU with WebGPU support (any recent NVIDIA / AMD / Intel driver; Chrome or Edge for the browser preview).
+
+```powershell
+git clone https://github.com/Dewie123/Renovue.git
+cd Renovue
+pnpm install
+pnpm dev            # http://localhost:5173 in Chrome / Edge
+# or
+pnpm dev:electron   # the same UI inside the Electron window
+```
+
+`pnpm dev` is the fastest loop: the page reloads on save. Add `?fresh` to the URL to start with the sample flat and no restored session.
+
+---
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `pnpm dev` | Vite dev server on port 5173 (browser preview). |
+| `pnpm dev:electron` | Dev server plus Electron pointed at it. |
+| `pnpm typecheck` | `tsc --noEmit` (strict, no unused locals). |
+| `pnpm test` | vitest unit tests (`src/**/*.test.ts`). |
+| `pnpm build` | Typecheck + production web build into `dist/`. |
+| `pnpm dist` | Build the **Production** installer locally: `release/Renovue_Installer.exe`. Publishes nothing. |
+| `pnpm dist:test` | Build the **Test** installer locally: `release/test/Renovue_Test_Installer.exe`. Publishes nothing. |
+| `pnpm dist:dir` | Unpacked Production build in `release/win-unpacked/` (quick smoke tests). |
+| `pnpm release:test` | Build and **publish** a Test release (see [Releasing](#releasing)). |
+| `pnpm release` | Bump, tag, build and **publish** a Production release. |
+| `node scripts/snap.mjs out.png --chrome` | Screenshot the running dev server in Chrome (visual checks; see the file for options). |
+| `node scripts/smoke-electron.mjs out.png` | Launch the unpacked packaged app, wait for 3D, screenshot, report console errors. |
+| `powershell -File scripts/make-installer-art.ps1` | Regenerate installer artwork and the Test icon from `brand/renovue_logo.jpeg`. |
+
+---
+
+## Environments: Dev, Test, Production
+
+|  | **Dev** | **Test** | **Production** |
+|---|---|---|---|
+| What you run | `pnpm dev` / `pnpm dev:electron` | the installed app **Renovue Test** | the installed app **Renovue** |
+| Updated | on every file save | by `pnpm release:test` (each batch of changes) | by `pnpm release` (deliberate releases only) |
+| Looks like | grey **DEV** badge in the title bar | orange **TEST** badge, icon with a TEST band | no badge |
+| App ID | — | `com.dewie123.renovue.test` | `com.dewie123.renovue` |
+| Data folder | `%APPDATA%\renovue` (Electron dev) / browser storage | `%APPDATA%\Renovue Test` | `%APPDATA%\Renovue` |
+| `.reno` file association | — | no | yes |
+| Update feed | none | `releases/download/test-latest/test.yml` | `releases/latest/download/latest.yml` |
+
+Test and Production are **separate apps**: both can be installed at the same time, each has its own Start-menu entry, its own recent files, its own crash-recovery snapshot and its own updater cache. A broken test build can never touch the Production app's data.
+
+The channel is baked in at build time (`electron-builder.config.cjs` writes `renovueChannel` into the packaged `package.json`; `electron/main.cjs` reads it). **Help → About** shows the version, channel and update status.
+
+The usual flow:
+
+```
+edit → pnpm dev (instant) → commit / push → pnpm release:test → Renovue Test updates itself
+     → try it for real → happy? → pnpm release → Renovue updates itself
+```
+
+---
+
+## Releasing
+
+Releases are built **on this PC** and uploaded to the public releases repo by `scripts/release.mjs`. It authenticates with the GitHub credential git already uses (`git credential fill`, from Git Credential Manager), so there are no tokens to create or store. The credential is never printed or written to disk.
+
+### Test release
+
+```powershell
+pnpm release:test
+```
+
+1. Checks: on `main`, clean working tree, not behind `origin/main` (pushes if ahead).
+2. Typecheck + all unit tests.
+3. Version `<next>-test.<UTC yyyymmddHHMM>`, e.g. `0.1.1-test.202612121530` (not committed; always higher than the previous test build).
+4. Builds `Renovue_Test_Installer.exe` + `test.yml`.
+5. Replaces the single pre-release **`test-latest`** in `renovue-releases` (old assets and tag removed, new ones uploaded) with notes listing the source commit and the changes since the last production tag.
+6. Verifies that `https://github.com/Dewie123/renovue-releases/releases/download/test-latest/test.yml` now serves the new version.
+
+### Production release
+
+```powershell
+pnpm release                 # patch: 0.1.0 → 0.1.1
+pnpm release -- --bump minor # 0.1.0 → 0.2.0
+pnpm release -- --bump major # 0.1.0 → 1.0.0
+```
+
+1. Same checks and tests.
+2. Version: the current `package.json` version if it has never been released (no `vX.Y.Z` tag), otherwise bumped.
+3. Commits `Release vX.Y.Z`, tags `vX.Y.Z` (annotated) and pushes both, so every published installer matches a tagged commit.
+4. Builds `Renovue_Installer.exe` + `latest.yml`.
+5. Creates the release **`vX.Y.Z`** in `renovue-releases`, marked *Latest*, with notes generated from commit subjects since the previous tag.
+6. Verifies `.../releases/latest/download/latest.yml`.
+
+Production releases are never replaced; each version stays downloadable (useful for rolling back by hand).
+
+Options: `--build-only` (build locally, publish nothing), `--skip-checks` (skip typecheck/tests; avoid).
+
+### Code signing
+
+Installers are **not code-signed** (a certificate is a paid licence, deliberately not used). Windows SmartScreen may show *"Windows protected your PC"* on first install: **More info → Run anyway**.
+
+---
+
+## Automatic updates
+
+Implemented with **electron-updater** using a *generic* feed (the URLs above), configured in `electron-builder.config.cjs` → `publish`, which writes `resources/app-update.yml` into the packaged app.
+
+- The installed app checks **8 s after start** and **every 4 hours**.
+- A newer version downloads in the background. When ready, a notice says *"Renovue X.Y.Z is ready to install · Restart now"*, and **Help** shows *Restart to install X.Y.Z*.
+- *Restart now* first offers to save unsaved work, then installs silently and reopens the app. If you don't restart, the update installs when the app is next closed.
+- A channel with no release yet (404) is treated as *up to date*; other errors show in **Help → About**.
+- Full downloads only (`disableDifferentialDownload`): installer file names are the same in every release, which block-level differential updates cannot handle.
+- Log: `%APPDATA%\Renovue\updates.log` (or `Renovue Test`).
+- Disabled in dev and when the environment variable `RENOVUE_NO_UPDATE` is set (automated tests).
+
+---
+
+## Project files (`.reno`)
+
+A `.reno` file is a **ZIP container** (like `.docx`), defined in `src/model/renoFile.ts`:
+
+| Entry | Contents |
+|---|---|
+| `manifest.json` | `format: "renovue"`, `fileVersion` (container), `schema` (project data), app version, save time, project name |
+| `project.json` | the project (deflated). Every embedded image is replaced by a `reno-asset:textures/<hash>.<ext>` reference |
+| `textures/<hash>.<ext>` | each distinct image once, as real JPEG/PNG/WebP bytes (material photos, preset thumbnails) |
+| `thumbnail.svg` | paper-style plan of the first level |
+
+- **Compatibility rule:** every change to the project schema comes with a migration step in `migrate()` and a test, so newer apps always open older files. Files from a newer app are refused with a clear "update the app" message.
+- Legacy `.reno.json` text files (and files tagged `3drenoview` from before the rename) still open; saving one goes through *Save As* to a new `.reno`.
+- **Saving** is atomic (`<file>.tmp` → rename) and keeps the previous version as `<file>.bak`.
+- **Recovery:** a snapshot goes to IndexedDB every 30 s and when the window is hidden. On start, unsaved work offers *Restore*.
+
+---
+
+## Where the app keeps its data
+
+| What | Production | Test |
+|---|---|---|
+| Program files | `%LOCALAPPDATA%\Programs\Renovue` (default; per-user install) | `%LOCALAPPDATA%\Programs\Renovue Test` |
+| Settings, recent files, recovery snapshot, update log | `%APPDATA%\Renovue` | `%APPDATA%\Renovue Test` |
+| Downloaded updates (temporary) | `%LOCALAPPDATA%\renovue-updater` | `%LOCALAPPDATA%\renovue-test-updater` |
+| Your projects | wherever you save `.reno` files | same |
+
+Uninstalling keeps the data folder (`deleteAppDataOnUninstall: false`); delete it by hand for a clean slate. On its first run, Production moves an old `%APPDATA%\3Drenoview` profile to `%APPDATA%\Renovue`.
+
+---
+
+## Repository layout
+
+```
+brand/                      logo sources
+build/                      packaging resources: app icons (icon.png, icon-test.png), installer artwork (*.bmp)
+electron/
+  main.cjs                  window, title bar overlay, project file I/O, recent files, single instance,
+                            close guard, channel detection, auto-updates
+  preload.cjs               the window.renoview bridge (contextIsolation on, no node in the page)
+electron-builder.config.cjs packaging for both channels (production / test)
+public/                     favicon
+scripts/
+  release.mjs               build + publish Test / Production releases
+  make-installer-art.ps1    installer bitmaps and the Test icon
+  snap.mjs, smoke-electron.mjs   visual / packaged-app checks
+src/
+  main.tsx                  entry; dev hook window.__renoview = { useProject, useUI, getViewport, commands }
+  model/                    data: types.ts (zod schema), store.ts (zustand + undo), commands.ts,
+                            renoFile.ts (.reno), designPresets.ts, materialOps.ts, builtins*.ts, sample.ts
+  geometry/                 plan solving, 3D building (build3d.ts, builtins3d.ts)
+  render/                   viewport.ts (WebGPU real-time), accurate.ts (path tracer), lighting,
+                            procedural textures, photo correction
+  export/                   takeoff, electrical schedule, DXF, plan SVG, PDF report
+  ui/                       React components, app.css (design tokens for dark + light themes)
+```
+
+---
+
+## Architecture notes
+
+- **Single source of truth:** the project (`useProject`) is plain data validated by zod. Every edit goes through `store.update(label, recipe)`, which records immer patches for undo/redo. Recipes must not return a value.
+- **Surfaces** are keyed `wall:<id>:L|R`, `room:<id>:floor|ceiling|skirting`, `feature:<id>`, `treatment:<id>`, `ceiling:<id>`, `builtin:<id>:<slot>`, and resolve to a material through the active scheme (`surfaceMaterialId`).
+- **WebGPU limits:** 16 sampled textures / samplers per fragment stage. Shadow-casting lights are budgeted (`SHADOW_BUDGET = 10`).
+- **UI state** that isn't part of the design (tool, selection, layout, theme) lives in `useUI` and is never saved in the project.
+- **Theme:** all colours and sizes are CSS custom properties in `src/ui/app.css` (`:root[data-theme='dark'|'light']`); components never hard-code colours. The 2D plan has its own `--plan-*` tokens (dark drafting style vs paper).
+- **Dialogs** use `src/ui/Dialog.tsx` (`<Dialog>` and the awaitable `askChoice()`); short notices use `toast()` / `toastUndo()`.
+
+---
+
+## Testing
+
+```powershell
+pnpm typecheck
+pnpm test
+```
+
+Unit tests cover wall geometry, built-ins, material deletion, presets, `.reno` round trips, exports and the store. Visual and end-to-end checks are run with Playwright scripts (Chrome for real WebGPU; `_electron` for the packaged app, with `RENOVIEW_USER_DATA` pointing at a throwaway profile so tests never touch real data).
+
+---
+
+## Conventions
+
+- **Commits:** detailed, multi-line bodies grouped by module: what changed, why, and how it was verified.
+- `main` is always releasable; Test builds come from pushed `main` commits.
+- Never break old project files (see the compatibility rule above).
+
+---
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Blank page, *504 Outdated Optimize Dep* in dev | Stop the dev server, delete `node_modules/.vite`, run `pnpm dev` again. |
+| 3D view shows *0 fps* right after start | Normal for the first ~5 s while WebGPU initialises. |
+| *"Windows protected your PC"* | Unsigned installer: **More info → Run anyway**. |
+| Update never arrives | **Help → About** shows the update status; see `updates.log` in the data folder. |
+| `pnpm release*` says the tree is dirty / behind | Commit or stash; `git pull` if behind. |

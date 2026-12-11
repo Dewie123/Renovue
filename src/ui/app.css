@@ -802,3 +802,14 @@ button.block { width: 100%; display: flex; align-items: center; justify-content:
 .dlg-actions { flex-wrap: wrap; }
 .dlg-actions button { white-space: nowrap; }
 .preset-thumb { width: 96px; height: 60px; }
+
+/* ==== Channel badge (title bar, About) and About dialog ======================================== */
+.channel-badge {
+  display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; vertical-align: 1px;
+  font: 700 9.5px/16px var(--font); letter-spacing: 0.06em; color: #fff; background: var(--faint);
+}
+.channel-badge.test { background: #e07a4f; }
+.about { display: flex; gap: 14px; align-items: flex-start; }
+.about img { border-radius: var(--r-md); }
+.about-name { font-size: 15px; font-weight: 650; color: var(--text); margin-bottom: 4px; }
+.about-row { margin: 2px 0; }

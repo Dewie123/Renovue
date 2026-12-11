@@ -2,6 +2,7 @@ import { isProjectFile, newProject, openDroppedFile, openProject, saveProject } 
 import { DialogHost } from './Dialog';
 import { ToastHost } from './Toast';
 import { switchToPreset } from './PresetsTab';
+import { initAppInfo } from './updates';
 import { MATERIAL_MIME } from './dropTarget';
 import { useEffect } from 'react';
 import { useProject } from '../model/store';
@@ -16,6 +17,9 @@ import { applyTheme } from './theme';
 
 export function App() {
   const layout = useUI((s) => s.layout);
+
+  // Version, channel and update status from Electron (no-op in a browser).
+  useEffect(() => { void initAppInfo(); }, []);
 
   // Tint the installed app's window buttons to the saved theme.
   useEffect(() => applyTheme(useUI.getState().theme), []);
