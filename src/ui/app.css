@@ -1021,3 +1021,9 @@ button.link { pointer-events: auto; background: none; border: none; padding: 0; 
 }
 .layout-sync > span { flex: 1; min-width: 0; white-space: nowrap; }
 .layout-sync button { white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
+/* Empty plan: plain text on the grid, no box (user request). */
+.plan-empty {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; pointer-events: none;
+  width: max-content; max-width: 90%; text-align: center; color: var(--muted); font-size: 12.5px; line-height: 1.6;
+}
+.plan-empty-title { font-size: 16px; font-weight: 600; color: var(--text-2); margin-bottom: 2px; }

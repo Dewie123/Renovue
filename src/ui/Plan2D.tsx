@@ -929,15 +929,10 @@ function builtinFootprint(project: { builtins: Record<string, { position: Vec2; 
  * away once a drawing tool is chosen (the status bar then explains the tool).
  */
 function EmptyPlanHint() {
-  const setTool = useUI((s) => s.setTool);
   return (
-    <div className="view-empty plan-empty">
-      <div className="view-empty-title">Draw your walls <kbd>W</kbd> or a room <kbd>R</kbd> to start</div>
-      <div className="view-empty-actions">
-        <button className="primary" onClick={() => setTool('wall')}>Draw walls</button>
-        <button className="primary" onClick={() => setTool('room')}>Draw a room</button>
-      </div>
-      <div className="hint">or <button className="link" onClick={() => void newProject(true)}>open the sample flat</button> to look around first</div>
+    <div className="plan-empty">
+      <div className="plan-empty-title">Draw your walls or a room to start</div>
+      <div>or <button className="link" onClick={() => void newProject(true)}>open the sample flat</button> to look around first</div>
     </div>
   );
 }
