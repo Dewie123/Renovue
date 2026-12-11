@@ -32,7 +32,7 @@ interface UIState {
   electricalKind: string;
   /** Catalogue kind placed by the built-in tool. */
   builtinKind: string;
-  leftPanel: 'materials' | 'library' | 'schemes' | 'lighting' | 'presets' | 'checks' | 'none';
+  leftPanel: 'materials' | 'library' | 'schemes' | 'lighting' | 'presets' | 'none';
   /** Whether the Draw button in the left rail has its tool list dropped down. */
   drawOpen: boolean;
   /** Presets: also move the 3D camera to the preset's saved camera when switching. */

@@ -1,4 +1,4 @@
-// Physical sizes of electrical accessories (pure data, shared by 3D, plan and rule checks).
+// Physical sizes of electrical accessories (pure data, shared by 3D and plan).
 import type { ElectricalKind } from './types';
 
 /** Plate size in mm (width x height). Standard UK/SG plates: 86 x 86 single, 146 x 86 double. */

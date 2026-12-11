@@ -10,7 +10,6 @@ export interface ReportOptions {
   includePlan?: boolean;
   includeTakeoff?: boolean;
   includeElectrical?: boolean;
-  includeChecks?: boolean;
   /** Date string printed in the header (injected for deterministic tests). */
   date?: string;
 }
@@ -35,8 +34,6 @@ tr.total td { font-weight: 700; background: #f8f9fa; }
 .plan svg { width: 100%; height: auto; max-height: 235mm; display: block; }
 .legend { font-size: 8pt; color: #444; margin-top: 4px; }
 .legend span { margin-right: 12px; }
-.sev { font-weight: 700; text-transform: uppercase; font-size: 8pt; }
-.sev.error { color: #b91c1c; } .sev.warning { color: #b45309; } .sev.info { color: #1d4ed8; }
 .note { color: #555; font-size: 8.5pt; }
 ul.note { padding-left: 16px; margin: 4px 0; }
 .page-break { page-break-before: always; }
@@ -89,15 +86,8 @@ function countsHtml(s: ElectricalSchedule): string {
   </tbody></table>`;
 }
 
-function issuesHtml(s: ElectricalSchedule): string {
-  if (!s.issues.length) return '<p>No issues found.</p>';
-  return `<table><thead><tr><th>Severity</th><th>Issue</th><th>Detail</th></tr></thead><tbody>
-    ${s.issues.map((i) => `<tr><td><span class="sev ${i.severity}">${i.severity}</span></td><td>${x(i.title)}</td><td>${x(i.detail)}</td></tr>`).join('')}
-  </tbody></table>`;
-}
-
 export function buildReportHtml(project: Project, opts: ReportOptions = {}): string {
-  const o = { includePlan: true, includeTakeoff: true, includeElectrical: true, includeChecks: true, ...opts };
+  const o = { includePlan: true, includeTakeoff: true, includeElectrical: true, ...opts };
   const takeoff = computeTakeoff(project);
   const elec = computeElectrical(project);
   const date = o.date ?? new Date().toLocaleDateString('en-SG', { year: 'numeric', month: 'short', day: 'numeric' });
@@ -124,7 +114,6 @@ export function buildReportHtml(project: Project, opts: ReportOptions = {}): str
     body.push(`<h3>Lighting schedule</h3>${lightsTableHtml(elec)}`);
     body.push('<div class="note">Heights are to the centre of the plate above finished floor level (AFFL). Offsets are measured along the wall from its start point. Confirm all electrical work with your Licensed Electrical Worker (LEW).</div>');
   }
-  if (o.includeChecks) body.push(`<h2>Design checks</h2>${issuesHtml(elec)}`);
 
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${x(project.name)} – renovation report</title><style>${CSS}</style></head><body>${body.join('\n')}</body></html>`;
 }

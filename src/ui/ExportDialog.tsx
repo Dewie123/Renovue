@@ -18,7 +18,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('quantities');
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
-  const [report, setReport] = useState({ includePlan: true, includeTakeoff: true, includeElectrical: true, includeChecks: true });
+  const [report, setReport] = useState({ includePlan: true, includeTakeoff: true, includeElectrical: true });
   const takeoff = useMemo(() => computeTakeoff(project), [project]);
   const elec = useMemo(() => computeElectrical(project), [project]);
   const previewSvg = useMemo(() => (tab === 'downloads' ? planSvg(project, levelId) : ''), [tab, project, levelId]);
@@ -49,9 +49,6 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const saveDxf = () => run('DXF plan', () => saveTextFile(`${base}-plan.dxf`, projectToDxf(project, levelId), 'application/dxf', 'DXF drawing'));
   const savePlanSvg = () => run('SVG plan', () => saveTextFile(`${base}-plan.svg`, planSvg(project, levelId), 'image/svg+xml', 'SVG image'));
   const saveReport = () => run('PDF report', () => savePdf(`${base}-report.pdf`, buildReportHtml(project, report)));
-
-  const counts = { error: 0, warning: 0, info: 0 };
-  for (const i of elec.issues) counts[i.severity]++;
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -144,7 +141,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
             <>
               <div className="export-actions">
                 <span className="hint">
-                  {elec.points.length} points · {elec.lights.length} lights · {counts.error} errors · {counts.warning} warnings · {counts.info} notes
+                  {elec.points.length} points · {elec.lights.length} lights
                 </span>
                 <button onClick={saveElecCsv} disabled={busy}>Download CSV</button>
               </div>
@@ -186,11 +183,6 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                   </table>
                 </div>
               </div>
-              <div className="section-title">Design checks</div>
-              {elec.issues.length === 0 && <div className="hint">No issues found.</div>}
-              {elec.issues.map((i) => (
-                <div key={i.id} className={`export-issue ${i.severity}`}><b>{i.title}</b> — {i.detail}</div>
-              ))}
             </>
           )}
 
@@ -215,7 +207,6 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                     ['includePlan', 'Plan with dimensions & symbols'],
                     ['includeTakeoff', 'Quantities & cost'],
                     ['includeElectrical', 'Electrical & lighting schedule'],
-                    ['includeChecks', 'Design checks'],
                   ] as const).map(([k, label]) => (
                     <label key={k} className="check">
                       <input type="checkbox" checked={report[k]} onChange={(e) => setReport({ ...report, [k]: e.target.checked })} /> {label}

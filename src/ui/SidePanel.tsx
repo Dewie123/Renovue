@@ -7,8 +7,6 @@ import { useUI } from './uiStore';
 import { MaterialTile } from './MaterialTile';
 import { getViewport } from './Viewport3D';
 import { MaterialStudio } from './MaterialStudio';
-import { ChecksTab } from './ChecksTab';
-import { checkProject } from '../model/rules';
 import { ToolColumn } from './ToolColumn';
 import { PresetsTab } from './PresetsTab';
 
@@ -17,7 +15,7 @@ const CATEGORY_LABELS: Record<MaterialCategory, string> = {
   wallpaper: 'Wallpaper', fabric: 'Fabric', metal: 'Metal', glass: 'Glass', concrete: 'Cement / concrete', plastic: 'Ceramic / other', other: 'Other',
 };
 
-type PanelId = 'materials' | 'schemes' | 'lighting' | 'presets' | 'checks';
+type PanelId = 'materials' | 'schemes' | 'lighting' | 'presets';
 
 /** Rail entries: one icon per panel (24×24 stroke icons, currentColor). */
 const PANELS: { id: PanelId; label: string; title: string; icon: string }[] = [
@@ -25,7 +23,6 @@ const PANELS: { id: PanelId; label: string; title: string; icon: string }[] = [
   { id: 'schemes', label: 'Schemes', title: 'Design schemes', icon: 'M12 3a9 9 0 1 0 0 18c1.2 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.3-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10zM7.5 12.5h.01M9.5 8h.01M14.5 8h.01M16.5 12h.01' },
   { id: 'lighting', label: 'Lighting', title: 'Lighting & exposure', icon: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z' },
   { id: 'presets', label: 'Presets', title: 'Design presets: save and compare options', icon: 'M12 3 3 7.5l9 4.5 9-4.5L12 3zM3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5' },
-  { id: 'checks', label: 'Checks', title: 'Design checks', icon: 'M9 12l2 2 4-4M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z' },
 ];
 
 function Icon({ d }: { d: string }) {
@@ -42,9 +39,6 @@ function Icon({ d }: { d: string }) {
  */
 export function SidePanel() {
   const ui = useUI();
-  const project = useProject((s) => s.project);
-  const issues = useMemo(() => checkProject(project, ui.levelId), [project, ui.levelId]);
-  const badge = issues.filter((i) => i.severity !== 'info').length;
   const openId = (ui.leftPanel === 'none' || ui.leftPanel === 'library' ? null : ui.leftPanel) as PanelId | null;
   const open = PANELS.find((p) => p.id === openId);
   return (
@@ -60,7 +54,6 @@ export function SidePanel() {
           >
             <Icon d={p.icon} />
             <span>{p.label}</span>
-            {p.id === 'checks' && badge > 0 && <i className="rail-badge">{badge}</i>}
           </button>
         ))}
       </nav>
@@ -75,7 +68,6 @@ export function SidePanel() {
             {openId === 'schemes' && <SchemesTab />}
             {openId === 'lighting' && <LightingTab />}
             {openId === 'presets' && <PresetsTab />}
-            {openId === 'checks' && <ChecksTab />}
           </div>
         </section>
       )}

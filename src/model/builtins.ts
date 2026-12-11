@@ -1,6 +1,6 @@
 // Built-ins catalogue and pure placement logic (no three.js): footprints, wall snapping, free
 // wall runs, door-leaf splitting and convex overlap tests. Used by the plan editor, the 3D
-// builder, the inspector and the design checks.
+// builder and the inspector.
 //
 // Dimensions follow common Singapore HDB / condo practice (see each entry's `note`). Every value
 // is only a starting point: all dimensions and parameters are editable per item.

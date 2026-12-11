@@ -4,7 +4,7 @@ import type { ElectricalPoint, Project, Room, Vec2 } from '../model/types';
 import { findFaces, roomOutline, solvePlan, type PlanSolution, type RoomOutline } from '../geometry/plan';
 import { add, mul, norm, perp, pointInPolygon, sub } from '../geometry/vec';
 
-/** Same wet-room test the 3D builder and the design checks use. */
+/** Same wet-room test the 3D builder uses. */
 export const WET_ROOM = /bath|toilet|wc|shower|powder/i;
 
 export interface LevelPlan {

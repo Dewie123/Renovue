@@ -138,11 +138,10 @@ describe('electrical schedule', () => {
     expect(bathLight.switches).toEqual([bathSw.ref]);
   });
 
-  it('counts points per type and carries design checks', () => {
+  it('counts points per type', () => {
     const twin = s.counts.find((c) => c.kind === 'socket-13a-twin')!;
     expect(twin.count).toBe(4);
     expect(s.counts.reduce((a, c) => a + c.count, 0)).toBe(s.points.length);
-    expect(s.issues.filter((i) => i.severity === 'error')).toEqual([]);
     expect(toCsv(electricalCsv(s))).toContain('Twin 13A socket');
   });
 
@@ -152,6 +151,6 @@ describe('electrical schedule', () => {
     expect(html).toContain('<svg');
     expect(html).toContain('Quantities &amp; cost estimate');
     expect(html).toContain('Electrical schedule');
-    expect(html).toContain('Design checks');
+    expect(html).not.toContain('Design checks');
   });
 });

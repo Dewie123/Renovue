@@ -1,8 +1,7 @@
-// Electrical and lighting schedules for the LEW / contractor, plus the design-check issues.
+// Electrical and lighting schedules for the LEW / contractor.
 // Pure functions: no DOM, no three.js.
 import type { ElectricalKind, LightKind, Project } from '../model/types';
 import { ELECTRICAL_PRESETS, LIGHT_PRESETS } from '../model/presets';
-import { checkProject, type Issue } from '../model/rules';
 import { analyseLevel, electricalRoom } from './common';
 
 export interface PointRow {
@@ -45,7 +44,6 @@ export interface ElectricalSchedule {
   counts: { kind: ElectricalKind; symbol: string; label: string; count: number }[];
   lights: LightRow[];
   lightCounts: { kind: LightKind; label: string; count: number; lumens: number }[];
-  issues: Issue[];
 }
 
 const NO_ROOM = 'Unassigned';
@@ -54,7 +52,6 @@ export function computeElectrical(project: Project, levelIds?: string[]): Electr
   const levels = levelIds ?? project.levels.map((l) => l.id);
   const points: PointRow[] = [];
   const lights: LightRow[] = [];
-  const issues: Issue[] = [];
   const roomOrder: string[] = [];
 
   for (const levelId of levels) {
@@ -87,7 +84,6 @@ export function computeElectrical(project: Project, levelIds?: string[]): Electr
         controls: [],
       });
     }
-    issues.push(...checkProject(project, levelId));
   }
 
   // Cross-reference switches and lights.
@@ -126,7 +122,6 @@ export function computeElectrical(project: Project, levelIds?: string[]): Electr
       .map(([kind, count]) => ({ kind, count, symbol: ELECTRICAL_PRESETS[kind]?.symbol ?? kind, label: ELECTRICAL_PRESETS[kind]?.label ?? kind })),
     lights,
     lightCounts: [...lc].map(([kind, c]) => ({ kind, label: LIGHT_PRESETS[kind]?.label ?? kind, ...c })),
-    issues,
   };
 }
 
@@ -158,8 +153,6 @@ export function electricalCsv(s: ElectricalSchedule): (string | number | undefin
   }
   rows.push([], ['Light counts'], ['Kind', 'Qty', 'Total lumens']);
   for (const c of s.lightCounts) rows.push([c.label, c.count, c.lumens]);
-  rows.push([], ['Design checks'], ['Severity', 'Issue', 'Detail']);
-  for (const i of s.issues) rows.push([i.severity, i.title, i.detail]);
   rows.push([], ['Heights are to the centre of the plate above finished floor level. Confirm all electrical work with your Licensed Electrical Worker (LEW).']);
   return rows;
 }
