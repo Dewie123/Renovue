@@ -2,7 +2,7 @@ import { useProject } from '../model/store';
 import { deleteSelection } from '../model/commands';
 import { useUI } from './uiStore';
 import { getViewport } from './Viewport3D';
-import { newProject, openProject, saveProject } from './fileio';
+import { newProject, openPath, openProject, refreshRecent, saveProject, useRecent } from './fileio';
 import { useEffect, useRef, useState } from 'react';
 import { ExportDialog } from './ExportDialog';
 import { Box, Moon, Redo2, Sun, Undo2 } from 'lucide-react';
@@ -20,6 +20,8 @@ export function Toolbar() {
   const [exportOpen, setExportOpen] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
+  const recent = useRecent((s) => s.files);
+  useEffect(() => { if (open === 'file') void refreshRecent(); }, [open]);
   const { undo, redo, past, future, dirty, filePath, project } = useProject();
   const docName = filePath ? filePath.split(/[\\/]/).pop()! : project.name || 'Untitled';
 
@@ -45,11 +47,17 @@ export function Toolbar() {
   const allMenus: (MenuDef & { show?: boolean })[] = [
     {
       id: 'file', label: 'File', items: [
-        { label: 'New empty project', onClick: () => newProject(false) },
-        { label: 'Open sample flat', onClick: () => newProject(true) },
+        { label: 'New empty project', shortcut: 'Ctrl+N', onClick: () => void newProject(false) },
+        { label: 'Open sample flat', onClick: () => void newProject(true) },
         { sep: true },
-        { label: 'Open…', shortcut: 'Ctrl+O', onClick: openProject },
-        { label: 'Save', shortcut: 'Ctrl+S', onClick: saveProject },
+        { label: 'Open…', shortcut: 'Ctrl+O', onClick: () => void openProject() },
+        ...(recent.length ? [
+          { heading: 'Recent' },
+          ...recent.slice(0, 6).map((r) => ({ label: r.name, title: r.path, onClick: () => void openPath(r.path) })),
+        ] as Item[] : []),
+        { sep: true },
+        { label: 'Save', shortcut: 'Ctrl+S', onClick: () => void saveProject() },
+        { label: 'Save as…', shortcut: 'Ctrl+Shift+S', onClick: () => void saveProject({ as: true }) },
         { sep: true },
         { label: 'Export…', onClick: () => setExportOpen(true), title: 'Quantities, cost, electrical schedule, DXF plan, PDF report' },
       ],

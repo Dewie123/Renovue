@@ -1,0 +1,152 @@
+// The .reno project file: a ZIP container (like .docx) holding
+//
+//   manifest.json   { format: '3drenoview', fileVersion, schema, app, savedAt, name }
+//   project.json    the project, with every embedded image replaced by a reno-asset: reference
+//   textures/<hash>.<ext>   each distinct image once, as the real JPEG/PNG/WebP bytes
+//   thumbnail.svg   the plan of the first level (paper style), for previews
+//
+// Images are stored, not base64 text inside the JSON: a third smaller, faster to parse, and an
+// image used by several materials is stored once (named by its content hash). The JSON is
+// deflated; images are stored as-is (already compressed).
+//
+// Older saves (plain .reno.json text) still load: loadProjectBytes() sniffs the ZIP signature.
+import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import { Project } from './types';
+import { planSvg } from '../export/planSvg';
+
+export const RENO_FORMAT = '3drenoview';
+/** Bump when the container layout changes; readers refuse files newer than they understand. */
+export const RENO_FILE_VERSION = 1;
+const ASSET = 'reno-asset:';
+const DATA_URL = /^data:(image\/[\w.+-]+);base64,(.*)$/s;
+const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/avif': 'avif' };
+const MIME: Record<string, string> = Object.fromEntries(Object.entries(EXT).map(([m, e]) => [e, m]));
+
+export interface RenoManifest {
+  format: string;
+  fileVersion: number;
+  schema: number;
+  app: string;
+  savedAt: string;
+  name: string;
+}
+
+export class RenoFileError extends Error {}
+
+function b64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function bytesToB64(bytes: Uint8Array): string {
+  let s = '';
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) s += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  return btoa(s);
+}
+
+/** FNV-1a 64-bit over the bytes, as 16 hex chars: a stable content name for deduplication. */
+function hash64(bytes: Uint8Array): string {
+  let h = 0xcbf29ce484222325n;
+  const P = 0x100000001b3n;
+  const M = 0xffffffffffffffffn;
+  for (let i = 0; i < bytes.length; i++) h = ((h ^ BigInt(bytes[i])) * P) & M;
+  return h.toString(16).padStart(16, '0');
+}
+
+/** Deep-copy `v`, replacing strings with `fn(s)`. */
+function mapStrings(v: unknown, fn: (s: string) => string): unknown {
+  if (typeof v === 'string') return fn(v);
+  if (Array.isArray(v)) return v.map((x) => mapStrings(x, fn));
+  if (v && typeof v === 'object') {
+    const o: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) o[k] = mapStrings(x, fn);
+    return o;
+  }
+  return v;
+}
+
+/** Pack a project into .reno bytes. */
+export function packReno(project: Project, appVersion = '0'): Uint8Array {
+  const files: Zippable = {};
+  const json = mapStrings(project, (s) => {
+    const m = DATA_URL.exec(s);
+    if (!m) return s;
+    const bytes = b64ToBytes(m[2]);
+    const name = `textures/${hash64(bytes)}.${EXT[m[1]] ?? 'bin'}`;
+    files[name] = [bytes, { level: 0 }];
+    return ASSET + name;
+  });
+  const manifest: RenoManifest = {
+    format: RENO_FORMAT, fileVersion: RENO_FILE_VERSION, schema: project.schema, app: appVersion,
+    savedAt: new Date().toISOString(), name: project.name,
+  };
+  files['manifest.json'] = [strToU8(JSON.stringify(manifest, null, 1)), { level: 6 }];
+  files['project.json'] = [strToU8(JSON.stringify(json)), { level: 6 }];
+  try {
+    if (project.levels[0]) files['thumbnail.svg'] = [strToU8(planSvg(project, project.levels[0].id)), { level: 6 }];
+  } catch {
+    /* the thumbnail is a nicety; never fail a save over it */
+  }
+  return zipSync(files);
+}
+
+const isZip = (b: Uint8Array) => b.length > 3 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
+
+/** Read a project from file bytes: a .reno container, or a legacy .reno.json text file. */
+export function loadProjectBytes(bytes: Uint8Array): { project: Project; manifest: RenoManifest | null } {
+  if (!isZip(bytes)) {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(strFromU8(bytes));
+    } catch {
+      throw new RenoFileError('This is not a 3Drenoview project file.');
+    }
+    return { project: Project.parse(migrate(raw)), manifest: null };
+  }
+  let files: Record<string, Uint8Array>;
+  try {
+    files = unzipSync(bytes);
+  } catch {
+    throw new RenoFileError('The project file is damaged and cannot be read.');
+  }
+  const manifest = files['manifest.json'] ? (JSON.parse(strFromU8(files['manifest.json'])) as RenoManifest) : null;
+  if (!manifest || manifest.format !== RENO_FORMAT || !files['project.json']) {
+    throw new RenoFileError('This is not a 3Drenoview project file.');
+  }
+  if (manifest.fileVersion > RENO_FILE_VERSION) {
+    throw new RenoFileError('This project was saved by a newer version of 3Drenoview. Update the app to open it.');
+  }
+  const raw = mapStrings(JSON.parse(strFromU8(files['project.json'])), (s) => {
+    if (!s.startsWith(ASSET)) return s;
+    const name = s.slice(ASSET.length);
+    const data = files[name];
+    if (!data) return ''; // a missing image leaves the material untextured rather than failing
+    const mime = MIME[name.split('.').pop() ?? ''] ?? 'application/octet-stream';
+    return `data:${mime};base64,${bytesToB64(data)}`;
+  });
+  return { project: Project.parse(migrate(raw)), manifest };
+}
+
+/**
+ * Bring an older project schema up to date. Schema 1 is current; future changes add steps here
+ * (one per version) so that every file ever saved keeps opening.
+ */
+function migrate(raw: unknown): unknown {
+  const v = (raw as { schema?: number })?.schema ?? 1;
+  if (v > 1) throw new RenoFileError('This project was saved by a newer version of 3Drenoview. Update the app to open it.');
+  return raw;
+}
+
+/** The plan thumbnail stored in a .reno file, if any. */
+export function renoThumbnail(bytes: Uint8Array): string | null {
+  if (!isZip(bytes)) return null;
+  try {
+    const f = unzipSync(bytes, { filter: (x) => x.name === 'thumbnail.svg' })['thumbnail.svg'];
+    return f ? strFromU8(f) : null;
+  } catch {
+    return null;
+  }
+}

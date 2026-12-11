@@ -25,6 +25,7 @@
   "dependencies": {
     "camera-controls": "^3.1.2",
     "earcut": "^3.2.4",
+    "fflate": "^0.8.4",
     "immer": "^11.2.14",
     "lucide-react": "^1.90.0",
     "nanoid": "^6.0.2",
@@ -83,7 +84,7 @@
     },
     "fileAssociations": [
       {
-        "ext": "json",
+        "ext": "reno",
         "name": "3Drenoview project",
         "description": "3Drenoview project",
         "role": "Editor"

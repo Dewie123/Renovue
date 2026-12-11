@@ -5,6 +5,8 @@ const fs = require('node:fs/promises');
 
 const DEV_URL = process.env.RENOVIEW_DEV_URL || 'http://localhost:5173';
 const isDev = !app.isPackaged;
+// Tests run against a throwaway profile so they never touch the user's recent files or recovery data.
+if (process.env.RENOVIEW_USER_DATA) app.setPath('userData', process.env.RENOVIEW_USER_DATA);
 
 // Make sure WebGPU is available on every Windows GPU driver.
 app.commandLine.appendSwitch('enable-unsafe-webgpu');
@@ -45,6 +47,24 @@ function createWindow() {
       e.preventDefault();
     }
   });
+  // Closing asks the page first, so it can offer to save. If the page doesn't acknowledge within
+  // 1.5 s (crashed, still loading) the window just closes.
+  let allowClose = false;
+  win.on('close', (e) => {
+    if (allowClose || win.webContents.isCrashed()) return;
+    e.preventDefault();
+    let acked = false;
+    ipcMain.once('app:close-ack', () => { acked = true; });
+    win.webContents.send('app:close-request');
+    setTimeout(() => {
+      if (!acked && !win.isDestroyed()) { allowClose = true; win.close(); }
+    }, 1500);
+  });
+  ipcMain.removeAllListeners('app:close-now');
+  ipcMain.on('app:close-now', () => {
+    allowClose = true;
+    if (!win.isDestroyed()) win.close();
+  });
   if (isDev) win.loadURL(DEV_URL);
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
 }
@@ -57,23 +77,94 @@ ipcMain.on('theme:set', (e, theme) => {
   win.setBackgroundColor(o.bg);
 });
 
-ipcMain.handle('project:save', async (_e, { suggestedName, json }) => {
-  const res = await dialog.showSaveDialog({
-    defaultPath: suggestedName || 'home.reno.json',
-    filters: [{ name: '3Drenoview project', extensions: ['json'] }],
+// ---- Project files (.reno) -----------------------------------------------------------------
+// Writes are atomic: the new file goes to <path>.tmp, the previous version is kept as
+// <path>.bak, then the temp file is renamed over the original. A crash mid-save can never leave a
+// half-written project behind.
+const PROJECT_FILTERS = [{ name: '3Drenoview project', extensions: ['reno'] }];
+const OPEN_FILTERS = [{ name: '3Drenoview project', extensions: ['reno', 'json'] }];
+const RECENT_MAX = 10;
+const recentFile = () => path.join(app.getPath('userData'), 'recent.json');
+
+async function readRecent() {
+  try {
+    const list = JSON.parse(await fs.readFile(recentFile(), 'utf8'));
+    return Array.isArray(list) ? list.filter((p) => typeof p === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+async function addRecent(p) {
+  const list = [p, ...(await readRecent()).filter((x) => x.toLowerCase() !== p.toLowerCase())].slice(0, RECENT_MAX);
+  await fs.writeFile(recentFile(), JSON.stringify(list), 'utf8').catch(() => {});
+  app.addRecentDocument(p); // Windows jump list
+}
+
+async function atomicWrite(file, bytes) {
+  const tmp = file + '.tmp';
+  await fs.writeFile(tmp, Buffer.from(bytes));
+  try {
+    await fs.copyFile(file, file + '.bak');
+  } catch {
+    /* first save: nothing to back up */
+  }
+  await fs.rename(tmp, file);
+}
+
+ipcMain.handle('project:saveAs', async (e, { suggestedName, bytes }) => {
+  const res = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), {
+    defaultPath: suggestedName || 'home.reno',
+    filters: PROJECT_FILTERS,
   });
   if (res.canceled || !res.filePath) return null;
-  await fs.writeFile(res.filePath, json, 'utf8');
+  await atomicWrite(res.filePath, bytes);
+  await addRecent(res.filePath);
   return res.filePath;
 });
 
-ipcMain.handle('project:open', async () => {
-  const res = await dialog.showOpenDialog({
+ipcMain.handle('project:write', async (_e, { filePath, bytes }) => {
+  await atomicWrite(filePath, bytes);
+  await addRecent(filePath);
+  return filePath;
+});
+
+ipcMain.handle('project:open', async (e) => {
+  const res = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), {
     properties: ['openFile'],
-    filters: [{ name: '3Drenoview project', extensions: ['json'] }],
+    filters: OPEN_FILTERS,
   });
   if (res.canceled || !res.filePaths[0]) return null;
-  return { path: res.filePaths[0], json: await fs.readFile(res.filePaths[0], 'utf8') };
+  const bytes = await fs.readFile(res.filePaths[0]);
+  await addRecent(res.filePaths[0]);
+  return { path: res.filePaths[0], bytes: new Uint8Array(bytes) };
+});
+
+ipcMain.handle('project:read', async (_e, filePath) => {
+  const bytes = await fs.readFile(filePath);
+  await addRecent(filePath);
+  return new Uint8Array(bytes);
+});
+
+ipcMain.handle('recent:list', async () => {
+  const out = [];
+  for (const p of await readRecent()) {
+    try {
+      const st = await fs.stat(p);
+      out.push({ path: p, name: path.basename(p), mtime: st.mtimeMs });
+    } catch {
+      /* moved or deleted: hide it */
+    }
+  }
+  return out;
+});
+
+// A project passed on the command line (double-click in Explorer → "3Drenoview.exe file.reno").
+const fileArg = (argv) => argv.slice(1).find((a) => /\.(reno|json)$/i.test(a) && !a.endsWith('package.json')) || null;
+let launchFile = fileArg(process.argv);
+ipcMain.handle('app:launchFile', () => {
+  const f = launchFile;
+  launchFile = null;
+  return f;
 });
 
 // ---- Exports (DXF, CSV, PDF report) ----------------------------------------------------------
@@ -107,6 +198,20 @@ ipcMain.handle('export:pdf', async (_e, { suggestedName, html }) => {
     fs.unlink(tmp).catch(() => {});
   }
 });
+
+// One window: opening a .reno while the app runs hands it to the existing window.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', (_e, argv) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+    const f = fileArg(argv);
+    if (f) win.webContents.send('app:open-file', f);
+  });
+}
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);

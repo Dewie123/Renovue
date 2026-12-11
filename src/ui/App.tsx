@@ -1,4 +1,6 @@
-import { openProject, saveProject } from './fileio';
+import { isProjectFile, newProject, openDroppedFile, openProject, saveProject } from './fileio';
+import { DialogHost } from './Dialog';
+import { MATERIAL_MIME } from './dropTarget';
 import { useEffect } from 'react';
 import { useProject } from '../model/store';
 import { useUI } from './uiStore';
@@ -16,6 +18,35 @@ export function App() {
   // Tint the installed app's window buttons to the saved theme.
   useEffect(() => applyTheme(useUI.getState().theme), []);
 
+  // File shortcuts work everywhere, including while typing in a field.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 's') { e.preventDefault(); void saveProject({ as: e.shiftKey }); }
+      else if (k === 'o' && !e.shiftKey) { e.preventDefault(); void openProject(); }
+      else if (k === 'n' && !e.shiftKey) { e.preventDefault(); void newProject(false); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Drop a .reno (or old .reno.json) file anywhere on the window to open it. Material drags
+  // carry their own type and are left to the plan / 3D view.
+  useEffect(() => {
+    const isFileDrag = (e: DragEvent) => !!e.dataTransfer && e.dataTransfer.types.includes('Files') && !e.dataTransfer.types.includes(MATERIAL_MIME);
+    const over = (e: DragEvent) => { if (isFileDrag(e)) { e.preventDefault(); e.dataTransfer!.dropEffect = 'copy'; } };
+    const drop = (e: DragEvent) => {
+      if (!isFileDrag(e)) return;
+      e.preventDefault();
+      const f = [...(e.dataTransfer!.files)].find((x) => isProjectFile(x.name));
+      if (f) void openDroppedFile(f);
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    return () => { window.removeEventListener('dragover', over); window.removeEventListener('drop', drop); };
+  }, []);
+
   // Global shortcuts.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -29,12 +60,6 @@ export function App() {
       } else if (ctrl && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
         e.preventDefault();
         useProject.getState().redo();
-      } else if (ctrl && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        void saveProject();
-      } else if (ctrl && e.key.toLowerCase() === 'o') {
-        e.preventDefault();
-        void openProject();
       } else if (e.key === 'Escape') {
         ui.setTool('select');
         ui.select(null);
@@ -70,6 +95,7 @@ export function App() {
         <Inspector />
       </div>
       <StatusBar />
+      <DialogHost />
     </div>
   );
 }
