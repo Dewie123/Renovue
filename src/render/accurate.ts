@@ -6,7 +6,7 @@ import { initUNetFromURL } from 'oidn-webgpu';
 import { GradientEquirectTexture } from 'three-gpu-pathtracer';
 import type { Project } from '../model/types';
 import { buildScene } from '../geometry/build3d';
-import { buildLights, sunState, whiteBalanceK } from './lighting';
+import { activeSun, buildLights, whiteBalanceK } from './lighting';
 import { SG } from '../model/presets';
 import { ceilingHeightAt, stripLights } from '../geometry/custom3d';
 
@@ -201,8 +201,7 @@ export class AccurateRenderer {
     this.scene.add(lights.group);
 
     // Daylight: sun + sky environment (radiance in cd/m², same units as the fixtures).
-    const d = project.environment.daylight;
-    const sun = d.enabled ? sunState(d, wbK) : null;
+    const sun = activeSun(project.environment, wbK);
     const box = new THREE.Box3().setFromObject(built.group);
     const centre = box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
     if (sun && sun.direct > 0) {

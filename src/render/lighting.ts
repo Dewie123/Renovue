@@ -169,8 +169,7 @@ export function whiteBalanceK(project: Project, levelId: string): number {
     lm += f;
     mired += f * (1e6 / l.cct);
   }
-  const d = env.daylight;
-  const sun = d.enabled ? sunState(d) : null;
+  const sun = activeSun(env);
   // Daylight dominates once outdoor diffuse light is a few thousand lux.
   const dayWeight = sun ? Math.min(1, sun.diffuse / 3000) : 0;
   const lampMired = lm > 0 ? mired / lm : 1e6 / WB_NEUTRAL;
@@ -183,6 +182,18 @@ export function whiteBalanceK(project: Project, levelId: string): number {
  * Approximate average indoor illuminance (lux) for exposure and the real-time bounce estimate.
  * Integrating-sphere model: E = Φ / (A_total (1 − ρ)), with daylight through glazing added.
  */
+/**
+ * Daylight (sun, sky, window skylights) is switched off for now: the feature will be redesigned
+ * later. The engine code stays; flipping this flag (and restoring the UI) brings it back.
+ */
+export const DAYLIGHT_FEATURE = false;
+
+/** The sun/sky state to render with, or null when daylight is off (feature flag or project). */
+export function activeSun(env: Project['environment'], wbK?: number): SunState | null {
+  if (!DAYLIGHT_FEATURE || !env.daylight.enabled) return null;
+  return sunState(env.daylight, wbK);
+}
+
 export function estimateIndoorLux(project: Project, rooms: Room[], totalLumens: number, roomAreaM2: number, sun: SunState | null) {
   const rho = 0.55;
   const heightM = (rooms[0]?.ceilingHeight ?? 2600) / 1000;

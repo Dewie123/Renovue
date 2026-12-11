@@ -1,4 +1,3 @@
-import { NumberField } from './NumberField';
 import { useMemo, useState } from 'react';
 import { newId, surfaceMaterialId, useProject } from '../model/store';
 import type { Material, MaterialCategory } from '../model/types';
@@ -276,13 +275,6 @@ function LightingTab() {
         <label>Real-time bounce light {Math.round(env.realtimeBounce * 100)}%
           <input type="range" min={0} max={1} step={0.05} value={env.realtimeBounce} onChange={(e) => update('Bounce', (d) => void (d.environment.realtimeBounce = Number(e.target.value)), 'bounce')} />
         </label>
-      </div>
-      <div className="section">
-        <div className="section-title">Natural light</div>
-        <label>Home faces (north offset °)
-          <NumberField value={env.daylight.northAngle} step={15} onCommit={(v) => update('North', (d) => void (d.environment.daylight.northAngle = v), 'north')} />
-        </label>
-        <div className="hint">Use the Daylight slider in the toolbar for the time of day.</div>
       </div>
       <div className="section">
         <div className="section-title">Fixtures ({lights.length}) · {Math.round(total).toLocaleString()} lm on</div>

@@ -136,7 +136,6 @@ export function Viewport3D() {
                 : stats.accurate.stage === 'complete'
                   ? `Accurate: done · ${Math.floor(stats.accurate.samples)} samples, denoised`
                   : `Accurate: ${Math.floor(stats.accurate.samples)} samples${stats.accurate.samples < 2 ? ' — hold still to refine' : ''}`}
-          {vp.current?.isAccurateFromAbove() && <div className="sub">Viewed from above the ceiling: daylight may enter through the open top. Use Walk or an interior view for true results.</div>}
         </div>
       )}
       {navMode === 'walk' && <div className="viewport-hint">Walk: W A S D / arrows to move, drag to look, Shift to go faster</div>}

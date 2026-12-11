@@ -3,7 +3,6 @@ import { deleteSelection } from '../model/commands';
 import { useUI, type Tool } from './uiStore';
 import { getViewport } from './Viewport3D';
 import { newProject, openProject, saveProject } from './fileio';
-import { formatHour, TIME_PRESETS } from '../render/lighting';
 import { useEffect, useRef, useState } from 'react';
 import { ExportDialog } from './ExportDialog';
 
@@ -34,10 +33,7 @@ export function Toolbar() {
   const [exportOpen, setExportOpen] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
-  const { undo, redo, past, future, project, update } = useProject();
-  const dl = project.environment.daylight;
-  const setDaylight = (p: Partial<typeof dl>) =>
-    update('Change natural light', (d) => void Object.assign(d.environment.daylight, p), 'daylight');
+  const { undo, redo, past, future } = useProject();
 
   // Close on outside click / Escape.
   useEffect(() => {
@@ -116,19 +112,6 @@ export function Toolbar() {
         { label: 'Best — 1024 samples', radio: true, checked: ui.accurateQuality === 'best', disabled: !ui.accurate, onClick: () => ui.set({ accurateQuality: 'best' }) },
       ],
     },
-    {
-      id: 'light', label: 'Daylight', show: has3d, items: [
-        { label: 'Natural light through windows', checked: dl.enabled, onClick: () => setDaylight({ enabled: !dl.enabled }) },
-        { heading: 'Time of day' },
-        ...TIME_PRESETS.map((p): Item => ({
-          label: `${p.label} (${formatHour(p.hour)})`, radio: true, disabled: !dl.enabled,
-          checked: Math.abs(dl.hour - p.hour) < 0.01, onClick: () => setDaylight({ hour: p.hour }),
-        })),
-        { heading: 'Sky' },
-        { label: 'Sunny', radio: true, checked: dl.sky === 'sunny', disabled: !dl.enabled, onClick: () => setDaylight({ sky: 'sunny' }) },
-        { label: 'Cloudy', radio: true, checked: dl.sky === 'cloudy', disabled: !dl.enabled, onClick: () => setDaylight({ sky: 'cloudy' }) },
-      ],
-    },
   ];
 
   const menus = allMenus.filter((m) => m.show !== false);
@@ -177,16 +160,6 @@ export function Toolbar() {
           </span>
         )}
       </div>
-      {has3d && <div className="quick daylight">
-        <label title="Natural light through the windows">
-          <input type="checkbox" checked={dl.enabled} onChange={(e) => setDaylight({ enabled: e.target.checked })} /> ☀
-        </label>
-        <input
-          type="range" min={5} max={23} step={0.25} value={dl.hour} disabled={!dl.enabled}
-          onChange={(e) => setDaylight({ hour: Number(e.target.value) })} title="Time of day (presets in the Daylight menu)"
-        />
-        <span className="time">{formatHour(dl.hour)}</span>
-      </div>}
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} />}
     </div>
   );

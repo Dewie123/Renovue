@@ -6,7 +6,7 @@ import { ceilingHeightAt, stripLights } from '../geometry/custom3d';
 import type { Project, Vec2 } from '../model/types';
 import { buildScene, setOverlayExposure, type BuiltScene, type SurfaceInfo } from '../geometry/build3d';
 import { roomOnSide } from '../geometry/plan';
-import { autoEv100, buildLights, estimateIndoorLux, exposureFromEv, sunState, whiteBalanceK } from './lighting';
+import { activeSun, autoEv100, buildLights, estimateIndoorLux, exposureFromEv, whiteBalanceK } from './lighting';
 import { SG } from '../model/presets';
 import type { AccurateQuality, AccurateRenderer, AccurateStatus } from './accurate';
 
@@ -393,7 +393,7 @@ export class Viewport {
     const wbK = whiteBalanceK(project, opts.levelId);
     const strips = stripLights(project, opts.levelId, roomOutlines, this.building.solved);
     const env = project.environment;
-    const sun = env.daylight.enabled ? sunState(env.daylight, wbK) : null;
+    const sun = activeSun(env, wbK);
 
     // Shadow budget. WebGPU allows 16 samplers per fragment stage (a hard limit, unlike sampled
     // textures). Material maps (colour, normal, roughness), the rect-light LTC tables and the
