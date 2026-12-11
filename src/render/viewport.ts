@@ -284,6 +284,35 @@ export class Viewport {
     this.controls.fitToBox(box, true, { paddingTop: 0.5, paddingBottom: 0.5, paddingLeft: 0.5, paddingRight: 0.5 });
   }
 
+  /**
+   * A small JPEG of the current 3D view (preset thumbnails). Renders a frame and copies the canvas
+   * in the same task, while the WebGPU frame is still readable. Null if the copy fails.
+   */
+  capture(maxW = 360): string | null {
+    try {
+      this.renderer.render(this.scene, this.camera);
+      const src = this.renderer.domElement;
+      // A centred 16:10 crop, so thumbnails share one shape whatever the pane's proportions.
+      const aspect = 16 / 10;
+      let sw = src.width;
+      let sh = sw / aspect;
+      if (sh > src.height) { sh = src.height; sw = sh * aspect; }
+      const sx = (src.width - sw) / 2;
+      const sy = (src.height - sh) / 2;
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(Math.min(maxW, sw)));
+      c.height = Math.max(1, Math.round(c.width / aspect));
+      const ctx = c.getContext('2d')!;
+      // The 3D canvas is transparent: give the thumbnail a neutral backdrop.
+      ctx.fillStyle = '#2a2c31';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.82);
+    } catch {
+      return null;
+    }
+  }
+
   getCameraState() {
     const t = new THREE.Vector3();
     this.controls.getTarget(t);

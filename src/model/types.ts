@@ -211,6 +211,29 @@ export const SavedView = z.object({
 });
 export type SavedView = z.infer<typeof SavedView>;
 
+/**
+ * A design preset: a stored copy of the whole design (everything in the project except its name
+ * and the presets themselves), with the camera and a thumbnail from when it was saved. Users keep
+ * several and switch between them to compare options.
+ */
+export const DesignPreset = z.object({
+  id: z.string(),
+  name: z.string(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+  camera: z.object({
+    position: z.tuple([z.number(), z.number(), z.number()]),
+    target: z.tuple([z.number(), z.number(), z.number()]),
+    fov: z.number(),
+    ortho: z.boolean().default(false),
+  }).optional(),
+  /** JPEG data URL of the 3D view (stored as an image file inside .reno). */
+  thumbnail: z.string().optional(),
+  /** The design: a Project without name / presets / activePresetId. Validated when applied. */
+  design: z.record(z.string(), z.unknown()),
+});
+export type DesignPreset = z.infer<typeof DesignPreset>;
+
 export const ElectricalKind = z.enum([
   'socket-13a', 'socket-13a-twin', 'socket-usb', 'socket-15a', 'switch-1g', 'switch-2g', 'switch-3g',
   'isolator-20a', 'water-heater', 'cooker', 'aircon', 'data', 'tv', 'doorbell', 'smoke', 'thermostat',
@@ -361,6 +384,9 @@ export const Project = z.object({
   activeSchemeId: z.string(),
   environment: Environment,
   views: z.array(SavedView).default([]),
+  presets: z.array(DesignPreset).default([]),
+  /** The preset the current design was last loaded from or saved to. */
+  activePresetId: z.string().optional(),
   /** Optional background reference image for the plan (visual only). */
   underlay: z
     .object({ src: z.string(), x: z.number(), y: z.number(), mmPerPx: z.number(), opacity: z.number() })

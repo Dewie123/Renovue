@@ -213,6 +213,7 @@ export function sampleProject(): Project {
       exposureMode: 'auto', ev100: 6, toneMapping: 'neutral', whiteBalance: 'auto', realtimeBounce: 1,
     },
     views: [],
+    presets: [],
   };
 }
 

@@ -637,7 +637,7 @@ input.numfield { font-variant-numeric: tabular-nums; }
 }
 .titlebar button, .titlebar .menu-list, .titlebar input, .titlebar select { -webkit-app-region: no-drag; app-region: no-drag; }
 .titlebar .brand { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; color: var(--text); margin: 0 6px 0 4px; white-space: nowrap; }
-.titlebar .brand svg { color: var(--accent); }
+.titlebar .brand img { border-radius: 4px; display: block; }
 .titlebar .menu-title { min-height: 0; height: 26px; padding: 0 9px; border-radius: var(--r-sm); color: var(--text-2); background: none; border: 1px solid transparent; }
 .titlebar .menu-title:hover:not(:disabled), .titlebar .menu-title.open { background: var(--surface-3); border-color: transparent; color: var(--text); }
 .titlebar .menu-list { border-radius: var(--r-md); padding: 5px; }
@@ -775,3 +775,45 @@ label.inline > input[type='color'] { display: inline-block; width: 48px; height:
 .studio .row button svg { vertical-align: -2px; margin-right: 4px; }
 .dlg-actions-note { margin-right: auto; align-self: center; color: var(--muted); font-size: 11.5px; }
 .dropzone > input[type='file'] { display: none !important; }
+
+/* ==== Design presets ============================================================================ */
+button.block { width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ctl-h); }
+.preset-new { display: flex; gap: 6px; }
+.preset-new input { flex: 1; min-width: 0; min-height: var(--ctl-h); }
+.preset-opt { margin: 10px 0 12px; font-size: 12px; color: var(--text-2); }
+.preset-list { display: flex; flex-direction: column; gap: 8px; }
+.preset-card {
+  position: relative; display: flex; gap: 10px; align-items: center; padding: 6px; cursor: pointer;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2);
+  transition: border-color 0.1s, background 0.1s;
+}
+.preset-card:hover { border-color: var(--line-strong); background: var(--surface-3); }
+.preset-card.active { border-color: var(--accent-line); background: var(--accent-soft); }
+.preset-card:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.preset-thumb {
+  position: relative; flex: none; width: 96px; height: 60px; border-radius: var(--r-sm); overflow: hidden;
+  display: grid; place-items: center; background: var(--field); color: var(--faint);
+}
+.preset-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.preset-key {
+  position: absolute; left: 4px; top: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 4px;
+  font: 600 10px/16px var(--font); text-align: center; background: rgba(0, 0, 0, 0.55); color: #fff;
+}
+.preset-info { flex: 1; min-width: 0; }
+.preset-name { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preset-rename { width: 100%; }
+.preset-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; color: var(--muted); }
+.badge { padding: 0 6px; border-radius: 9px; font-size: 10.5px; font-weight: 600; line-height: 17px; background: var(--surface-3); color: var(--text-2); }
+.badge.on { background: var(--accent); color: var(--on-accent); }
+.badge.warn { background: transparent; color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+.preset-more { align-self: flex-start; opacity: 0.6; }
+.preset-card:hover .preset-more, .preset-more:focus-visible { opacity: 1; }
+.empty-state { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 10px; text-align: center; color: var(--faint); border: 1px dashed var(--line); border-radius: var(--r-md); }
+.empty-state > div { color: var(--text-2); font-weight: 600; }
+.pb-preset { display: inline-flex; align-items: center; gap: 5px; margin: 0; color: var(--muted); }
+.pb-preset select { max-width: 160px; }
+.pb-preset select { min-width: 110px; }
+.dlg-sm { max-width: 480px; }
+.dlg-actions { flex-wrap: wrap; }
+.dlg-actions button { white-space: nowrap; }
+.preset-thumb { width: 96px; height: 60px; }

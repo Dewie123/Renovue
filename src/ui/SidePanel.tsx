@@ -10,20 +10,21 @@ import { MaterialStudio } from './MaterialStudio';
 import { ChecksTab } from './ChecksTab';
 import { checkProject } from '../model/rules';
 import { ToolColumn } from './ToolColumn';
+import { PresetsTab } from './PresetsTab';
 
 const CATEGORY_LABELS: Record<MaterialCategory, string> = {
   paint: 'Paint', tile: 'Tiles', stone: 'Stone / quartz', timber: 'Timber', vinyl: 'Vinyl (SPC/LVT)', laminate: 'Laminate',
   wallpaper: 'Wallpaper', fabric: 'Fabric', metal: 'Metal', glass: 'Glass', concrete: 'Cement / concrete', plastic: 'Ceramic / other', other: 'Other',
 };
 
-type PanelId = 'materials' | 'schemes' | 'lighting' | 'views' | 'checks';
+type PanelId = 'materials' | 'schemes' | 'lighting' | 'presets' | 'checks';
 
 /** Rail entries: one icon per panel (24×24 stroke icons, currentColor). */
 const PANELS: { id: PanelId; label: string; title: string; icon: string }[] = [
   { id: 'materials', label: 'Materials', title: 'Materials & finishes', icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
   { id: 'schemes', label: 'Schemes', title: 'Design schemes', icon: 'M12 3a9 9 0 1 0 0 18c1.2 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.3-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10zM7.5 12.5h.01M9.5 8h.01M14.5 8h.01M16.5 12h.01' },
   { id: 'lighting', label: 'Lighting', title: 'Lighting & exposure', icon: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z' },
-  { id: 'views', label: 'Views', title: 'Saved camera views', icon: 'M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
+  { id: 'presets', label: 'Presets', title: 'Design presets: save and compare options', icon: 'M12 3 3 7.5l9 4.5 9-4.5L12 3zM3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5' },
   { id: 'checks', label: 'Checks', title: 'Design checks', icon: 'M9 12l2 2 4-4M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z' },
 ];
 
@@ -73,7 +74,7 @@ export function SidePanel() {
             {openId === 'materials' && <MaterialsTab />}
             {openId === 'schemes' && <SchemesTab />}
             {openId === 'lighting' && <LightingTab />}
-            {openId === 'views' && <ViewsTab />}
+            {openId === 'presets' && <PresetsTab />}
             {openId === 'checks' && <ChecksTab />}
           </div>
         </section>
@@ -296,26 +297,3 @@ function LightingTab() {
   );
 }
 
-function ViewsTab() {
-  const { project, update } = useProject();
-  return (
-    <div>
-      <div className="hint">Save camera positions to compare the same shot across schemes and times of day.</div>
-      <button onClick={() => {
-        const vp = getViewport();
-        if (!vp) return;
-        const s = vp.getCameraState();
-        const name = prompt('View name', `View ${project.views.length + 1}`);
-        if (!name) return;
-        update('Save view', (d) => void d.views.push({ id: newId('view'), name, ...s }));
-      }}>Save current view</button>
-      {project.views.map((v) => (
-        <div key={v.id} className="list-item">
-          <span>{v.name}</span>
-          <button onClick={() => getViewport()?.setCameraState(v)}>Go</button>
-          <button onClick={() => update('Delete view', (d) => void (d.views = d.views.filter((x) => x.id !== v.id)))}>✕</button>
-        </div>
-      ))}
-    </div>
-  );
-}

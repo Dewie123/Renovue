@@ -3,6 +3,7 @@ import { Viewport, type ViewportStats } from '../render/viewport';
 import { useProject } from '../model/store';
 import { useUI } from './uiStore';
 import { PaneBar, Segmented, Sep, Toggle } from './PaneBar';
+import { PresetSwitch } from './PresetSwitch';
 import { draggedMaterial, MATERIAL_MIME } from './dropTarget';
 import { assignMaterial } from '../model/commands';
 
@@ -121,6 +122,7 @@ export function Viewport3D() {
         <button className="pb-btn" onClick={() => vp.current?.standardView('top')} title="Top view: look straight down">Top</button>
         <Toggle on={navMode === 'walk'} onClick={() => set({ navMode: navMode === 'walk' ? 'orbit' : 'walk' })} title="Walk through at eye height: W A S D to move, drag to look">Walk</Toggle>
         <Toggle on={!hideCeilings} onClick={() => set({ hideCeilings: !hideCeilings })} title="Show ceilings (false ceilings, coves)">Ceilings</Toggle>
+        <PresetSwitch />
       </>}
       right={<>
         <Segmented

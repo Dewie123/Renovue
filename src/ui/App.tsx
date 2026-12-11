@@ -1,6 +1,7 @@
 import { isProjectFile, newProject, openDroppedFile, openProject, saveProject } from './fileio';
 import { DialogHost } from './Dialog';
 import { ToastHost } from './Toast';
+import { switchToPreset } from './PresetsTab';
 import { MATERIAL_MIME } from './dropTarget';
 import { useEffect } from 'react';
 import { useProject } from '../model/store';
@@ -27,6 +28,21 @@ export function App() {
       if (k === 's') { e.preventDefault(); void saveProject({ as: e.shiftKey }); }
       else if (k === 'o' && !e.shiftKey) { e.preventDefault(); void openProject(); }
       else if (k === 'n' && !e.shiftKey) { e.preventDefault(); void newProject(false); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Alt+1…9 switches to design preset 1…9 (not while typing).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || !/^Digit[1-9]$/.test(e.code)) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+      const pr = useProject.getState().project.presets[Number(e.code.slice(5)) - 1];
+      if (!pr) return;
+      e.preventDefault();
+      void switchToPreset(pr.id);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
