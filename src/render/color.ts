@@ -47,6 +47,17 @@ export function lrvOf(hex: string): number {
  * Linear RGB of a blackbody at the given CCT, normalised so the max channel is 1.
  * Uses the CIE 1931 Planckian locus (Kim et al. cubic spline) -> XYZ -> linear sRGB.
  */
+/** Chromaticity of a blackbody, linear sRGB, normalised so its brightest channel is 1 (for swatches). */
+export function cctChroma(kelvin: number): [number, number, number] {
+  const [r, g, b] = cctToLinearRgb(kelvin);
+  const m = Math.max(r, g, b);
+  return [r / m, g / m, b / m];
+}
+
+/**
+ * Linear sRGB of a blackbody at unit luminance (Y = 1), so that multiplying by a photometric
+ * intensity (cd, lx) keeps the luminous quantity exact whatever the colour temperature.
+ */
 export function cctToLinearRgb(kelvin: number): [number, number, number] {
   const T = Math.max(1667, Math.min(25000, kelvin));
   let x: number;
@@ -65,13 +76,44 @@ export function cctToLinearRgb(kelvin: number): [number, number, number] {
   r = Math.max(0, r);
   g = Math.max(0, g);
   b = Math.max(0, b);
-  const m = Math.max(r, g, b);
-  return [r / m, g / m, b / m];
+  const lum = luminance([r, g, b]);
+  return [r / lum, g / lum, b / lum];
+}
+
+/** D65 white of sRGB. */
+export const WB_NEUTRAL = 6504;
+
+/**
+ * Von Kries white-balance gains (in linear sRGB) that render a blackbody of `whiteK` as neutral,
+ * as a camera or an adapted eye would. Luminance of white is preserved.
+ */
+export function wbGains(whiteK: number): [number, number, number] {
+  const w = cctToLinearRgb(whiteK);
+  const d = cctToLinearRgb(WB_NEUTRAL);
+  const g: [number, number, number] = [d[0] / w[0], d[1] / w[1], d[2] / w[2]];
+  const y = luminance(g);
+  return [g[0] / y, g[1] / y, g[2] / y];
+}
+
+/** Light colour at unit luminance, as seen through the given white balance. */
+export function lightRgb(kelvin: number, whiteK = WB_NEUTRAL): [number, number, number] {
+  const c = cctToLinearRgb(kelvin);
+  const g = wbGains(whiteK);
+  const out: [number, number, number] = [c[0] * g[0], c[1] * g[1], c[2] * g[2]];
+  const y = luminance(out);
+  return [out[0] / y, out[1] / y, out[2] / y];
+}
+
+/** Apply white-balance gains to an sRGB hex colour (e.g. the sky seen through the windows). */
+export function balanceHex(hex: string, whiteK: number): string {
+  const g = wbGains(whiteK);
+  const lin = hexToSrgb(hex).map(toLinear);
+  return srgbToHex([toSrgb(lin[0] * g[0]), toSrgb(lin[1] * g[1]), toSrgb(lin[2] * g[2])]);
 }
 
 /** sRGB hex swatch for a colour temperature (for UI). */
 export function cctToHex(kelvin: number): string {
-  return srgbToHex(cctToLinearRgb(kelvin).map(toSrgb) as [number, number, number]);
+  return srgbToHex(cctChroma(kelvin).map(toSrgb) as [number, number, number]);
 }
 
 /** CIE76/2000-ready Lab conversion (D65). */

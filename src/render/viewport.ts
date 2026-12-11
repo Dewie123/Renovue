@@ -3,8 +3,10 @@ import * as THREE from 'three/webgpu';
 import CameraControls from 'camera-controls';
 import type { Project } from '../model/types';
 import { buildScene, type BuiltScene, type SurfaceInfo } from '../geometry/build3d';
-import { autoEv100, buildLights, estimateIndoorLux, exposureFromEv, sunState } from './lighting';
+import { roomOnSide } from '../geometry/plan';
+import { autoEv100, buildLights, estimateIndoorLux, exposureFromEv, sunState, whiteBalanceK } from './lighting';
 import { SG } from '../model/presets';
+import type { AccurateQuality, AccurateRenderer, AccurateStatus } from './accurate';
 
 CameraControls.install({
   THREE: {
@@ -13,6 +15,9 @@ CameraControls.install({
     Raycaster: THREE.Raycaster,
   },
 });
+
+/** Writes nothing to the image; such meshes only cast shadows. */
+const shadowOnlyMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
 export type NavMode = 'orbit' | 'walk';
 export type MouseScheme = 'cad' | 'blender' | 'sketchup';
@@ -29,6 +34,7 @@ export interface ViewportStats {
   ev100: number;
   indoorLux: number;
   backend: string;
+  accurate?: AccurateStatus;
 }
 
 export class Viewport {
@@ -42,6 +48,9 @@ export class Viewport {
   private lights: THREE.Group | null = null;
   private bounce = new THREE.AmbientLight(0xffffff, 0);
   private sun = new THREE.DirectionalLight(0xffffff, 0);
+  private shadowProxy: THREE.Group | null = null;
+  private windowLights: THREE.Group | null = null;
+  private skyBase = new THREE.Color();
   private timer = new THREE.Timer();
   private frames = 0;
   private fpsTime = 0;
@@ -51,6 +60,13 @@ export class Viewport {
   private keys = new Set<string>();
   private selectionHelper: THREE.BoxHelper | null = null;
   private needsRender = true;
+  private accurate: AccurateRenderer | null = null;
+  private accurateOn = false;
+  private accurateQuality: AccurateQuality = 'good';
+  /** EV100 metered from the path-traced image (auto exposure in accurate mode). */
+  private accurateEv: number | null = null;
+  private realtimeEv = 6;
+  private last: { project: Project; opts: ViewOptions } | null = null;
   stats: ViewportStats = { fps: 0, ev100: 6, indoorLux: 0, backend: '' };
   onStats?: (s: ViewportStats) => void;
   eyeHeight = SG.eyeHeight / 1000;
@@ -143,6 +159,7 @@ export class Viewport {
     this.ortho.left = -halfH * aspect;
     this.ortho.right = halfH * aspect;
     this.ortho.updateProjectionMatrix();
+    this.accurate?.resized();
     this.needsRender = true;
   }
 
@@ -258,7 +275,61 @@ export class Viewport {
   }
 
   /** Rebuild the building, lights and environment from the project. */
+  /** Toggle the physically based path-traced mode (WebGPU only). */
+  async setAccurate(on: boolean) {
+    this.accurateOn = on;
+    this.needsRender = true;
+    if (!on) {
+      this.stats.accurate = undefined;
+      this.applyEv(this.realtimeEv);
+      this.onStats?.({ ...this.stats });
+      return;
+    }
+    await this.ready;
+    if (!(this.renderer.backend as any)?.isWebGPUBackend) {
+      this.stats.accurate = { stage: 'unsupported', samples: 0, message: 'Accurate mode needs WebGPU (not available in this window).' };
+      this.onStats?.({ ...this.stats });
+      return;
+    }
+    if (!this.accurate) {
+      const { AccurateRenderer } = await import('./accurate');
+      this.accurate = new AccurateRenderer(this.renderer, () => this.camera);
+      this.accurate.onStatus = (st) => {
+        if (this.accurateOn) this.stats.accurate = st;
+      };
+      this.accurate.onMeter = (ev) => {
+        this.accurateEv = ev;
+        if (this.accurateOn && this.last?.project.environment.exposureMode === 'auto') this.applyEv(ev);
+      };
+      this.accurate.setQuality(this.accurateQuality);
+    }
+    if (this.last && this.accurateOn) this.accurate.setProject(this.last.project, this.last.opts.levelId);
+  }
+
+  setAccurateQuality(q: AccurateQuality) {
+    this.accurateQuality = q;
+    this.accurate?.setQuality(q);
+  }
+
+  private applyEv(ev: number) {
+    this.stats.ev100 = ev;
+    this.renderer.toneMappingExposure = exposureFromEv(ev);
+    const bg = this.scene.background as THREE.Color | null;
+    if (bg?.isColor) bg.copy(this.skyBase).multiplyScalar(1 / this.renderer.toneMappingExposure);
+    this.needsRender = true;
+  }
+
+  isAccurate() {
+    return this.accurateOn;
+  }
+
+  isAccurateFromAbove() {
+    return this.accurateOn && !!this.accurate?.isCameraAbove();
+  }
+
   update(project: Project, opts: ViewOptions) {
+    this.last = { project, opts };
+    if (this.accurateOn && this.accurate) this.accurate.setProject(project, opts.levelId);
     if (this.building) {
       this.scene.remove(this.building.group);
       this.building.group.traverse((o) => {
@@ -266,8 +337,31 @@ export class Viewport {
       });
     }
     if (this.lights) this.scene.remove(this.lights);
+    if (this.shadowProxy) {
+      this.scene.remove(this.shadowProxy);
+      this.shadowProxy.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
+      this.shadowProxy = null;
+    }
     this.building = buildScene(project, { ...opts, onTextureReady: () => (this.needsRender = true) });
     this.scene.add(this.building.group);
+    // When ceilings are hidden or walls cut away for viewing, light must still behave as in the real,
+    // closed home: an invisible full-height copy of the shell casts the shadows.
+    if (opts.hideCeilings || opts.cutHeight !== undefined) {
+      const full = buildScene(project, { levelId: opts.levelId, hideCeilings: false });
+      full.group.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const info = m.userData.surface as SurfaceInfo | undefined;
+        const keep = info && (info.kind === 'ceiling' || (opts.cutHeight !== undefined && (info.kind === 'wall' || info.kind === 'reveal')));
+        m.material = shadowOnlyMaterial;
+        m.castShadow = !!keep;
+        m.receiveShadow = false;
+        m.visible = !!keep;
+        m.userData = {};
+      });
+      this.shadowProxy = full.group;
+      this.scene.add(full.group);
+    }
 
     const rooms = Object.values(project.rooms).filter((r) => r.levelId === opts.levelId);
     const roomOutlines = this.building.roomOutlines;
@@ -277,13 +371,14 @@ export class Viewport {
       }
       return SG.ceilingHeight;
     };
-    const lights = buildLights(project, opts.levelId, ceilingOf);
+    const wbK = whiteBalanceK(project, opts.levelId);
+    const lights = buildLights(project, opts.levelId, ceilingOf, 10, wbK);
     this.lights = lights.group;
     this.scene.add(this.lights);
 
     const env = project.environment;
     // Natural light.
-    const sun = env.daylight.enabled ? sunState(env.daylight) : null;
+    const sun = env.daylight.enabled ? sunState(env.daylight, wbK) : null;
     const box = new THREE.Box3().setFromObject(this.building.group);
     const centre = box.isEmpty() ? new THREE.Vector3(4.5, 0, 3.5) : box.getCenter(new THREE.Vector3());
     if (sun && sun.direct > 0) {
@@ -295,17 +390,61 @@ export class Viewport {
     } else {
       this.sun.visible = false;
     }
-    (this.scene.background as THREE.Color).set(sun ? sun.skyHex : '#2a2c31');
+    // Background (sky seen through windows) is shown at its intended brightness regardless of exposure.
+    this.skyBase.set(sun ? sun.skyHex : '#2a2c31');
     // Approximate indirect light for the real-time view (the path tracer computes it exactly).
     let area = 0;
     for (const o of roomOutlines.values()) area += o.areaM2;
     const lux = estimateIndoorLux(project, rooms, lights.totalLumens, area, sun);
     this.stats.indoorLux = lux;
-    // Ambient irradiance in lux (three.js treats ambient intensity as irradiance / π scaled).
-    this.bounce.intensity = (lux * 0.55 * env.realtimeBounce) / Math.PI;
+    // Ambient light approximates inter-reflected light: about ρ_avg of the average illuminance.
+    // (three.js ambient intensity is irradiance in lux; diffuse radiance = albedo · E / π.)
+    this.bounce.intensity = lux * 0.5 * env.realtimeBounce;
+
+    // Skylight through each window: a wide, soft, shadowed source just inside the glass, so it
+    // lights the room it faces and nothing behind walls. Its flux = area × transmittance × E_vertical.
+    if (this.windowLights) {
+      this.scene.remove(this.windowLights);
+      this.windowLights = null;
+    }
+    if (sun && sun.diffuse > 5) {
+      const g = new THREE.Group();
+      const polys = [...roomOutlines.entries()].map(([id, o]) => ({ id, poly: o.centre }));
+      for (const ws of this.building.solved.values()) {
+        for (const o of ws.openings) {
+          if (o.kind !== 'window') continue;
+          const inL = roomOnSide(ws, 'L', polys);
+          const inR = roomOnSide(ws, 'R', polys);
+          if (inL && inR) continue; // internal window
+          if (!inL && !inR) continue;
+          const s = inL ? 1 : -1;
+          const area = (o.width * o.height) / 1e6;
+          const Ev = sun.diffuse * 0.5 + (sun.direct > 0 ? sun.diffuse * 0.15 : 0);
+          const flux = area * o.glassTransmittance * Ev;
+          const half = (80 * Math.PI) / 180;
+          const cd = flux / (2 * Math.PI * (1 - Math.cos(half)));
+          const light = new THREE.SpotLight(new THREE.Color().setRGB(0.92, 0.96, 1.0, THREE.LinearSRGBColorSpace), cd, 0, half, 1, 2);
+          const cx = ws.wall.a.x + ws.dir.x * o.offset;
+          const cy = ws.wall.a.y + ws.dir.y * o.offset;
+          const inset = ws.wall.thickness / 2 + 30;
+          const px = cx + ws.normal.x * s * inset;
+          const py = cy + ws.normal.y * s * inset;
+          const h = o.sill + o.height * 0.55;
+          light.position.set(px / 1000, h / 1000, py / 1000);
+          light.target.position.set((px + ws.normal.x * s * 1000) / 1000, (h - 250) / 1000, (py + ws.normal.y * s * 1000) / 1000);
+          light.castShadow = true;
+          light.shadow.mapSize.set(512, 512);
+          light.shadow.radius = 8;
+          light.shadow.bias = -0.001;
+          g.add(light, light.target);
+        }
+      }
+      this.windowLights = g;
+      this.scene.add(g);
+    }
     const ev = env.exposureMode === 'auto' ? autoEv100(lux) : env.ev100;
-    this.stats.ev100 = ev;
-    this.renderer.toneMappingExposure = exposureFromEv(ev);
+    this.realtimeEv = ev;
+    this.applyEv(this.accurateOn && env.exposureMode === 'auto' && this.accurateEv !== null ? this.accurateEv : ev);
     this.renderer.toneMapping = env.toneMapping === 'agx' ? THREE.AgXToneMapping : env.toneMapping === 'aces' ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
     this.needsRender = true;
   }
@@ -365,6 +504,13 @@ export class Viewport {
       this.fpsTime = 0;
       this.onStats?.({ ...this.stats });
     }
+    if (this.accurateOn && this.accurate && this.stats.accurate?.stage !== 'unsupported') {
+      if (moved) this.accurate.cameraMoved();
+      if (this.accurate.renderSample()) {
+        this.needsRender = false;
+        return;
+      }
+    }
     if (moved || this.needsRender) {
       this.needsRender = false;
       this.renderer.render(this.scene, this.camera);
@@ -406,6 +552,7 @@ export class Viewport {
     window.removeEventListener('keydown', this.onKey);
     window.removeEventListener('keyup', this.onKey);
     this.controls.dispose();
+    this.accurate?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

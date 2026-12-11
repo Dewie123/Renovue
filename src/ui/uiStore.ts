@@ -16,6 +16,9 @@ interface UIState {
   levelId: string;
   hideCeilings: boolean;
   cutaway: boolean;
+  /** Path-traced physically accurate rendering. */
+  accurate: boolean;
+  accurateQuality: 'draft' | 'good' | 'best';
   layout: 'split' | 'plan' | '3d';
   navMode: 'orbit' | 'walk';
   ortho: boolean;
@@ -38,6 +41,8 @@ export const useUI = create<UIState>((set) => ({
   levelId: 'level-1',
   hideCeilings: true,
   cutaway: false,
+  accurate: false,
+  accurateQuality: 'good',
   layout: 'split',
   navMode: 'orbit',
   ortho: false,

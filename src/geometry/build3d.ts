@@ -298,14 +298,16 @@ function buildOpening(project: Project, ws: WallSolved, o: Opening): THREE.Group
     const panes = o.style === 'sliding' ? 2 : o.width > 900 ? 2 : 1;
     for (let i = 1; i < panes; i++) g.add(tag(at(box(f * 0.8, H, depth, frameMat), -W / 2 + (W * i) / panes, H / 2, 0)));
     const glass = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff, roughness: 0.02, transmission: 1, thickness: 0.006, ior: 1.52, transparent: true,
-      opacity: 0.15 + (1 - o.glassTransmittance) * 0.5, metalness: 0,
+      color: 0xffffff, roughness: 0.02, transparent: true, depthWrite: false,
+      opacity: 0.08 + (1 - o.glassTransmittance) * 0.5, metalness: 0,
     });
     glass.userData.isGlass = true;
+    glass.userData.transmittance = o.glassTransmittance;
     const pane = new THREE.Mesh(new THREE.PlaneGeometry(W - 2 * f, H - 2 * f), glass);
     pane.position.set(0, H / 2, 0);
     pane.userData.surface = info;
     pane.userData.glassTransmittance = o.glassTransmittance;
+    pane.castShadow = false;
     g.add(pane);
     const pane2 = pane.clone();
     pane2.rotation.y = Math.PI;

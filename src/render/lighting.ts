@@ -1,7 +1,7 @@
 // Photometric indoor lights, natural light by time of day, and exposure.
 import * as THREE from 'three/webgpu';
 import type { Daylight, Light, Project, Room } from '../model/types';
-import { cctToLinearRgb } from './color';
+import { balanceHex, lightRgb, WB_NEUTRAL } from './color';
 
 const M = 0.001;
 
@@ -18,7 +18,7 @@ export interface LightBuildResult {
   totalLumens: number;
 }
 
-export function buildLights(project: Project, levelId: string, ceilingOf: (l: Light) => number, maxShadows = 10): LightBuildResult {
+export function buildLights(project: Project, levelId: string, ceilingOf: (l: Light) => number, maxShadows = 10, wbK = WB_NEUTRAL): LightBuildResult {
   const group = new THREE.Group();
   group.name = 'lights';
   let total = 0;
@@ -27,7 +27,7 @@ export function buildLights(project: Project, levelId: string, ceilingOf: (l: Li
     if (l.levelId !== levelId) continue;
     const ceiling = ceilingOf(l);
     const h = (l.elevation ?? ceiling - 15) * M;
-    const color = new THREE.Color().setRGB(...cctToLinearRgb(l.cct), THREE.LinearSRGBColorSpace);
+    const color = new THREE.Color().setRGB(...lightRgb(l.cct, wbK), THREE.LinearSRGBColorSpace);
     const flux = l.on ? l.lumens * l.dimmer : 0;
     total += flux;
     const holder = new THREE.Group();
@@ -113,7 +113,7 @@ export interface SunState {
   skyHex: string;
 }
 
-export function sunState(d: Daylight): SunState {
+export function sunState(d: Daylight, wbK = WB_NEUTRAL): SunState {
   const t = (d.hour - SUNRISE) / (SUNSET - SUNRISE); // 0 at sunrise, 1 at sunset
   const day = t > 0 && t < 1;
   // Altitude along a near-overhead equatorial arc; azimuth sweeps east -> west (tilted slightly north).
@@ -130,15 +130,45 @@ export function sunState(d: Daylight): SunState {
   const diffuse = (sunny ? 16000 * Math.pow(s, 0.5) : 18000 * (0.25 + 0.75 * s)) * (day ? 1 : 0) + 400 * twilight + 2;
   // Low sun is warm (~2500 K at horizon), high sun ~5500 K.
   const cct = 2600 + 2900 * Math.min(1, s * 2.2);
-  const sunColor = cctToLinearRgb(cct);
-  const skyHex = !day && twilight < 0.05
+  const sunColor = lightRgb(cct, wbK);
+  const skyHexRaw = !day && twilight < 0.05
     ? '#0c1222'
     : !day
       ? '#3a3550'
       : s < 0.25
         ? (sunny ? '#e7b48a' : '#a9aab0')
         : sunny ? '#9cc3ea' : '#c3c7cd';
+  const skyHex = balanceHex(skyHexRaw, wbK);
   return { dir, altitudeDeg: altitude, direct, diffuse, sunColor, skyHex };
+}
+
+/** Degree of chromatic adaptation (0 = none, camera at D65; 1 = full, everything neutral). */
+const ADAPTATION = 0.65;
+
+/**
+ * The white point the view is balanced to. 'auto' models partial chromatic adaptation of the eye
+ * to the dominant illuminant (in mired space): daylight when meaningful daylight is coming in,
+ * otherwise the lumen-weighted colour temperature of the fixtures that are on.
+ */
+export function whiteBalanceK(project: Project, levelId: string): number {
+  const env = project.environment;
+  if (env.whiteBalance !== 'auto') return env.whiteBalance;
+  let lm = 0;
+  let mired = 0;
+  for (const l of Object.values(project.lights)) {
+    if (l.levelId !== levelId || !l.on) continue;
+    const f = l.lumens * l.dimmer;
+    lm += f;
+    mired += f * (1e6 / l.cct);
+  }
+  const d = env.daylight;
+  const sun = d.enabled ? sunState(d) : null;
+  // Daylight dominates once outdoor diffuse light is a few thousand lux.
+  const dayWeight = sun ? Math.min(1, sun.diffuse / 3000) : 0;
+  const lampMired = lm > 0 ? mired / lm : 1e6 / WB_NEUTRAL;
+  const srcMired = dayWeight * (1e6 / 6000) + (1 - dayWeight) * lampMired;
+  const neutral = 1e6 / WB_NEUTRAL;
+  return 1e6 / (neutral + ADAPTATION * (srcMired - neutral));
 }
 
 /**

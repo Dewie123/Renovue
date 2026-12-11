@@ -204,6 +204,17 @@ function LightingTab() {
             <option value="aces">ACES (filmic)</option>
           </select>
         </label>
+        <label>White balance
+          <select value={env.whiteBalance === 'auto' ? 'auto' : 'manual'} onChange={(e) => update('White balance', (d) => void (d.environment.whiteBalance = e.target.value === 'auto' ? 'auto' : 6500))}>
+            <option value="auto">Eye (adapts to the lights)</option>
+            <option value="manual">Camera (fixed white point)</option>
+          </select>
+        </label>
+        {env.whiteBalance !== 'auto' && (
+          <label>Camera white {env.whiteBalance} K
+            <input type="range" min={2700} max={7500} step={100} value={env.whiteBalance} onChange={(e) => update('White balance', (d) => void (d.environment.whiteBalance = Number(e.target.value)), 'wb')} />
+          </label>
+        )}
         <label>Real-time bounce light {Math.round(env.realtimeBounce * 100)}%
           <input type="range" min={0} max={1} step={0.05} value={env.realtimeBounce} onChange={(e) => update('Bounce', (d) => void (d.environment.realtimeBounce = Number(e.target.value)), 'bounce')} />
         </label>

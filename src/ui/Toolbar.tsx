@@ -57,6 +57,14 @@ export function Toolbar() {
         <button className={ui.navMode === 'walk' ? 'active' : ''} onClick={() => ui.set({ navMode: ui.navMode === 'walk' ? 'orbit' : 'walk' })} title="Walk through at eye height">Walk</button>
         <button className={!ui.hideCeilings ? 'active' : ''} onClick={() => ui.set({ hideCeilings: !ui.hideCeilings })} title="Show ceilings">Ceilings</button>
         <button className={ui.cutaway ? 'active' : ''} onClick={() => ui.set({ cutaway: !ui.cutaway })} title="Cut walls at 1.2 m">Cutaway</button>
+        <button className={ui.accurate ? 'active accent' : ''} onClick={() => ui.set({ accurate: !ui.accurate })} title="Path-traced render: real bounce light, soft shadows, reflections. Refines while the camera is still.">Accurate</button>
+        {ui.accurate && (
+          <select value={ui.accurateQuality} onChange={(e) => ui.set({ accurateQuality: e.target.value as 'draft' | 'good' | 'best' })} title="Samples per pixel before denoising">
+            <option value="draft">Draft (64)</option>
+            <option value="good">Good (256)</option>
+            <option value="best">Best (1024)</option>
+          </select>
+        )}
       </div>
       <div className="group daylight">
         <label title="Natural light through the windows">

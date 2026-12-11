@@ -163,3 +163,6 @@ label.num .unit { color: var(--muted); font-size: 11px; min-width: 22px; }
 .studio-canvas { display: block; margin: 8px 0; cursor: crosshair; border: 1px solid var(--line); max-width: 100%; }
 .studio-canvas.picking { cursor: copy; outline: 2px solid var(--warn); }
 .studio-preview { display: flex; gap: 12px; margin-top: 10px; }
+.viewport-accurate { position: absolute; right: 8px; top: 8px; max-width: 320px; background: #000b; padding: 5px 9px; border-radius: 4px; font-size: 11px; color: #e8e8e8; pointer-events: none; }
+.viewport-accurate .sub { margin-top: 3px; color: #f3c27a; }
+button.accent.active { background: #b5862f; border-color: #d9a441; color: #fff; }

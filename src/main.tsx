@@ -1,7 +1,17 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
+import { useProject } from './model/store';
+import { useUI } from './ui/uiStore';
+import { getViewport } from './ui/Viewport3D';
+import * as commands from './model/commands';
+import { startAutosave } from './ui/fileio';
 import './ui/app.css';
+
+// Test / automation hook (used by scripts/snap.mjs and end-to-end tests).
+(window as unknown as Record<string, unknown>).__renoview = { useProject, useUI, getViewport, commands };
+
+if (!new URLSearchParams(location.search).has('fresh')) startAutosave();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

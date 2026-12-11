@@ -12,7 +12,7 @@ export function Viewport3D() {
   const [stats, setStats] = useState<ViewportStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const project = useProject((s) => s.project);
-  const { levelId, hideCeilings, cutaway, navMode, ortho, select } = useUI();
+  const { levelId, hideCeilings, cutaway, navMode, ortho, accurate, accurateQuality, select } = useUI();
 
   useEffect(() => {
     if (!host.current) return;
@@ -46,6 +46,14 @@ export function Viewport3D() {
     if (vp.current && vp.current.isOrtho() !== ortho) vp.current.setOrtho(ortho);
   }, [ortho]);
 
+  useEffect(() => {
+    vp.current?.setAccurate(accurate);
+  }, [accurate]);
+
+  useEffect(() => {
+    vp.current?.setAccurateQuality(accurateQuality);
+  }, [accurateQuality]);
+
   // Click-to-select (ignore drags).
   const down = useRef<{ x: number; y: number } | null>(null);
   const onPointerDown = (e: React.PointerEvent) => {
@@ -75,6 +83,20 @@ export function Viewport3D() {
       {stats && (
         <div className="viewport-hud">
           {stats.backend} · {stats.fps.toFixed(0)} fps · EV {stats.ev100.toFixed(1)} · ~{stats.indoorLux.toFixed(0)} lx avg
+        </div>
+      )}
+      {accurate && stats?.accurate && (
+        <div className="viewport-accurate">
+          {stats.accurate.stage === 'unsupported' || stats.accurate.stage === 'error'
+            ? stats.accurate.message
+            : stats.accurate.stage === 'building' || stats.accurate.stage === 'compiling'
+              ? 'Accurate: preparing scene…'
+              : stats.accurate.stage === 'denoising'
+                ? `Accurate: denoising (${Math.floor(stats.accurate.samples)} samples)…`
+                : stats.accurate.stage === 'complete'
+                  ? `Accurate: done · ${Math.floor(stats.accurate.samples)} samples, denoised`
+                  : `Accurate: ${Math.floor(stats.accurate.samples)} samples${stats.accurate.samples < 2 ? ' — hold still to refine' : ''}`}
+          {vp.current?.isAccurateFromAbove() && <div className="sub">Viewed from above the ceiling: daylight may enter through the open top. Use Walk or an interior view for true results.</div>}
         </div>
       )}
       {navMode === 'walk' && <div className="viewport-hint">Walk: W A S D / arrows to move, drag to look, Shift to go faster</div>}

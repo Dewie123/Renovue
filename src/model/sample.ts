@@ -101,7 +101,7 @@ export function sampleProject(): Project {
     activeSchemeId: 'scheme-a',
     environment: {
       daylight: { enabled: true, hour: 19.5, northAngle: 0, sky: 'sunny' },
-      exposureMode: 'auto', ev100: 6, toneMapping: 'neutral', realtimeBounce: 0.6,
+      exposureMode: 'auto', ev100: 6, toneMapping: 'neutral', whiteBalance: 'auto', realtimeBounce: 1,
     },
     views: [],
   };

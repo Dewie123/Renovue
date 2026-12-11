@@ -43,11 +43,10 @@ function buildMaterial(m: Material, onTextureReady?: () => void): THREE.MeshPhys
   mat.name = m.name;
   const usesPattern = m.pattern !== 'none';
   if (m.category === 'glass') {
-    mat.transmission = 1;
-    mat.thickness = 0.006;
-    mat.ior = 1.52;
     mat.transparent = true;
-    mat.opacity = 0.25;
+    mat.depthWrite = false;
+    mat.opacity = 0.2;
+    mat.userData.isGlass = true;
     mat.color.setRGB(1, 1, 1, THREE.LinearSRGBColorSpace);
     return mat;
   }

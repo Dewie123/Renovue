@@ -177,6 +177,11 @@ export const Environment = z.object({
   /** Manual exposure, EV100. */
   ev100: z.number(),
   toneMapping: ToneMap,
+  /**
+   * White balance: 'auto' adapts partly to the dominant light (as the eye does), or a fixed
+   * camera white in kelvin (6500 = daylight neutral, so warm lamps look warm).
+   */
+  whiteBalance: z.union([z.literal('auto'), z.number().min(2000).max(10000)]).default('auto'),
   /** Approximate indirect light in the real-time view (the path tracer is always physically based). */
   realtimeBounce: z.number().min(0).max(1),
 });
