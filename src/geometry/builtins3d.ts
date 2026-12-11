@@ -1492,7 +1492,14 @@ function trackBounce(mesh: THREE.Mesh) {
   mesh.onBeforeRender = (_r, scene) => {
     const amb = ambientOf(scene);
     const E = amb ? amb.intensity / 0.5 : 0; // bounce = 0.5 · average illuminance
-    mat.envMapIntensity = Math.max(0, (0.6 * E) / Math.PI);
+    // With a room probe the flat bounce light is off and the scene's own environment is a picture
+    // of the room: the metal mirrors that, and this stand-in must step aside or it reflects black.
+    const standIn = E > 0;
+    if (!!mat.envMap !== standIn) {
+      mat.envMap = standIn ? roomEnvironment() : null;
+      mat.needsUpdate = true;
+    }
+    mat.envMapIntensity = standIn ? Math.max(0, (0.6 * E) / Math.PI) : 1;
   };
 }
 

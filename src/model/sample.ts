@@ -1,4 +1,5 @@
-// A sample 2-bedroom-style flat used for first launch and as the golden test scene.
+// A small 2-bedroom-style flat kept as the golden scene for the tests. The app itself opens on the
+// four sample homes in ./samples; nothing in the app shows this flat any more.
 import type { BuiltIn, Ceiling, ElectricalKind, ElectricalPoint, Light, Opening, Project, Room, Wall, WallFeature, WindowTreatment } from './types';
 import { DEFAULT_MATERIALS, MATERIAL_LIBRARY, ELECTRICAL_PRESETS, LIGHT_PRESETS, OPENING_DEFAULTS, SG, SKIRTING_DEFAULT, WALL_PRESETS } from './presets';
 

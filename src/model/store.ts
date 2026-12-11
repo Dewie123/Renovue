@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { applyPatches, enablePatches, produceWithPatches, type Draft, type Patch } from 'immer';
 import { nanoid } from 'nanoid';
 import { Project } from './types';
-import { sampleProject } from './sample';
+import { sampleHomes } from './samples';
 import { MAX_ENTRIES, ORIGIN, pathTo, stateAt, type TimelineEntry } from './history';
 import { ensureActivePreset } from './workspace';
 
@@ -64,7 +64,7 @@ const MAX_HISTORY = 500;
 let lastCoalesce: { key: string; at: number } | null = null;
 
 export const useProject = create<ProjectState>((set, get) => ({
-  project: ensureActivePreset(sampleProject()),
+  project: ensureActivePreset(sampleHomes()),
   timeline: [],
   versionNames: {},
   preview: null,

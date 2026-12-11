@@ -6,11 +6,14 @@
 // - Each 3D view is a live Viewport; moving the camera in any of them moves them all.
 // - Exposure is fixed to one value for every option (the main view's when compare opened, unless
 //   the user fixed it already), so a brighter finish looks brighter instead of being evened out.
+//   Options that are different homes (other walls) are not held to one exposure: a flat at dusk
+//   beside a flat in afternoon sun would leave one black or the other white. Each meters itself.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Viewport } from '../render/viewport';
 import { useProject } from '../model/store';
 import type { Project } from '../model/types';
 import { presetProject } from '../model/designPresets';
+import { canon } from '../model/workspace';
 import { planBounds, planSvg, type PlanBounds } from '../export/planSvg';
 import { useUI } from './uiStore';
 import { getViewport } from './Viewport3D';
@@ -62,14 +65,23 @@ export function CompareView() {
   const show3d = compare.show !== 'plan';
   const showPlan = compare.show !== '3d';
 
-  // One exposure for every option, chosen once when compare opens.
-  const [ev] = useState(() => (project.environment.exposureMode === 'manual' ? project.environment.ev100 : getViewport()?.stats.ev100 ?? 6));
-  const env = useMemo(() => ({ ...project.environment, exposureMode: 'manual' as const, ev100: project.environment.exposureMode === 'manual' ? project.environment.ev100 : ev }), [project.environment, ev]);
-
   const options = compareOptions(project);
   const valid = compare.ids.filter((id) => id === CURRENT || project.presets.some((p) => p.id === id));
   const shown = compare.mode === 'slider' ? valid.slice(0, 2) : valid;
   const key = shown.join('|');
+
+  // Are the options shown designs of one home (the same walls), or different homes?
+  const sameHome = useMemo(() => {
+    const walls = shown.map((id) => canon(id === CURRENT || id === project.activePresetId
+      ? project.walls : (project.presets.find((x) => x.id === id)?.design as { walls?: unknown } | undefined)?.walls));
+    return walls.every((w) => w === walls[0]);
+  }, [key, project.walls, project.presets]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // One exposure for every option of a home, chosen once when compare opens.
+  const [ev] = useState(() => (project.environment.exposureMode === 'manual' ? project.environment.ev100 : getViewport()?.stats.ev100 ?? 6));
+  const env = useMemo(() => (sameHome
+    ? { ...project.environment, exposureMode: 'manual' as const, ev100: project.environment.exposureMode === 'manual' ? project.environment.ev100 : ev }
+    : project.environment), [project.environment, ev, sameHome]);
 
   // The project to draw for each option shown.
   const built = useMemo(() => shown.map((id) => {
@@ -218,7 +230,9 @@ export function CompareView() {
           {show3d && <><Sep /><Toggle on={!hideCeilings} onClick={() => set({ hideCeilings: !hideCeilings })} title="Show ceilings (false ceilings, coves)">Ceilings</Toggle></>}
         </>}
         right={<>
-          {show3d && <span className="pb-readout" title="Every option is seen from the same camera at the same exposure, so differences in brightness are real">Same camera and exposure</span>}
+          {show3d && (sameHome
+            ? <span className="pb-readout" title="Every option is seen from the same camera at the same exposure, so differences in brightness are real">Same camera and exposure</span>
+            : <span className="pb-readout" title="These options are different homes, so each is exposed for its own light; the camera still moves them together">Same camera</span>)}
           <button className="pb-btn on" onClick={stopCompare} title="Close the comparison (Esc)">Done</button>
         </>}
       />

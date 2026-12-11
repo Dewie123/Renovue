@@ -59,7 +59,7 @@ export function Toolbar() {
     {
       id: 'file', label: 'File', items: [
         { label: 'New empty project', shortcut: 'Ctrl+N', onClick: () => void newProject(false) },
-        { label: 'Open sample flat', onClick: () => void newProject(true) },
+        { label: 'Open sample homes', onClick: () => void newProject(true) },
         { sep: true },
         { label: 'Open…', shortcut: 'Ctrl+O', onClick: () => void openProject() },
         ...(recent.length ? [

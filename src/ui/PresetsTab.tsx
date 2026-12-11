@@ -9,6 +9,7 @@ import type { DesignPreset } from '../model/types';
 import {
   deletePreset, duplicatePreset, movePreset, newPreset, nextPresetName, openPreset, renamePreset, setPresetView, type Capture,
 } from '../model/designPresets';
+import { canon } from '../model/workspace';
 import { getViewport } from './Viewport3D';
 import { useUI } from './uiStore';
 import { toast, toastUndo } from './Toast';
@@ -31,13 +32,20 @@ export async function switchToPreset(id: string): Promise<boolean> {
   const target = p.presets.find((x) => x.id === id);
   if (!target) return false;
   if (p.activePresetId === id) return true;
+  // Options of one home are compared from the same spot, so the camera stays put unless asked.
+  // A different home (other walls) is another matter: the spot may be inside one of its walls.
+  const otherHome = canon((target.design as { walls?: unknown }).walls) !== canon(p.walls);
   try {
     openPreset(id, captureView());
   } catch (e) {
     toast(`Could not open “${target.name}”: ${e instanceof Error ? e.message : String(e)}`);
     return false;
   }
-  if (useUI.getState().presetCamera && target.camera) getViewport()?.setCameraState(target.camera);
+  if ((useUI.getState().presetCamera || otherHome) && target.camera) {
+    getViewport()?.setCameraState(target.camera);
+    // A camera saved inside the rooms was looking at a ceiling: show them, or it stares at open sky.
+    if (otherHome && target.camera.position[1] < 2.4 && useUI.getState().hideCeilings) useUI.getState().set({ hideCeilings: false });
+  }
   return true;
 }
 

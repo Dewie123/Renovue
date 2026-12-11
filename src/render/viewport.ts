@@ -102,6 +102,8 @@ export class Viewport {
   private bounce = new THREE.AmbientLight(0xffffff, 0);
   private sun = new THREE.DirectionalLight(0xffffff, 0);
   private shadowProxy: THREE.Group | null = null;
+  /** A second, unseen ceiling just above the real one, which only casts the sun's shadow. */
+  private lid: THREE.Group | null = null;
   private dayLevel = 0;
   private skyLuminance = 0;
   private totalLumens = 0;
@@ -607,6 +609,10 @@ export class Viewport {
       this.shadowProxy.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
       this.shadowProxy = null;
     }
+    if (this.lid) {
+      this.scene.remove(this.lid); // its geometry belongs to the ceilings it copies
+      this.lid = null;
+    }
     this.building = buildScene(project, {
       ...opts,
       // Finishes arrive a moment after the geometry; the probe must see them too.
@@ -633,6 +639,22 @@ export class Viewport {
       this.shadowProxy = full.group;
       this.scene.add(full.group);
     }
+    // A wall meets the ceiling at a right angle, so the top few millimetres of a wall that faces
+    // the sun lie within the shadow map's bias of the slab that shades them, and show as a sunlit
+    // hairline under the ceiling. A copy of each slab 80 mm higher shades that strip from well
+    // outside the bias.
+    const lid = new THREE.Group();
+    (this.shadowProxy ?? this.building.group).traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !/^room:.*:ceiling$/.test(m.name)) return;
+      const copy = new THREE.Mesh(m.geometry, shadowOnlyMaterial);
+      copy.position.y = 0.08;
+      copy.castShadow = true;
+      copy.raycast = () => {};
+      lid.add(copy);
+    });
+    this.lid = lid;
+    this.scene.add(lid);
   }
 
   private applyLighting(project: Project, opts: ViewOptions, rebuildLights: boolean) {
@@ -684,10 +706,13 @@ export class Viewport {
     this.sun.color.setRGB(...day.sunColor, THREE.LinearSRGBColorSpace);
     // Below the horizon the light is off; it is parked overhead so its shadow map stays sane.
     if (day.direct <= 0) sunDir.set(0.2, 1, 0.1).normalize();
-    this.sun.position.copy(centre).addScaledVector(sunDir, reach + 20);
+    // The depth range is kept as tight as the home allows: the shadow bias is a fraction of it, and a
+    // deep range made the bias 22 mm, which showed as a sunlit sliver under the ceiling on walls that
+    // face the sun.
+    this.sun.position.copy(centre).addScaledVector(sunDir, reach + 1);
     this.sun.target.position.copy(centre);
     const sc = this.sun.shadow.camera;
-    sc.left = -reach; sc.right = reach; sc.top = reach; sc.bottom = -reach; sc.near = 1; sc.far = 2 * reach + 40;
+    sc.left = -reach; sc.right = reach; sc.top = reach; sc.bottom = -reach; sc.near = 0.1; sc.far = 2 * reach + 2;
     sc.updateProjectionMatrix();
     this.sun.shadow.radius = 1.4 * day.shadowSoftness;
     this.sky.set(day);

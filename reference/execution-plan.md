@@ -146,19 +146,19 @@ embarrassment: soft bounce light, no noise, correct materials.
 
 ## Stage 5: four themed sample homes
 
-- [ ] 5.1 **Research** real HDB floor plans for 2-room Flexi, 3-room, 4-room and 5-room flats:
+- [x] 5.1 **Research** real HDB floor plans for 2-room Flexi, 3-room, 4-room and 5-room flats:
       room arrangement, typical dimensions, door and window positions, household shelter, service
       yard. Research each style from written sources to back up the briefs.
-- [ ] 5.2 Draw the four layouts to scale as presets (walls, doors, windows, rooms).
-- [ ] 5.3 Finish, furnish and light each one from its brief in themes.md: every room, not only
+- [x] 5.2 Draw the four layouts to scale as presets (walls, doors, windows, rooms).
+- [x] 5.3 Finish, furnish and light each one from its brief in themes.md: every room, not only
       the living room.
-- [ ] 5.4 Set each preset's default camera, time of day and weather; capture its thumbnail.
-- [ ] 5.5 Delete the old seeded preset; the sample opens on one of the four.
-- [ ] 5.6 **Theme check** for each: with the label hidden, does the view read as its theme and
+- [x] 5.4 Set each preset's default camera, time of day and weather; capture its thumbnail.
+- [x] 5.5 Delete the old seeded preset; the sample opens on one of the four.
+- [x] 5.6 **Theme check** for each: with the label hidden, does the view read as its theme and
       feel like its reference? Compare side by side with the reference image and fix what is off
       (palette, materials, light, clutter level) before calling it done.
-- [ ] 5.7 Compare view across the four works and looks good.
-- [ ] 5.8 **2D plan check** for each preset (the owner's instruction: the plan must be done
+- [x] 5.7 Compare view across the four works and looks good.
+- [x] 5.8 **2D plan check** for each preset (the owner's instruction: the plan must be done
       properly and match the 3D view). Plan and 3D come from the same data, so check the things
       that can still go wrong: every room named, walls closed so areas compute, doors swing the
       right way and don't clash, windows on the right walls, furniture and carpentry symbols
@@ -177,7 +177,10 @@ each is good enough to show a client.
 - **Shader limits.** WebGPU allows 16 texture samplers per material stage; the current code
   already budgets shadows around this. New effects must fit or be restructured.
 - **Performance on laptops** is unmeasured. Stage 1.10 needs a real integrated-graphics test, or
-  at least a throttled one.
+  at least a throttled one. The furnished sample homes make this more pressing: every finish slot
+  of every piece of furniture is its own mesh (about 1,650 draw calls in the smallest home), which
+  a graphics card shrugs off and integrated graphics may not. Merging furniture meshes by material
+  is the first thing to try.
 - **Render photo engine** decided in the trial (4.1): three-gpu-pathtracer on WebGPU. Time per
   photo on a laptop without a graphics card is still unmeasured (expect several times the
   desktop figures in the log below).
@@ -188,6 +191,45 @@ each is good enough to show a client.
 ## Progress log
 
 Add a line when a stage item lands or a decision changes.
+
+- 2026-12-12: **Stage 5 (four themed sample homes) done.** What was built:
+  - 5.1 Research. Sizes and arrangement from HDB's own flat-type pages and floor-plan write-ups
+    (searches for "HDB BTO 2-room Flexi / 3-room / 4-room / 5-room floor plan layout dimensions";
+    MoneyBees' 4-room room-by-room areas: living and dining 20–22 m², master 11–13, common
+    bedroom 8–10, kitchen 6–8, yard 2–3, bathrooms 3–4). Confirmed: 2-room Flexi 36–47 m²,
+    3-room 60–70, 4-room about 90–94, 5-room about 110; household shelter beside the main door;
+    living and dining as one rectangle from the front door to the window wall; bedrooms in a row
+    at one end with the master and its bathroom last; kitchen off the dining end with the service
+    yard beyond; 3-room variants without a yard. No source gave room widths, so widths were set to
+    reach the published room areas.
+  - 5.2 The 3-, 4- and 5-room flats are one parametric layout (`samples/flat.ts`); the 2-room is
+    drawn by hand. Internal floor areas (the published figures also count walls and the air-con
+    ledge): 2-room 42.5 m², 3-room 60.5, 4-room 82.7, 5-room 99.1.
+  - 5.3 Every room finished, furnished, lit and wired, including kitchen, yard, bathrooms,
+    household shelter, bedrooms and a study. Backlit onyx is a panelled feature with an LED strip
+    (no light-emitting finish was needed); the Japandi beams are solid blocks at ceiling height.
+  - 5.4 Each preset has its own daylight (Organic 17:15 sunny, window wall west; Luxury 19:20;
+    Vintage 18:20; Japandi 08:35 partly cloudy, window wall east: overcast read grey, not calm),
+    opening camera and picture.
+  - 5.5 The app and File › Open sample homes use `sampleHomes()`. The old flat stays in
+    `sample.ts` only as the tests' golden scene.
+  - 5.6 Theme check done in the live view room by room and as a Render photo of each
+    (1280×800, 128 samples): all four read as their theme. Fixed on the way: a sunlit hairline
+    under the ceiling on sun-facing walls (shadow bias; see README), mirrors and taps rendering
+    black since the room probe replaced the flat bounce light, a grey Japandi under overcast sky.
+  - 5.7 Compare works across the four. Options that are different homes now meter their own
+    exposure (one shared exposure left the dusk flat black or the sunlit ones white).
+  - 5.8 Plan check done from screenshots of each plan, and held by tests: rooms closed and named,
+    areas in range, openings inside their walls, a window in every bedroom and living room,
+    footprints inside the outer walls, lights inside rooms, switches wired. The tests found and
+    fixed: a bathroom door as wide as its wall, shower screens and a sink run 25 mm into the
+    thicker outer wall, plants and an air-con unit through the window wall, an air-con unit behind
+    a bookshelf.
+  - Also: switching to a preset that is a different home moves the camera to its saved view.
+  - Carried forward: frame time in the fuller homes is 17–39 ms on the RTX 4070 Ti in a headless
+    run (draw calls; see the risk above); sunlit photos blow out the window wall and the patch of
+    sun on the floor more than a photographer would let them; doors are always shown ajar, so the
+    main door shows sky; the path-traced photo has not been checked in every room of every home.
 
 - 2026-12-12: **Stage 4 (Render photo) done.** What was built, and where it differs from the list:
   - 4.1 Trial: the sample living room traced with three-gpu-pathtracer's WebGPU path tracer and

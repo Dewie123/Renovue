@@ -943,7 +943,7 @@ function EmptyPlanHint() {
   return (
     <div className="plan-empty">
       <div className="plan-empty-title">Draw your walls or a room to start</div>
-      <div>or <button className="link" onClick={() => void newProject(true)}>open the sample flat</button> to look around first</div>
+      <div>or <button className="link" onClick={() => void newProject(true)}>open the sample homes</button> to look around first</div>
     </div>
   );
 }
