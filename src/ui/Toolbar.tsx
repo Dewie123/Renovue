@@ -96,9 +96,6 @@ export function Toolbar() {
         ...(has3d ? [
           { heading: '3D camera' },
           { label: 'Top view', onClick: () => getViewport()?.standardView('top') },
-          { label: 'Isometric view', onClick: () => getViewport()?.standardView('iso') },
-          { label: 'Fit all', onClick: () => getViewport()?.fitAll() },
-          { label: 'Orthographic', checked: ui.ortho, onClick: () => ui.set({ ortho: !ui.ortho }) },
           { label: 'Walk at eye height', checked: ui.navMode === 'walk', onClick: () => ui.set({ navMode: ui.navMode === 'walk' ? 'orbit' : 'walk' }) },
           { heading: '3D show' },
           { label: 'Ceilings', checked: !ui.hideCeilings, onClick: () => ui.set({ hideCeilings: !ui.hideCeilings }) },

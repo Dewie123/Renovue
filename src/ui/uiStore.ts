@@ -23,7 +23,6 @@ interface UIState {
   accurateQuality: 'draft' | 'good' | 'best';
   layout: 'split' | 'plan' | '3d';
   navMode: 'orbit' | 'walk';
-  ortho: boolean;
   /** Wall type used by the wall tool. */
   wallType: 'rc' | 'lightweight' | 'drywall' | 'brick' | 'glass';
   wallThickness: number;
@@ -48,7 +47,6 @@ export const useUI = create<UIState>((set) => ({
   accurateQuality: 'good',
   layout: 'split',
   navMode: 'orbit',
-  ortho: false,
   wallType: 'lightweight',
   wallThickness: 90,
   doorPreset: 1,
