@@ -11,6 +11,8 @@ import {
 } from '../model/commands';
 import { useUI } from './uiStore';
 import { PaneBar, Sep, Toggle } from './PaneBar';
+import { dropTargetAt, draggedMaterial, MATERIAL_MIME, type DropTarget } from './dropTarget';
+import { assignMaterial } from '../model/commands';
 import { BuiltinsLayer, dragBuiltin, hitBuiltin, placeBuiltinAt } from './PlanBuiltins';
 import type { ElectricalKind } from '../model/types';
 
@@ -88,6 +90,31 @@ export function Plan2D() {
       fit();
     }
   }, [size, fit]);
+
+  // ---- Material drag and drop (from the Materials panel) ------------------------------------
+  const [drop, setDrop] = useState<{ at: Vec2; target: DropTarget | null } | null>(null);
+  const isMaterialDrag = (e: React.DragEvent) => e.dataTransfer.types.includes(MATERIAL_MIME);
+  const resolveDrop = (e: React.DragEvent) => {
+    const w = toWorld(e.clientX, e.clientY);
+    const m = project.materials[draggedMaterial.id ?? ''];
+    return dropTargetAt(project, levelId, plan.walls, rooms, w, view.s, m, e.altKey);
+  };
+  const onDragOver = (e: React.DragEvent) => {
+    if (!isMaterialDrag(e)) return;
+    e.preventDefault();
+    const target = resolveDrop(e);
+    e.dataTransfer.dropEffect = target?.key ? 'copy' : 'none';
+    const r = svgRef.current!.getBoundingClientRect();
+    setDrop({ at: { x: e.clientX - r.left, y: e.clientY - r.top }, target });
+  };
+  const onDrop = (e: React.DragEvent) => {
+    if (!isMaterialDrag(e)) return;
+    e.preventDefault();
+    const id = e.dataTransfer.getData(MATERIAL_MIME);
+    const target = resolveDrop(e);
+    setDrop(null);
+    if (id && target?.key) assignMaterial(target.key, id);
+  };
 
   const toScreen = (p: Vec2): Vec2 => ({ x: (p.x - view.ox) * view.s, y: (p.y - view.oy) * view.s });
   const toWorld = (cx: number, cy: number): Vec2 => {
@@ -532,6 +559,9 @@ export function Plan2D() {
         onDoubleClick={onDoubleClick}
         onWheel={onWheel}
         onContextMenu={(e) => e.preventDefault()}
+        onDragOver={onDragOver}
+        onDragLeave={(e) => { if (e.currentTarget === e.target) setDrop(null); }}
+        onDrop={onDrop}
         className={`tool-${ui.tool}`}
       >
         <rect width={size.w} height={size.h} className="plan-bg" />
@@ -763,7 +793,24 @@ export function Plan2D() {
 
         {/* Rulers */}
         <Rulers view={view} size={size} cursor={snap?.p ?? cursor} />
+
+        {/* Material drop target preview */}
+        {drop?.target?.highlight && (() => {
+          const h = drop.target.highlight;
+          const cls = `drop-hl${drop.target.key ? '' : ' bad'}`;
+          if (h.kind === 'segment') {
+            const a = toScreen(h.a), b = toScreen(h.b);
+            return <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={cls + ' seg'} />;
+          }
+          const poly = h.kind === 'polygon' ? h.poly : builtinFootprint(project, h.id);
+          return <polygon points={poly.map((q) => { const v = toScreen(q); return `${v.x},${v.y}`; }).join(' ')} className={cls + ' area'} />;
+        })()}
       </svg>
+      {drop && (
+        <div className={`drop-tip${drop.target?.key ? '' : ' bad'}`} style={{ left: drop.at.x + 16, top: drop.at.y + 18 }}>
+          {drop.target ? drop.target.label : 'Drop on a wall, floor, feature, curtain or built-in'}
+        </div>
+      )}
       {typed && <div className="typed-length">Length: {typed} mm (centre line) — Enter to apply. Adjust a face length exactly in the wall inspector.</div>}
     </div>
     </div>
@@ -847,4 +894,16 @@ function Rulers({ view, size, cursor }: { view: View; size: { w: number; h: numb
       <text x={3} y={14} className="ruler-unit">mm</text>
     </g>
   );
+}
+
+/** Plan footprint of a built-in (back-left anchor, rotation in degrees; see builtinSchema). */
+function builtinFootprint(project: { builtins: Record<string, { position: Vec2; rotation: number; width: number; depth: number }> }, id: string): Vec2[] {
+  const b = project.builtins[id];
+  if (!b) return [];
+  const r = (b.rotation * Math.PI) / 180;
+  const u = { x: Math.cos(r), y: Math.sin(r) };
+  const f = { x: -Math.sin(r), y: Math.cos(r) };
+  const p0 = b.position;
+  const p1 = add(p0, mul(u, b.width));
+  return [p0, p1, add(p1, mul(f, b.depth)), add(p0, mul(f, b.depth))];
 }

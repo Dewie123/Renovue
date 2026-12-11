@@ -4,11 +4,12 @@ import type { Material, MaterialCategory } from '../model/types';
 import { FLOOR_TYPES } from '../model/presets';
 import { assignMaterial } from '../model/commands';
 import { useUI } from './uiStore';
-import { MaterialSwatch } from './MaterialSwatch';
+import { MaterialTile } from './MaterialTile';
 import { getViewport } from './Viewport3D';
 import { MaterialStudio } from './MaterialStudio';
 import { ChecksTab } from './ChecksTab';
 import { checkProject } from '../model/rules';
+import { ToolColumn } from './ToolColumn';
 
 const CATEGORY_LABELS: Record<MaterialCategory, string> = {
   paint: 'Paint', tile: 'Tiles', stone: 'Stone / quartz', timber: 'Timber', vinyl: 'Vinyl (SPC/LVT)', laminate: 'Laminate',
@@ -47,7 +48,8 @@ export function SidePanel() {
   const open = PANELS.find((p) => p.id === openId);
   return (
     <div className={`sidebar${open ? '' : ' folded'}`}>
-      <nav className="rail" aria-label="Panels">
+      <nav className="rail" aria-label="Tools and panels">
+        {ui.layout !== '3d' && <><ToolColumn /><span className="rail-divider" /></>}
         {PANELS.map((p) => (
           <button
             key={p.id} className={`rail-btn${openId === p.id ? ' active' : ''}`}
@@ -137,16 +139,11 @@ function MaterialsTab() {
           </summary>
           <div className="mat-grid">
             {g.items.map((m) => (
-              <button
-                key={m.id}
-                className={`mat-item ${current === m.id ? 'active' : ''}`}
-                onClick={() => targetKey && assignMaterial(targetKey, m.id)}
-                onDoubleClick={() => setStudio(m)}
-                title={`${m.name}${m.sizeW && m.pattern !== 'none' ? ` · ${m.sizeW}×${m.sizeH} mm` : ''}\nDouble-click to edit`}
-              >
-                <MaterialSwatch m={m} size={64} />
-                <span className="mat-name">{m.name}</span>
-              </button>
+              <MaterialTile
+                key={m.id} m={m} active={current === m.id} canApply={!!targetKey}
+                onApply={() => targetKey && assignMaterial(targetKey, m.id)}
+                onEdit={() => setStudio(m)}
+              />
             ))}
           </div>
         </details>

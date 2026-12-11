@@ -3,6 +3,11 @@ import { Viewport, type ViewportStats } from '../render/viewport';
 import { useProject } from '../model/store';
 import { useUI } from './uiStore';
 import { PaneBar, Segmented, Sep, Toggle } from './PaneBar';
+import { draggedMaterial, MATERIAL_MIME } from './dropTarget';
+import { assignMaterial } from '../model/commands';
+
+/** Surface keys a material can be assigned to through the active scheme. */
+const ASSIGNABLE = /^(wall|room|feature|treatment|builtin|ceiling):/;
 
 let shared: Viewport | null = null;
 export const getViewport = () => shared;
@@ -57,6 +62,32 @@ export function Viewport3D() {
   const onPointerDown = (e: React.PointerEvent) => {
     down.current = { x: e.clientX, y: e.clientY };
   };
+  // Drag a material from the panel onto any surface in 3D.
+  const [drop, setDrop] = useState<{ x: number; y: number; label: string; ok: boolean } | null>(null);
+  const dropHit = (e: React.DragEvent) => {
+    const hit = vp.current?.pick(e.clientX, e.clientY);
+    return hit && ASSIGNABLE.test(hit.info.key) ? hit : null;
+  };
+  const onDragOver = (e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes(MATERIAL_MIME)) return;
+    e.preventDefault();
+    const hit = dropHit(e);
+    e.dataTransfer.dropEffect = hit ? 'copy' : 'none';
+    vp.current?.highlight(hit?.object ?? null);
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const m = useProject.getState().project.materials[draggedMaterial.id ?? ''];
+    setDrop({ x: e.clientX - r.left, y: e.clientY - r.top, ok: !!hit, label: hit ? `${m?.name ?? 'Material'} → ${hit.info.label}` : 'Drop on a wall, floor, ceiling, feature, curtain or built-in' });
+  };
+  const onDrop = (e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes(MATERIAL_MIME)) return;
+    e.preventDefault();
+    const id = e.dataTransfer.getData(MATERIAL_MIME);
+    const hit = dropHit(e);
+    setDrop(null);
+    vp.current?.highlight(null);
+    if (id && hit) assignMaterial(hit.info.key, id);
+  };
+
   const onPointerUp = (e: React.PointerEvent) => {
     const d = down.current;
     down.current = null;
@@ -117,7 +148,11 @@ export function Viewport3D() {
     <div className="pane">
     {bar}
     <div className="pane-body">
-    <div className="viewport3d">
+    <div
+      className="viewport3d" onDragOver={onDragOver} onDrop={onDrop}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setDrop(null); vp.current?.highlight(null); } }}
+    >
+      {drop && <div className={`drop-tip${drop.ok ? '' : ' bad'}`} style={{ left: drop.x + 16, top: drop.y + 18 }}>{drop.label}</div>}
       <div ref={host} className="viewport3d-canvas" onPointerDown={onPointerDown} onPointerUp={onPointerUp} />
       {error && <div className="viewport-error">3D view failed to start: {error}</div>}
       {stats && (

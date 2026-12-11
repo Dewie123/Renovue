@@ -1,24 +1,10 @@
 import { useProject } from '../model/store';
 import { deleteSelection } from '../model/commands';
-import { useUI, type Tool } from './uiStore';
+import { useUI } from './uiStore';
 import { getViewport } from './Viewport3D';
 import { newProject, openProject, saveProject } from './fileio';
 import { useEffect, useRef, useState } from 'react';
 import { ExportDialog } from './ExportDialog';
-
-const TOOLS: { id: Tool; label: string; key: string; group: 'select' | 'build' | 'place' | 'annotate' }[] = [
-  { id: 'select', label: 'Select / move', key: 'V', group: 'select' },
-  { id: 'wall', label: 'Wall', key: 'W', group: 'build' },
-  { id: 'room', label: 'Room (rectangle)', key: 'R', group: 'build' },
-  { id: 'door', label: 'Door', key: 'D', group: 'place' },
-  { id: 'window', label: 'Window', key: 'N', group: 'place' },
-  { id: 'opening', label: 'Opening (no leaf)', key: '', group: 'place' },
-  { id: 'light', label: 'Light fitting', key: 'L', group: 'place' },
-  { id: 'electrical', label: 'Electrical point', key: 'E', group: 'place' },
-  { id: 'builtin', label: 'Built-in (carpentry, kitchen, bathroom)', key: 'B', group: 'place' },
-  { id: 'roomLabel', label: 'Name room', key: '', group: 'annotate' },
-  { id: 'measure', label: 'Measure', key: 'M', group: 'annotate' },
-];
 
 /** A menu entry: an action, a check/radio toggle, a heading or a separator. */
 type Item =
@@ -45,14 +31,8 @@ export function Toolbar() {
     return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true); };
   }, [open]);
 
-  const tool = (g: (typeof TOOLS)[number]['group']): Item[] =>
-    TOOLS.filter((t) => t.group === g).map((t) => ({
-      label: t.label, shortcut: t.key || undefined, radio: true, checked: ui.tool === t.id, onClick: () => ui.setTool(t.id),
-    }));
-
-  // Menus follow the layout: 3D-only controls disappear with the 3D view, and drawing tools
-  // (which work in the plan) disappear when only the 3D view is open.
-  const has2d = ui.layout !== '3d';
+  // Menus follow the layout: 3D-only controls disappear with the 3D view. Drawing tools live in
+  // the left tool column (Photoshop-style), which only shows while the plan is open.
   const has3d = ui.layout !== 'plan';
 
   const allMenus: (MenuDef & { show?: boolean })[] = [
@@ -74,14 +54,6 @@ export function Toolbar() {
         { sep: true },
         { label: 'Delete selection', shortcut: 'Del', disabled: !ui.selection, onClick: () => { deleteSelection(ui.selection); ui.select(null); } },
         { label: 'Deselect', shortcut: 'Esc', disabled: !ui.selection, onClick: () => ui.select(null) },
-      ],
-    },
-    {
-      id: 'draw', label: 'Draw', show: has2d, items: [
-        ...tool('select'),
-        { heading: 'Structure' }, ...tool('build'),
-        { heading: 'Place on walls & ceilings' }, ...tool('place'),
-        { heading: 'Annotate' }, ...tool('annotate'),
       ],
     },
     {
@@ -115,7 +87,6 @@ export function Toolbar() {
   ];
 
   const menus = allMenus.filter((m) => m.show !== false);
-  const activeTool = TOOLS.find((t) => t.id === ui.tool);
 
   return (
     <div className="toolbar menubar" ref={barRef}>
@@ -154,11 +125,6 @@ export function Toolbar() {
       <div className="quick">
         <button disabled={!past.length} onClick={undo} title="Undo (Ctrl+Z)">↶</button>
         <button disabled={!future.length} onClick={redo} title="Redo (Ctrl+Y)">↷</button>
-        {has2d && (
-          <span className="chip" title="Current drawing tool — change it in the Draw menu or with its key">
-            {activeTool?.label ?? ui.tool}{activeTool?.key ? <kbd>{activeTool.key}</kbd> : null}
-          </span>
-        )}
       </div>
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} />}
     </div>
