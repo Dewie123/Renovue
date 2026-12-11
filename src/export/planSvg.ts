@@ -8,7 +8,7 @@ export const escapeXml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const STROKE: Record<Layer, string> = {
-  WALLS: '#111', OPENINGS: '#0e7490', ROOMS: '#9ca3af', DIMENSIONS: '#b91c1c', ELECTRICAL: '#7c3aed', LIGHTS: '#b45309',
+  WALLS: '#111', OPENINGS: '#0e7490', ROOMS: '#9ca3af', CARPENTRY: '#8b5e34', DIMENSIONS: '#b91c1c', ELECTRICAL: '#7c3aed', LIGHTS: '#b45309',
 };
 
 const f = (v: number) => (Math.round(v * 10) / 10).toString();
@@ -18,27 +18,39 @@ export interface PlanSvgOptions {
   hide?: Layer[];
   /** Margin around the drawing, mm. */
   margin?: number;
+  /** Area to show instead of the drawing's own extent (to line several plans up, e.g. when comparing). */
+  bounds?: PlanBounds;
+  /** Leave out the scale bar (and the room kept for it). */
+  noScaleBar?: boolean;
+}
+
+export type PlanBounds = { minX: number; minY: number; maxX: number; maxY: number };
+
+/** The extent of a level's plan drawing, mm. */
+export function planBounds(project: Project, levelId: string): PlanBounds {
+  return buildPlanDrawing(project, levelId).bounds;
 }
 
 export function planSvg(project: Project, levelId: string, opts: PlanSvgOptions = {}): string {
   const d = buildPlanDrawing(project, levelId);
   const hide = new Set(opts.hide ?? []);
   const m = opts.margin ?? 600;
-  const { minX, minY, maxX, maxY } = d.bounds;
+  const { minX, minY, maxX, maxY } = opts.bounds ?? d.bounds;
   const x0 = minX - m;
   const y0 = minY - m;
   const w = maxX - minX + 2 * m;
-  const h = maxY - minY + 2 * m + 500; // room for the scale bar
+  const h = maxY - minY + 2 * m + (opts.noScaleBar ? 0 : 500); // room for the scale bar
   const parts: string[] = [];
   const el = (p: Prim): string => {
     const stroke = STROKE[p.layer];
     switch (p.t) {
       case 'poly': {
         const pts = p.pts.map((q) => `${f(q.x)},${f(q.y)}`).join(' ');
-        const fill = p.role === 'wall' ? '#4b5563' : p.role === 'opening' ? '#fff' : p.role === 'room' ? '#f8fafc' : 'none';
-        const sw = p.role === 'wall' ? 12 : p.role === 'room' ? 4 : 10;
+        const fill = p.role === 'wall' ? '#4b5563' : p.role === 'opening' ? '#fff' : p.role === 'room' ? '#f8fafc' : p.role === 'carpentry' ? '#f3ebe1' : 'none';
+        const sw = p.role === 'wall' ? 12 : p.role === 'room' ? 4 : p.role === 'carpentry' || p.role === 'overhead' ? 8 : 10;
+        const dash = p.role === 'overhead' ? ' stroke-dasharray="60 40"' : '';
         const tag = p.closed ? 'polygon' : 'polyline';
-        return `<${tag} points="${pts}" fill="${fill}" stroke="${p.role === 'wall' ? '#111' : stroke}" stroke-width="${sw}"/>`;
+        return `<${tag} points="${pts}" fill="${fill}" stroke="${p.role === 'wall' ? '#111' : stroke}" stroke-width="${sw}"${dash}/>`;
       }
       case 'line':
         return `<line x1="${f(p.a.x)}" y1="${f(p.a.y)}" x2="${f(p.b.x)}" y2="${f(p.b.y)}" stroke="${stroke}" stroke-width="${p.role === 'thin' ? 6 : p.layer === 'LIGHTS' ? 30 : 10}" stroke-linecap="round"/>`;
@@ -63,16 +75,18 @@ export function planSvg(project: Project, levelId: string, opts: PlanSvgOptions 
   for (const p of d.prims) if (!hide.has(p.layer)) parts.push(el(p));
 
   // Scale bar: 0-1-2 m.
-  const sbx = minX;
-  const sby = maxY + m * 0.6 + 200;
-  parts.push(
-    `<g class="scalebar"><rect x="${f(sbx)}" y="${f(sby)}" width="1000" height="60" fill="#111"/>`
-    + `<rect x="${f(sbx + 1000)}" y="${f(sby)}" width="1000" height="60" fill="#fff" stroke="#111" stroke-width="8"/>`
-    + `<text x="${f(sbx)}" y="${f(sby + 180)}" font-size="110" fill="#111">0</text>`
-    + `<text x="${f(sbx + 1000)}" y="${f(sby + 180)}" font-size="110" fill="#111" text-anchor="middle">1 m</text>`
-    + `<text x="${f(sbx + 2000)}" y="${f(sby + 180)}" font-size="110" fill="#111" text-anchor="middle">2 m</text>`
-    + `<text x="${f(sbx + 2400)}" y="${f(sby + 60)}" font-size="110" fill="#4b5563">Dimensions in mm (wall centrelines)</text></g>`,
-  );
+  if (!opts.noScaleBar) {
+    const sbx = minX;
+    const sby = maxY + m * 0.6 + 200;
+    parts.push(
+      `<g class="scalebar"><rect x="${f(sbx)}" y="${f(sby)}" width="1000" height="60" fill="#111"/>`
+      + `<rect x="${f(sbx + 1000)}" y="${f(sby)}" width="1000" height="60" fill="#fff" stroke="#111" stroke-width="8"/>`
+      + `<text x="${f(sbx)}" y="${f(sby + 180)}" font-size="110" fill="#111">0</text>`
+      + `<text x="${f(sbx + 1000)}" y="${f(sby + 180)}" font-size="110" fill="#111" text-anchor="middle">1 m</text>`
+      + `<text x="${f(sbx + 2000)}" y="${f(sby + 180)}" font-size="110" fill="#111" text-anchor="middle">2 m</text>`
+      + `<text x="${f(sbx + 2400)}" y="${f(sby + 60)}" font-size="110" fill="#4b5563">Dimensions in mm (wall centrelines)</text></g>`,
+    );
+  }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f(x0)} ${f(y0)} ${f(w)} ${f(h)}" font-family="Segoe UI, Arial, sans-serif" preserveAspectRatio="xMidYMid meet">`
     + `<rect x="${f(x0)}" y="${f(y0)}" width="${f(w)}" height="${f(h)}" fill="#fff"/>`

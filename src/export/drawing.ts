@@ -6,21 +6,22 @@ import { ELECTRICAL_PRESETS } from '../model/presets';
 import { roomOnSide, type WallSolved } from '../geometry/plan';
 import { add, mul, polygonCentroid } from '../geometry/vec';
 import { analyseLevel, electricalPosition } from './common';
+import { centreOf, footprint, isOverhead, planLabel } from '../model/builtins';
 
-export const LAYERS = ['WALLS', 'OPENINGS', 'ROOMS', 'DIMENSIONS', 'ELECTRICAL', 'LIGHTS'] as const;
+export const LAYERS = ['WALLS', 'OPENINGS', 'ROOMS', 'CARPENTRY', 'DIMENSIONS', 'ELECTRICAL', 'LIGHTS'] as const;
 export type Layer = (typeof LAYERS)[number];
 
 /** AutoCAD colour index per layer (DXF) — also used to pick print colours in SVG. */
-export const LAYER_ACI: Record<Layer, number> = { WALLS: 7, OPENINGS: 4, ROOMS: 3, DIMENSIONS: 1, ELECTRICAL: 6, LIGHTS: 2 };
+export const LAYER_ACI: Record<Layer, number> = { WALLS: 7, OPENINGS: 4, ROOMS: 3, CARPENTRY: 30, DIMENSIONS: 1, ELECTRICAL: 6, LIGHTS: 2 };
 
 export type Prim =
-  | { t: 'poly'; layer: Layer; pts: Vec2[]; closed: boolean; role?: 'wall' | 'opening' | 'room' }
+  | { t: 'poly'; layer: Layer; pts: Vec2[]; closed: boolean; role?: 'wall' | 'opening' | 'room' | 'carpentry' | 'overhead' }
   | { t: 'line'; layer: Layer; a: Vec2; b: Vec2; role?: 'thin' }
   | { t: 'circle'; layer: Layer; c: Vec2; r: number }
   /** Arc from `start` to `end` radians, increasing angle in plan coordinates (y down). */
   | { t: 'arc'; layer: Layer; c: Vec2; r: number; start: number; end: number }
   /** Centred text. `rot` is radians in plan coordinates (y down). */
-  | { t: 'text'; layer: Layer; p: Vec2; text: string; h: number; rot: number; role?: 'room' | 'area' | 'dim' | 'symbol' };
+  | { t: 'text'; layer: Layer; p: Vec2; text: string; h: number; rot: number; role?: 'room' | 'area' | 'dim' | 'symbol' | 'carpentry' };
 
 export interface PlanDrawing {
   prims: Prim[];
@@ -90,6 +91,16 @@ export function buildPlanDrawing(project: Project, levelId: string): PlanDrawing
     if (clash) c.y += 600;
     prims.push({ t: 'text', layer: 'ROOMS', p: { x: c.x, y: c.y - 120 }, text: room.name, h: 200, rot: 0, role: 'room' });
     prims.push({ t: 'text', layer: 'ROOMS', p: { x: c.x, y: c.y + 160 }, text: `${outline.areaM2.toFixed(2)} m²`, h: 150, rot: 0, role: 'area' });
+  }
+
+  // Carpentry and built-ins: footprints (dashed when hung above head height) with a short label.
+  for (const b of Object.values(project.builtins ?? {})) {
+    if (b.levelId !== levelId) continue;
+    prims.push({ t: 'poly', layer: 'CARPENTRY', pts: footprint(b), closed: true, role: isOverhead(b) ? 'overhead' : 'carpentry' });
+    const label = planLabel(b);
+    if (label && Math.min(b.width, Math.max(b.depth, 300)) >= 300) {
+      prims.push({ t: 'text', layer: 'CARPENTRY', p: centreOf(b), text: label, h: 90, rot: readable((b.rotation * Math.PI) / 180), role: 'carpentry' });
+    }
   }
 
   for (const ws of lp.plan.walls.values()) {

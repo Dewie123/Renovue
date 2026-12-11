@@ -3,13 +3,11 @@ import { Viewport, type ViewportStats } from '../render/viewport';
 import { meshChanged, usePreviewChanges } from './HistoryPanel';
 import { useProject } from '../model/store';
 import { useUI } from './uiStore';
-import { PaneBar, Segmented, Sep, Toggle } from './PaneBar';
-import { PresetSwitch } from './PresetSwitch';
+import { PaneBar, Sep, Toggle } from './PaneBar';
 import { draggedMaterial, MATERIAL_MIME } from './dropTarget';
 import { assignMaterial } from '../model/commands';
 import { CameraButton } from './CameraSettings';
-import { CompareView, canCompare, startCompare, stopCompare, takeCompareCamera, MAX_COMPARE, compareOptions } from './CompareView';
-import { Columns2 } from 'lucide-react';
+import { takeCompareCamera } from './CompareView';
 
 /** Surface keys a material can be assigned to. */
 const ASSIGNABLE = /^(wall|room|feature|treatment|builtin|ceiling):/;
@@ -132,59 +130,28 @@ export function Viewport3D() {
     else select({ type: 'surface', id: info.id, key: info.key });
   };
 
-  const options = compareOptions(project);
-  const bar = compare ? (
-    <PaneBar
-      title="Compare options" pane="3d"
-      left={<>
-        <Segmented
-          value={compare.mode} onChange={(v) => set({ compare: { ...compare, mode: v } })} title="How to show the options"
-          options={[
-            { v: 'side', label: 'Side by side', title: 'Up to four options next to each other' },
-            { v: 'slider', label: 'Slider', title: 'Two options in one picture: drag the divider across' },
-          ]}
-        />
-        {compare.mode === 'side' && compare.ids.length < Math.min(MAX_COMPARE, options.length) && (
-          <button
-            className="pb-btn" title="Add another option to the comparison"
-            onClick={() => { const next = options.find((o) => !compare.ids.includes(o.id)); if (next) set({ compare: { ...compare, ids: [...compare.ids, next.id] } }); }}
-          >+ Add option</button>
-        )}
-        <Sep />
-        <Toggle on={!hideCeilings} onClick={() => set({ hideCeilings: !hideCeilings })} title="Show ceilings (false ceilings, coves)">Ceilings</Toggle>
-      </>}
-      right={<>
-        <span className="pb-readout" title="Every option is shown at the same exposure, so differences in brightness are real">Same exposure</span>
-        <button className="pb-btn on" onClick={stopCompare} title="Close the comparison (Esc)">Done</button>
-      </>}
-    />
-  ) : (
+  const bar = (
     <PaneBar
       title="3D view" pane="3d"
       left={<>
         <button className="pb-btn" onClick={() => vp.current?.standardView('top')} title="Top view: look straight down">Top</button>
         <Toggle on={navMode === 'walk'} onClick={() => set({ navMode: navMode === 'walk' ? 'orbit' : 'walk' })} title="Walk through at eye height: W A S D to move, drag to look">Walk</Toggle>
         <Toggle on={!hideCeilings} onClick={() => set({ hideCeilings: !hideCeilings })} title="Show ceilings (false ceilings, coves)">Ceilings</Toggle>
-        <PresetSwitch />
-        <button
-          className="pb-btn" disabled={!canCompare(project)} onClick={() => startCompare()}
-          title={canCompare(project) ? 'Compare design options side by side from the same camera' : 'Save at least two presets to compare options side by side'}
-        ><Columns2 size={13} /><span className="pb-label"> Compare</span></button>
       </>}
       right={<>
-        <Segmented
-          value={phase} onChange={(v) => set({ phase: v })} title="Which version of the home to show"
-          options={[
-            { v: 'existing', label: 'Before', title: 'The home as it is today' },
-            { v: 'proposed', label: 'After', title: 'The home after renovation' },
-            { v: 'changes', label: 'Changes', title: 'Red: hacked / removed · Green: new' },
-          ]}
-        />
+        <select
+          className="pb-select" value={phase} onChange={(e) => set({ phase: e.target.value as typeof phase })}
+          title="Which version of the home to show: before the renovation, after it, or what changes (walls hacked in red, new walls in green)"
+        >
+          <option value="proposed">After</option>
+          <option value="existing">Before</option>
+          <option value="changes">Changes</option>
+        </select>
         <Sep />
         <CameraButton />
         <Toggle on={accurate} accent onClick={() => set({ accurate: !accurate })} title="Path-traced render: real bounce light, soft shadows, reflections. Refines while the camera is still.">Accurate</Toggle>
         {accurate && (
-          <select className="pb-select" value={accurateQuality} onChange={(e) => set({ accurateQuality: e.target.value as 'draft' | 'good' | 'best' })} title="Samples per pixel before denoising">
+          <select className="pb-select pb-quality" value={accurateQuality} onChange={(e) => set({ accurateQuality: e.target.value as 'draft' | 'good' | 'best' })} title="Samples per pixel before denoising">
             <option value="draft">Draft</option>
             <option value="good">Good</option>
             <option value="best">Best</option>
@@ -223,7 +190,6 @@ export function Viewport3D() {
                   : `Accurate: ${Math.floor(stats.accurate.samples)} samples${stats.accurate.samples < 2 ? ' — hold still to refine' : ''}`}
         </div>
       )}
-      {compare && <CompareView />}
       {navMode === 'walk' && !compare && <div className="viewport-hint">Walk: W A S D / arrows to move, drag to look, Shift to go faster</div>}
     </div>
     </div>

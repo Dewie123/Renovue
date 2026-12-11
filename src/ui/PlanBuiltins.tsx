@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import type { BuiltIn, Project, Vec2 } from '../model/types';
 import { newId, useProject } from '../model/store';
 import {
-  catalogueEntry, centreOf, createBuiltin, footprint, frameOf, isOverhead, movedTo, param, pointInBuiltin, rotated90, splitLeaves,
+  centreOf, createBuiltin, footprint, frameOf, isOverhead, movedTo, param, planLabel, pointInBuiltin, rotated90, splitLeaves,
 } from '../model/builtins';
 import type { WallSolved } from '../geometry/plan';
 import { addBuiltin, updateBuiltin } from '../model/commands';
@@ -252,7 +252,7 @@ function BuiltinSymbol({ b, toScreen, scale, selected, ghost, changed }: { b: Bu
   }
 
   const c = toScreen(centreOf(b));
-  const label = shortLabel(b);
+  const label = planLabel(b);
   const showLabel = !ghost && scale * Math.min(W, Math.max(D, 300)) > 26 && scale > 0.04;
   let ang = b.rotation;
   while (ang > 90) ang -= 180;
@@ -266,16 +266,4 @@ function BuiltinSymbol({ b, toScreen, scale, selected, ghost, changed }: { b: Bu
       )}
     </g>
   );
-}
-
-function shortLabel(b: BuiltIn): string {
-  const map: Partial<Record<BuiltIn['kind'], string>> = {
-    'kitchen-wall': '', 'cooker-hood': '', aircon: 'FCU', 'water-heater': 'WH', 'mirror-cabinet': '', mirror: '', vanity: 'VANITY', basin: '',
-    bathtub: 'BATH', 'towel-rail': '', 'floor-trap': '',
-    'kitchen-tall': 'TALL', fridge: 'FRIDGE', wardrobe: 'WARDROBE', 'walk-in': 'OPEN WARDROBE', 'tv-console': 'TV CONSOLE',
-    'shoe-cabinet': 'SHOE CAB', desk: 'DESK', 'platform-bed': 'PLATFORM BED', 'bay-seat': 'BAY SEAT', shelving: 'SHELVES',
-    'drawer-unit': 'DRAWERS', washer: 'WM',
-  };
-  if (b.kind === 'custom') return (b.name || 'Custom').toUpperCase();
-  return map[b.kind] ?? (b.kind === 'kitchen-base' || b.kind === 'wc' || b.kind === 'shower' ? '' : catalogueEntry(b.kind).label.toUpperCase());
 }

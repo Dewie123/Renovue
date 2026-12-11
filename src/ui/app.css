@@ -465,11 +465,11 @@ input.numfield { font-variant-numeric: tabular-nums; }
 .pane-body { position: relative; flex: 1; min-height: 0; }
 .pane-bar {
   container-type: inline-size; overflow: hidden;
-  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 4px 6px; min-height: 34px;
+  display: flex; align-items: center; flex-wrap: nowrap; gap: 4px 8px; padding: 4px 6px; min-height: 34px;
   background: var(--surface-1); border-bottom: 1px solid var(--line);
 }
 .pane-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding: 0 4px; white-space: nowrap; }
-.pane-controls { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; white-space: nowrap; }
+.pane-controls { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; white-space: nowrap; }
 .pane-controls.right { margin-left: auto; }
 .pb-btn { padding: 2px 8px; height: var(--ctl-h-sm); min-height: 0; background: transparent; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--text-2); }
 .pb-btn:hover { background: var(--surface-2); border-color: var(--line); }
@@ -495,7 +495,10 @@ input.numfield { font-variant-numeric: tabular-nums; }
   .pb-seg button { padding: 0 6px; }
   /* Buttons with an icon keep just the icon (the tooltip names them). */
   .pb-label { display: none; }
-  .pb-preset select { min-width: 0; max-width: 120px; }
+}
+/* Very narrow (laptop, split view): the Accurate quality is also in the Render menu. */
+@container (max-width: 420px) {
+  .pb-quality { display: none; }
 }
 
 /* Scrollbars: slim, dark and rounded to match the UI (Electron/Chromium). The thumb is faint
@@ -806,9 +809,6 @@ button.block { width: 100%; display: flex; align-items: center; justify-content:
 .preset-card:hover .preset-more, .preset-more:focus-visible { opacity: 1; }
 .empty-state { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 10px; text-align: center; color: var(--faint); border: 1px dashed var(--line); border-radius: var(--r-md); }
 .empty-state > div { color: var(--text-2); font-weight: 600; }
-.pb-preset { display: inline-flex; align-items: center; gap: 5px; margin: 0; color: var(--muted); }
-.pb-preset select { max-width: 160px; }
-.pb-preset select { min-width: 110px; }
 .dlg-sm { max-width: 480px; }
 .dlg-actions { flex-wrap: wrap; }
 .dlg-actions button { white-space: nowrap; }
@@ -948,13 +948,26 @@ details.whole-paint .section { padding: 2px 0 10px; display: flex; flex-directio
 .pane-controls > .pb-btn { display: inline-flex; align-items: center; gap: 4px; }
 
 /* ==== Compare view ============================================================================ */
-/* Fills the 3D pane over the (hidden, idle) main view: a grid of live 3D views, or two views
-   stacked with the top one clipped by the slider. */
-.compare-view { position: absolute; inset: 0; z-index: 5; display: grid; gap: 4px; background: var(--bg); }
-.compare-view.mode-slider { display: block; }
-/* Opaque (the same checkerboard as the main view), so in slider mode the lower option never shows through the upper one's transparent canvas. */
-.cmp-cell {
-  position: relative; min-width: 0; min-height: 0; overflow: hidden;
+/* Opened from Presets. Covers the plan and 3D panes (which stay mounted and idle underneath) as one
+   card with its own bar. Each option is a cell: its plan, its 3D view, or the plan above the 3D. */
+.compare-overlay {
+  position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-md);
+}
+.compare-view { position: relative; flex: 1; min-height: 0; display: grid; gap: 4px; padding: 4px; background: var(--bg); }
+.compare-view.mode-slider { display: block; padding: 0; }
+.cmp-cell { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--surface-1); border-radius: var(--r-sm); }
+.compare-view.mode-slider .cmp-cell { position: absolute; inset: 0; border-radius: 0; }
+.cmp-body { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 2px; }
+/* The plan is a white drawing, like the printed plan; room left at the top for the option picker. */
+.cmp-plan { position: relative; flex: 1; min-height: 0; background: #fff; }
+.cmp-body.show-both .cmp-plan { flex: 0 0 42%; }
+.cmp-plan img { position: absolute; top: 40px; left: 6px; width: calc(100% - 12px); height: calc(100% - 46px); object-fit: contain; display: block; user-select: none; }
+.cmp-plan .hint { color: #555; position: absolute; inset: 40px 0 0; text-align: center; }
+/* Opaque (the same checkerboard as the main view), so in slider mode the lower option never shows
+   through the upper one's transparent canvas. */
+.cmp-3d {
+  position: relative; flex: 1; min-height: 0;
   background-color: var(--checker-a);
   background-image:
     linear-gradient(45deg, var(--checker-b) 25%, transparent 25%, transparent 75%, var(--checker-b) 75%),
@@ -962,8 +975,6 @@ details.whole-paint .section { padding: 2px 0 10px; display: flex; flex-directio
   background-size: 24px 24px;
   background-position: 0 0, 12px 12px;
 }
-.compare-view.mode-side .cmp-cell { border-radius: var(--r-sm); }
-.compare-view.mode-slider .cmp-cell { position: absolute; inset: 0; }
 .cmp-label {
   position: absolute; top: 8px; left: 8px; z-index: 6; display: flex; align-items: center; gap: 4px;
   padding: 3px; border-radius: var(--r-sm); background: var(--hud-bg); backdrop-filter: blur(6px);

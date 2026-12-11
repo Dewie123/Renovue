@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { useUI } from './uiStore';
 
 export function PaneBar({ title, pane, left, right }: {
-  title: string; pane: 'plan' | '3d'; left?: ReactNode; right?: ReactNode;
+  /** The view this bar belongs to (gives it a maximise button); none for the compare view. */
+  title: string; pane?: 'plan' | '3d'; left?: ReactNode; right?: ReactNode;
 }) {
   const layout = useUI((s) => s.layout);
   const set = useUI((s) => s.set);
@@ -15,11 +16,11 @@ export function PaneBar({ title, pane, left, right }: {
       <div className="pane-controls">{left}</div>
       <div className="pane-controls right">
         {right}
-        <button
+        {pane && <button
           className="pb-btn icon"
           onClick={() => set({ layout: maximised ? 'split' : pane })}
           title={maximised ? 'Show 2D plan and 3D side by side' : `Maximise the ${title.toLowerCase()}`}
-        >{maximised ? '⧉' : '⤢'}</button>
+        >{maximised ? '⧉' : '⤢'}</button>}
       </div>
     </div>
   );

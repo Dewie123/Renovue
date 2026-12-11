@@ -571,6 +571,20 @@ export function movedTo(
 /** Is a built-in hung above head height (drawn dashed in plan)? */
 export const isOverhead = (b: BuiltIn) => b.elevation >= 1200;
 
+/** Short label written on a built-in in plans ('' for items whose symbol says enough). */
+export function planLabel(b: BuiltIn): string {
+  const map: Partial<Record<BuiltIn['kind'], string>> = {
+    'kitchen-wall': '', 'cooker-hood': '', aircon: 'FCU', 'water-heater': 'WH', 'mirror-cabinet': '', mirror: '', vanity: 'VANITY', basin: '',
+    bathtub: 'BATH', 'towel-rail': '', 'floor-trap': '',
+    'kitchen-tall': 'TALL', fridge: 'FRIDGE', wardrobe: 'WARDROBE', 'walk-in': 'OPEN WARDROBE', 'tv-console': 'TV CONSOLE',
+    'shoe-cabinet': 'SHOE CAB', desk: 'DESK', 'platform-bed': 'PLATFORM BED', 'bay-seat': 'BAY SEAT', shelving: 'SHELVES',
+    'drawer-unit': 'DRAWERS', washer: 'WM',
+  };
+  if (b.kind === 'custom') return (b.name || 'Custom').toUpperCase();
+  return map[b.kind] ?? (b.kind === 'kitchen-base' || b.kind === 'wc' || b.kind === 'shower' ? '' : catalogueEntry(b.kind).label.toUpperCase());
+}
+
+
 /** Sum of carpentry run lengths and counts, for the schedule. */
 export function builtinSchedule(project: Project) {
   const rows = new Map<string, { label: string; count: number; lengthMm: number }>();

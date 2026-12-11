@@ -2,7 +2,7 @@ import { isProjectFile, newProject, openDroppedFile, openProject, saveProject } 
 import { DialogHost } from './Dialog';
 import { ToastHost } from './Toast';
 import { switchToPreset } from './PresetsTab';
-import { stopCompare } from './CompareView';
+import { CompareView, stopCompare } from './CompareView';
 import { initAppInfo } from './updates';
 import { MATERIAL_MIME } from './dropTarget';
 import { useEffect } from 'react';
@@ -135,6 +135,7 @@ export function App() {
               <Viewport3D />
             </div>
           )}
+          {comparing && <CompareView />}
         </div>
         {historyOpen ? <HistoryPanel /> : !comparing && <Inspector />}
       </div>

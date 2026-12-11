@@ -44,10 +44,11 @@ interface UIState {
   /** Presets: also move the 3D camera to the preset's saved camera when switching. */
   presetCamera: boolean;
   /**
-   * Compare view in the 3D pane: the options shown together ('current' = the design as it is now,
-   * otherwise preset ids), side by side or as a before/after slider. Null when not comparing.
+   * Compare view, over the plan and 3D panes: the options shown together ('current' = the design as
+   * it is now, otherwise preset ids), side by side or split by a slider, each as its plan, its 3D view
+   * or both. Null when not comparing.
    */
-  compare: { ids: string[]; mode: 'side' | 'slider'; layoutBefore: 'split' | 'plan' | '3d' } | null;
+  compare: { ids: string[]; mode: 'side' | 'slider'; show: 'both' | '3d' | 'plan' } | null;
   /** Colour theme of the whole app (persisted outside the project). */
   theme: Theme;
   setTheme: (t: Theme) => void;
