@@ -170,8 +170,7 @@ export function serializeProject(p: Project): string {
   return JSON.stringify(p, null, 1);
 }
 
-/** Resolve which material a surface uses in the active scheme (undefined = context default). */
+/** Resolve which material a surface uses (undefined = context default). */
 export function surfaceMaterialId(p: Project, key: string): string | undefined {
-  const scheme = p.schemes.find((s) => s.id === p.activeSchemeId) ?? p.schemes[0];
-  return scheme.surfaces[key];
+  return p.surfaces[key];
 }

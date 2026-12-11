@@ -14,6 +14,7 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { Project } from './types';
 import { planSvg } from '../export/planSvg';
 import { compact, type HistoryFile, type TimelineEntry } from './history';
+import { activeSchemeIndex, hasSchemes, upgradeHistoryPatches } from './legacy';
 
 export const RENO_FORMAT = 'renovue';
 /** The format tag written before the app was renamed from 3Drenoview; still accepted on open. */
@@ -146,17 +147,19 @@ export function loadProjectBytes(bytes: Uint8Array): { project: Project; manifes
     return `data:${mime};base64,${bytesToB64(data)}`;
   };
   const raw = mapStrings(JSON.parse(strFromU8(files['project.json'])), fromAsset);
-  return { project: Project.parse(migrate(raw)), manifest, history: readHistory(files, fromAsset) };
+  return { project: Project.parse(migrate(raw)), manifest, history: readHistory(files, fromAsset, hasSchemes(raw) ? activeSchemeIndex(raw) : null) };
 }
 
 /**
  * Bring an older project schema up to date, one step per version, so every file ever saved keeps
- * opening. Schema 2 is current. A file saved with a newer schema is refused with a clear message
+ * opening. Schema 3 is current. A file saved with a newer schema is refused with a clear message
  * (rather than a parse error), which is what an older app shows for a file made by a newer one.
  *   1 → 2: built-in templates and new built-in kinds were added; nothing to convert (the Project
  *   schema reads 1 and writes 2).
+ *   2 → 3: schemes removed. Done by the Project schema itself (model/legacy.ts upgradeSchemes), so
+ *   recovery copies and stored presets are upgraded too; version history is rewritten in readHistory.
  */
-export const PROJECT_SCHEMA = 2;
+export const PROJECT_SCHEMA = 3;
 export function migrate(raw: unknown): unknown {
   const v = (raw as { schema?: number })?.schema ?? 1;
   if (v > PROJECT_SCHEMA) throw new RenoFileError('This project was saved by a newer version of Renovue. Update the app to open it.');
@@ -166,13 +169,19 @@ export function migrate(raw: unknown): unknown {
 /**
  * The version history in a .reno file, if it belongs to the project saved with it (same content
  * hash). History that does not match, or cannot be read, is dropped: the project always opens.
+ * `schemeIndex`: the file is from before schemes were removed (schema 2 or older); its steps are
+ * rewritten to the upgraded project (see upgradeHistoryPatches).
  */
-function readHistory(files: Record<string, Uint8Array>, fromAsset: (s: string) => string): PackHistory | null {
+function readHistory(files: Record<string, Uint8Array>, fromAsset: (s: string) => string, schemeIndex: number | null): PackHistory | null {
   if (!files['history.json']) return null;
   try {
     const h = JSON.parse(strFromU8(files['history.json'])) as HistoryFile;
     if (h.version !== 1 || !Array.isArray(h.entries) || h.stateHash !== hash64(files['project.json'])) return null;
-    return { entries: mapStrings(h.entries, fromAsset) as TimelineEntry[], names: h.names ?? {} };
+    let entries = mapStrings(h.entries, fromAsset) as TimelineEntry[];
+    if (schemeIndex !== null) {
+      entries = entries.map((e) => ({ ...e, redo: upgradeHistoryPatches(e.redo, schemeIndex), undo: upgradeHistoryPatches(e.undo, schemeIndex) }));
+    }
+    return { entries, names: h.names ?? {} };
   } catch {
     return null;
   }

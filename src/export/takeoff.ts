@@ -1,11 +1,11 @@
-// Quantity takeoff and cost estimate for the active material scheme. Pure functions only.
+// Quantity takeoff and cost estimate for the current design. Pure functions only.
 //
 // What is measured:
 //  - Wall faces: along-wall face length (from the mitred leftRange/rightRange) x visible height,
 //    minus every opening on that wall (clipped to the face). Visible height is the wall height,
 //    capped at the room's ceiling height when the face is inside a room (false ceilings).
 //    Faces with no room on that side (the outside of the shell) are only counted when the
-//    scheme assigns them a material explicitly; otherwise they are reported as excluded.
+//    design assigns them a material explicitly; otherwise they are reported as excluded.
 //  - Floors and ceilings: the room's finished inner polygon area.
 //  - Skirting: the room's inner perimeter minus the widths of doors and openings on its walls.
 //
@@ -28,7 +28,7 @@ export const WASTE_COMPLEX = 0.15;
 
 export const TAKEOFF_ASSUMPTIONS = [
   `Wall areas are net of doors, windows and openings; height is the wall height, capped at the room's ceiling height.`,
-  `Outside faces of the shell (no room on that side) are excluded unless the scheme assigns them a material.`,
+  `Outside faces of the shell (no room on that side) are excluded unless the design assigns them a material.`,
   `Paint: ${PAINT_COATS} coats at ${PAINT_COVERAGE_M2_PER_L} m² per litre per coat, rounded up to whole litres. Allow extra for primer/sealer on new plaster or skim coat.`,
   `Tiles and planks: ${WASTE_STANDARD * 100}% cutting waste for stack and bond layouts, ${WASTE_COMPLEX * 100}% for herringbone, chevron and basketweave; counts rounded up per material.`,
   `Skirting length is the room's inner perimeter minus door and opening widths.`,
@@ -49,7 +49,7 @@ export interface TakeoffSurface {
   grossM2?: number;
   /** For walls: total opening area deducted, m². */
   openingsM2?: number;
-  /** True when the scheme assigns the material; false when it is the default finish. */
+  /** True when the design assigns the material; false when it is the default finish. */
   assigned: boolean;
 }
 
@@ -99,7 +99,8 @@ export interface ExcludedFace {
 }
 
 export interface Takeoff {
-  schemeName: string;
+  /** The preset the design was last loaded from or saved to, or "Current design". */
+  designName: string;
   rows: TakeoffRow[];
   skirting: { rooms: SkirtingRoom[]; totalM: number };
   excluded: ExcludedFace[];
@@ -149,7 +150,6 @@ function isUnitMaterial(m: Material): boolean {
 
 export function computeTakeoff(project: Project, levelIds?: string[]): Takeoff {
   const levels = levelIds ?? project.levels.map((l) => l.id);
-  const scheme = project.schemes.find((s) => s.id === project.activeSchemeId) ?? project.schemes[0];
   const surfaces: { materialId: string; s: TakeoffSurface }[] = [];
   const excluded: ExcludedFace[] = [];
   const skirting: SkirtingRoom[] = [];
@@ -258,7 +258,7 @@ export function computeTakeoff(project: Project, levelIds?: string[]): Takeoff {
 
   const totalM = round(skirting.reduce((a, r) => a + r.lengthM, 0), 3);
   return {
-    schemeName: scheme.name,
+    designName: project.presets.find((x) => x.id === project.activePresetId)?.name ?? 'Current design',
     rows,
     skirting: { rooms: skirting, totalM },
     excluded,
@@ -307,7 +307,7 @@ export const UNIT_LABEL: Record<NonNullable<Material['priceUnit']>, string> = { 
 
 export function takeoffCsv(t: Takeoff): (string | number | undefined)[][] {
   const rows: (string | number | undefined)[][] = [
-    ['Scheme', t.schemeName],
+    ['Design', t.designName],
     [],
     ['Material', 'Category', 'Supplier', 'Code', 'Wall m²', 'Floor m²', 'Ceiling m²', 'Total net m²', 'Paint L', 'Piece size mm', 'Waste %', 'Pieces', 'Order m²', 'Price S$', 'Per', 'Cost qty', 'Cost S$', 'Note', 'Surfaces'],
   ];
@@ -323,7 +323,7 @@ export function takeoffCsv(t: Takeoff): (string | number | undefined)[][] {
   rows.push([], ['Skirting', 'Perimeter m', 'Less doors/openings m', 'Length m']);
   for (const s of t.skirting.rooms) rows.push([s.roomName, s.perimeterM.toFixed(2), s.deductM.toFixed(2), s.lengthM.toFixed(2)]);
   rows.push(['Total', '', '', t.skirting.totalM.toFixed(2)]);
-  rows.push([], ['Surface detail'], ['Material', 'Surface key', 'Surface', 'Room', 'Gross m²', 'Openings m²', 'Net m²', 'Assigned in scheme']);
+  rows.push([], ['Surface detail'], ['Material', 'Surface key', 'Surface', 'Room', 'Gross m²', 'Openings m²', 'Net m²', 'Assigned in design']);
   for (const r of t.rows) {
     for (const s of r.surfaces) {
       rows.push([r.name, s.key, s.label, s.roomName, s.grossM2?.toFixed(2), s.openingsM2?.toFixed(2), s.areaM2.toFixed(2), s.assigned ? 'yes' : 'default']);

@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
-import { newId, surfaceMaterialId, useProject } from '../model/store';
-import type { Material, MaterialCategory } from '../model/types';
+import { surfaceMaterialId, useProject } from '../model/store';
+import type { Material, MaterialCategory, Project } from '../model/types';
 import { FLOOR_TYPES } from '../model/presets';
 import { assignMaterial } from '../model/commands';
+import { analyseLevel } from '../export/common';
 import { useUI } from './uiStore';
 import { MaterialTile } from './MaterialTile';
-import { getViewport } from './Viewport3D';
 import { MaterialStudio } from './MaterialStudio';
-import { ToolColumn } from './ToolColumn';
+import { StepMark, ToolColumn } from './ToolColumn';
 import { PresetsTab } from './PresetsTab';
 import { CarpentryTab } from './CarpentryPanel';
 
@@ -16,15 +16,18 @@ const CATEGORY_LABELS: Record<MaterialCategory, string> = {
   wallpaper: 'Wallpaper', fabric: 'Fabric', metal: 'Metal', glass: 'Glass', concrete: 'Cement / concrete', plastic: 'Ceramic / other', other: 'Other',
 };
 
-type PanelId = 'materials' | 'carpentry' | 'schemes' | 'lighting' | 'presets';
+type PanelId = 'carpentry' | 'lighting' | 'materials' | 'presets';
 
-/** Rail entries: one icon per panel (24×24 stroke icons, currentColor). */
-const PANELS: { id: PanelId; label: string; title: string; icon: string }[] = [
-  { id: 'materials', label: 'Materials', title: 'Materials & finishes', icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
-  { id: 'carpentry', label: 'Carpentry', title: 'Carpentry & built-ins', icon: 'M4 3h16v18H4zM4 12h16M12 3v9M10 7.5h.01M14 7.5h.01M10 16.5h4M7 21v1M17 21v1' },
-  { id: 'schemes', label: 'Schemes', title: 'Design schemes', icon: 'M12 3a9 9 0 1 0 0 18c1.2 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.3-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10zM7.5 12.5h.01M9.5 8h.01M14.5 8h.01M16.5 12h.01' },
-  { id: 'lighting', label: 'Lighting', title: 'Lighting & exposure', icon: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z' },
-  { id: 'presets', label: 'Presets', title: 'Design presets: save and compare options', icon: 'M12 3 3 7.5l9 4.5 9-4.5L12 3zM3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5' },
+/**
+ * Rail entries in the order a renovation is designed: the plan (Plan tools, above these), then
+ * carpentry, lighting and finishes, then presets to keep and compare options. `step` is that
+ * order; `done` says whether the project has anything for that step yet, shown as a tick.
+ */
+const PANELS: { id: PanelId; step: number; label: string; title: string; icon: string; done: (p: Project) => boolean }[] = [
+  { id: 'carpentry', step: 2, label: 'Carpentry', title: 'Carpentry & built-ins', icon: 'M4 3h16v18H4zM4 12h16M12 3v9M10 7.5h.01M14 7.5h.01M10 16.5h4M7 21v1M17 21v1', done: (p) => Object.keys(p.builtins ?? {}).length > 0 },
+  { id: 'lighting', step: 3, label: 'Lighting', title: 'Lighting: light fittings', icon: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z', done: (p) => Object.keys(p.lights).length > 0 },
+  { id: 'materials', step: 4, label: 'Materials', title: 'Materials & finishes', icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', done: (p) => Object.values(p.surfaces).some(Boolean) },
+  { id: 'presets', step: 5, label: 'Presets', title: 'Design presets: save and compare options', icon: 'M12 3 3 7.5l9 4.5 9-4.5L12 3zM3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5', done: (p) => p.presets.length > 0 },
 ];
 
 function Icon({ d }: { d: string }) {
@@ -41,6 +44,7 @@ function Icon({ d }: { d: string }) {
  */
 export function SidePanel() {
   const ui = useUI();
+  const project = useProject((s) => s.project);
   const openId = (ui.leftPanel === 'none' || ui.leftPanel === 'library' ? null : ui.leftPanel) as PanelId | null;
   const open = PANELS.find((p) => p.id === openId);
   return (
@@ -51,9 +55,10 @@ export function SidePanel() {
           <button
             key={p.id} className={`rail-btn${openId === p.id ? ' active' : ''}`}
             onClick={() => ui.set({ leftPanel: openId === p.id ? 'none' : p.id })}
-            title={openId === p.id ? `Hide ${p.label.toLowerCase()}` : p.title}
+            title={openId === p.id ? `Hide ${p.label.toLowerCase()}` : `Step ${p.step}: ${p.title}`}
             aria-pressed={openId === p.id}
           >
+            <StepMark step={p.step} done={p.done(project)} />
             <Icon d={p.icon} />
             <span>{p.label}</span>
           </button>
@@ -66,10 +71,9 @@ export function SidePanel() {
             <button className="icon-btn" onClick={() => ui.set({ leftPanel: 'none' })} title="Hide panel">‹</button>
           </header>
           <div className="panel-body">
-            {openId === 'materials' && <MaterialsTab />}
             {openId === 'carpentry' && <CarpentryTab />}
-            {openId === 'schemes' && <SchemesTab />}
             {openId === 'lighting' && <LightingTab />}
+            {openId === 'materials' && <MaterialsTab />}
             {openId === 'presets' && <PresetsTab />}
           </div>
         </section>
@@ -121,6 +125,7 @@ function MaterialsTab() {
           <button className="primary" onClick={() => setStudio('new')} title="Create a material from a photo of the real product">+ Photo</button>
         </div>
       </div>
+      {!searching && <WholeHomePaint />}
       {groups.map((g) => g.items.length ? (
         <details key={g.label} className="mat-group" open={searching || !collapsed.has(g.label)}>
           <summary
@@ -158,137 +163,116 @@ export function describeKey(key: string, project = useProject.getState().project
   return key;
 }
 
-function SchemesTab() {
-  const { project, update } = useProject();
-  return (
-    <div>
-      <div className="hint">A scheme is a complete set of finishes. Switch between schemes to compare options on the same home.</div>
-      {project.schemes.map((s) => (
-        <div key={s.id} className={`list-item ${s.id === project.activeSchemeId ? 'active' : ''}`}>
-          <input
-            value={s.name}
-            onChange={(e) => update('Rename scheme', (d) => void (d.schemes.find((x) => x.id === s.id)!.name = e.target.value), `scheme-name-${s.id}`)}
-          />
-          <button onClick={() => update('Switch scheme', (d) => void (d.activeSchemeId = s.id))} disabled={s.id === project.activeSchemeId}>
-            {s.id === project.activeSchemeId ? 'Active' : 'Show'}
-          </button>
-          <button
-            onClick={() => update('Duplicate scheme', (d) => {
-              const id = newId('scheme');
-              d.schemes.push({ id, name: `${s.name} copy`, surfaces: { ...s.surfaces } });
-              d.activeSchemeId = id;
-            })}
-          >Duplicate</button>
-          {project.schemes.length > 1 && (
-            <button onClick={() => update('Delete scheme', (d) => {
-              d.schemes = d.schemes.filter((x) => x.id !== s.id);
-              if (d.activeSchemeId === s.id) d.activeSchemeId = d.schemes[0].id;
-            })}>✕</button>
-          )}
-        </div>
-      ))}
-      <PaletteTool />
-    </div>
-  );
-}
-
-/** Apply one paint to every wall face of the home (or a room) in one click. */
-function PaletteTool() {
+/**
+ * Whole-home paint, in the Materials panel: one paint on every painted wall face, one on every
+ * ceiling. Tiled or panelled walls keep their finish. Folded away until wanted.
+ */
+function WholeHomePaint() {
   const { project, update } = useProject();
   const paints = Object.values(project.materials).filter((m) => m.category === 'paint');
   const [paint, setPaint] = useState(paints[0]?.id ?? '');
   const [ceil, setCeil] = useState('paint-ceiling');
   const apply = () => {
-    update('Apply palette', (d) => {
-      const s = d.schemes.find((x) => x.id === d.activeSchemeId)!;
+    update('Paint the whole home', (d) => {
       for (const w of Object.values(d.walls)) {
         for (const side of ['L', 'R']) {
           const key = `wall:${w.id}:${side}`;
-          const cur = s.surfaces[key];
+          const cur = d.surfaces[key];
           const curMat = cur ? d.materials[cur] : undefined;
-          if (!curMat || curMat.category === 'paint') s.surfaces[key] = paint;
+          if (!curMat || curMat.category === 'paint') d.surfaces[key] = paint;
         }
       }
-      for (const r of Object.values(d.rooms)) s.surfaces[`room:${r.id}:ceiling`] = ceil;
+      for (const r of Object.values(d.rooms)) d.surfaces[`room:${r.id}:ceiling`] = ceil;
     });
   };
   return (
-    <div className="section">
-      <div className="section-title">Whole-home paint</div>
-      <label>Walls <select value={paint} onChange={(e) => setPaint(e.target.value)}>{paints.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-      <label>Ceilings <select value={ceil} onChange={(e) => setCeil(e.target.value)}>{paints.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-      <button onClick={apply}>Apply to all painted walls</button>
-      <div className="hint">Tiled or panelled walls keep their finish.</div>
-    </div>
+    <details className="mat-group whole-paint">
+      <summary><span>Paint the whole home</span></summary>
+      <div className="section">
+        <label>Walls <select value={paint} onChange={(e) => setPaint(e.target.value)}>{paints.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label>Ceilings <select value={ceil} onChange={(e) => setCeil(e.target.value)}>{paints.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <button onClick={apply}>Apply to all painted walls and ceilings</button>
+        <div className="hint">Tiled or panelled walls keep their finish.</div>
+      </div>
+    </details>
   );
 }
 
+const LIGHT_KINDS: { v: string; label: string }[] = [
+  { v: 'downlight', label: 'Downlight' }, { v: 'spot', label: 'Spotlight' }, { v: 'track', label: 'Track spot' },
+  { v: 'pendant', label: 'Pendant' }, { v: 'ceiling', label: 'Ceiling light' }, { v: 'wall', label: 'Wall light' }, { v: 'lamp', label: 'Lamp' },
+];
+
+/**
+ * Lighting: the light fittings, a design decision like a tile or a cabinet. How the 3D picture
+ * is exposed (brightness, colour style, white balance) is a camera setting and lives on the 3D
+ * view's Camera button instead.
+ */
 function LightingTab() {
   const { project, update } = useProject();
   const ui = useUI();
-  const env = project.environment;
   const lights = Object.values(project.lights).filter((l) => l.levelId === ui.levelId);
   const total = lights.reduce((s, l) => s + (l.on ? l.lumens * l.dimmer : 0), 0);
+
+  // Fittings grouped by the room they are in, with the light output per m² as a brightness guide.
+  const groups = useMemo(() => {
+    let lp: ReturnType<typeof analyseLevel> | null = null;
+    try { lp = analyseLevel(project, ui.levelId); } catch { /* a half-drawn plan: list ungrouped */ }
+    const by = new Map<string, { name: string; area: number; items: typeof lights }>();
+    for (const l of lights) {
+      const r = lp?.roomAt(l.position);
+      const key = r?.id ?? '';
+      if (!by.has(key)) {
+        const area = r ? lp!.rooms.find((x) => x.room.id === r.id)?.outline.areaM2 ?? 0 : 0;
+        by.set(key, { name: r?.name ?? 'Not in a room', area, items: [] });
+      }
+      by.get(key)!.items.push(l);
+    }
+    return [...by.entries()].sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : 0)).map(([, g]) => g);
+  }, [project, ui.levelId, lights]);
+
   return (
-    <div>
-      <div className="section">
-        <div className="section-title">Exposure</div>
-        <label>
-          <input type="radio" checked={env.exposureMode === 'auto'} onChange={() => update('Exposure', (d) => void (d.environment.exposureMode = 'auto'))} /> Eye adaptation (auto)
-        </label>
-        <label>
-          <input type="radio" checked={env.exposureMode === 'manual'} onChange={() => update('Exposure', (d) => {
-            d.environment.exposureMode = 'manual';
-            d.environment.ev100 = getViewport()?.stats.ev100 ?? d.environment.ev100;
-          })} /> Locked (compare schemes fairly)
-        </label>
-        {env.exposureMode === 'manual' && (
-          <label>EV {env.ev100.toFixed(1)}
-            <input type="range" min={0} max={14} step={0.1} value={env.ev100} onChange={(e) => update('Exposure', (d) => void (d.environment.ev100 = Number(e.target.value)), 'ev')} />
-          </label>
-        )}
-        <label>Tone mapping
-          <select value={env.toneMapping} onChange={(e) => update('Tone mapping', (d) => void (d.environment.toneMapping = e.target.value as typeof env.toneMapping))}>
-            <option value="neutral">Neutral (true colours)</option>
-            <option value="agx">AgX (bright windows)</option>
-            <option value="aces">ACES (filmic)</option>
-          </select>
-        </label>
-        <label>White balance
-          <select value={env.whiteBalance === 'auto' ? 'auto' : 'manual'} onChange={(e) => update('White balance', (d) => void (d.environment.whiteBalance = e.target.value === 'auto' ? 'auto' : 6500))}>
-            <option value="auto">Eye (adapts to the lights)</option>
-            <option value="manual">Camera (fixed white point)</option>
-          </select>
-        </label>
-        {env.whiteBalance !== 'auto' && (
-          <label>Camera white {env.whiteBalance} K
-            <input type="range" min={2700} max={7500} step={100} value={env.whiteBalance} onChange={(e) => update('White balance', (d) => void (d.environment.whiteBalance = Number(e.target.value)), 'wb')} />
-          </label>
-        )}
-        <label>Real-time bounce light {Math.round(env.realtimeBounce * 100)}%
-          <input type="range" min={0} max={1} step={0.05} value={env.realtimeBounce} onChange={(e) => update('Bounce', (d) => void (d.environment.realtimeBounce = Number(e.target.value)), 'bounce')} />
-        </label>
+    <div className="lighting-panel">
+      <div className="hint">
+        Choose a fitting and click Place, then click in the plan (shortcut L). To change how bright the 3D picture looks, use Camera in the 3D view.
+      </div>
+      <div className="row">
+        <select value={ui.lightKind} onChange={(e) => ui.set({ lightKind: e.target.value as typeof ui.lightKind })} aria-label="Fitting to place">
+          {LIGHT_KINDS.map((k) => <option key={k.v} value={k.v}>{k.label}</option>)}
+        </select>
+        <button className="primary" onClick={() => ui.setTool('light')}>Place</button>
       </div>
       <div className="section">
-        <div className="section-title">Fixtures ({lights.length}) · {Math.round(total).toLocaleString()} lm on</div>
-        <div className="row">
-          <select value={ui.lightKind} onChange={(e) => ui.set({ lightKind: e.target.value as typeof ui.lightKind })}>
-            <option value="downlight">Downlight</option><option value="spot">Spotlight</option><option value="track">Track spot</option>
-            <option value="pendant">Pendant</option><option value="ceiling">Ceiling light</option><option value="wall">Wall light</option>
-            <option value="lamp">Lamp</option>
-          </select>
-          <button onClick={() => ui.setTool('light')}>Place</button>
+        <div className="section-title">
+          {lights.length} fitting{lights.length === 1 ? '' : 's'} · {Math.round(total).toLocaleString()} lm on
         </div>
-        <button onClick={() => update('All lights on', (d) => Object.values(d.lights).forEach((l) => (l.on = true)))}>All on</button>
-        <button onClick={() => update('All lights off', (d) => Object.values(d.lights).forEach((l) => (l.on = false)))}>All off</button>
-        {lights.map((l) => (
-          <div key={l.id} className={`list-item ${ui.selection?.id === l.id ? 'active' : ''}`} onClick={() => ui.select({ type: 'light', id: l.id })}>
-            <input type="checkbox" checked={l.on} onClick={(e) => e.stopPropagation()} onChange={(e) => update('Toggle light', (d) => void (d.lights[l.id].on = e.target.checked))} />
-            <span>{l.name || l.kind} · {l.lumens} lm · {l.cct} K</span>
+        {lights.length > 0 && (
+          <div className="row">
+            <button onClick={() => update('All lights on', (d) => Object.values(d.lights).forEach((l) => (l.on = true)))}>All on</button>
+            <button onClick={() => update('All lights off', (d) => Object.values(d.lights).forEach((l) => (l.on = false)))}>All off</button>
           </div>
-        ))}
+        )}
+        {lights.length === 0 && <div className="hint">No fittings on this level yet.</div>}
       </div>
+      {groups.map((g) => {
+        const on = g.items.reduce((s, l) => s + (l.on ? l.lumens * l.dimmer : 0), 0);
+        return (
+          <div key={g.name} className="section light-room">
+            <div className="section-title">
+              <span>{g.name}</span>
+              <span className="count" title="Light output on, per square metre of floor. Living rooms usually want about 150–300, bedrooms 100–200, kitchens and bathrooms 300 or more.">
+                {g.area > 0 ? `${Math.round(on / g.area)} lm/m²` : `${Math.round(on)} lm`}
+              </span>
+            </div>
+            {g.items.map((l) => (
+              <div key={l.id} className={`list-item ${ui.selection?.id === l.id ? 'active' : ''}`} onClick={() => ui.select({ type: 'light', id: l.id })}>
+                <input type="checkbox" checked={l.on} onClick={(e) => e.stopPropagation()} onChange={(e) => update('Toggle light', (d) => void (d.lights[l.id].on = e.target.checked))} />
+                <span>{l.name || LIGHT_KINDS.find((k) => k.v === l.kind)?.label || l.kind} · {l.lumens} lm · {l.cct} K</span>
+              </div>
+            ))}
+          </div>
+        );
+      })}
     </div>
   );
 }
-

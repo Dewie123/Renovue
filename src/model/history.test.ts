@@ -81,7 +81,7 @@ describe('version history', () => {
     st().load(sampleProject());
     const wall = Object.keys(st().project.walls)[0];
     st().update('Move wall', (d) => void (d.walls[wall].thickness += 10));
-    st().update('Paint', (d) => void (d.schemes[0].surfaces[`wall:${wall}:L`] = 'paint-sage'));
+    st().update('Paint', (d) => void (d.surfaces[`wall:${wall}:L`] = 'paint-sage'));
     const c = changesOf(st().timeline);
     expect([...c.walls]).toEqual([wall]);
     expect([...c.surfaces]).toEqual([`wall:${wall}:L`]);

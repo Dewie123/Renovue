@@ -1,6 +1,7 @@
 // Photoshop-style tool column: one icon per drawing tool, grouped, with the shortcut in the tooltip.
 // Lives at the top of the left rail and only shows while the 2D plan is open (tools act in the plan).
 import { useUI, type Tool } from './uiStore';
+import { useProject } from '../model/store';
 
 export const TOOLS: { id: Tool; label: string; key: string; group: number; icon: string }[] = [
   { id: 'select', label: 'Select / move', key: 'V', group: 0, icon: 'M6 3l12 9-5.5 1.2L16 20l-2.6 1.2-3-6.6L6 18z' },
@@ -16,6 +17,11 @@ export const TOOLS: { id: Tool; label: string; key: string; group: number; icon:
   { id: 'measure', label: 'Measure', key: 'M', group: 5, icon: 'M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2' },
 ];
 
+/** The small step number on a rail button; a tick once the project has something for that step. */
+export function StepMark({ step, done }: { step: number; done: boolean }) {
+  return <span className={`step-mark${done ? ' done' : ''}`} aria-hidden>{done ? '✓' : step}</span>;
+}
+
 const PENCIL = 'M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5zM13.5 7l3 3M4 20h5';
 
 function ToolIcon({ d, size = 20 }: { d: string; size?: number }) {
@@ -27,7 +33,7 @@ function ToolIcon({ d, size = 20 }: { d: string; size?: number }) {
 }
 
 /**
- * The Draw button: a pencil with a chevron. Clicking it drops the drawing tools down beneath it
+ * The Plan button (step 1 of the rail): a pencil with a chevron. Clicking it drops the drawing tools down beneath it
  * (and folds them away again). While folded, a small icon of the active tool sits on its corner,
  * so you can see which tool is in use; the shortcut keys work either way.
  */
@@ -37,16 +43,18 @@ export function ToolColumn() {
   const set = useUI((s) => s.set);
   const setTool = useUI((s) => s.setTool);
   const active = TOOLS.find((t) => t.id === tool);
+  const drawn = useProject((s) => Object.keys(s.project.walls).length > 0);
   return (
     <div className={`tool-col draw-group${open ? ' open' : ''}`} role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
       <button
         className={`rail-btn draw-btn${open ? ' open' : ''}${!open && tool !== 'select' ? ' busy' : ''}`}
         onClick={() => set({ drawOpen: !open })}
         aria-expanded={open}
-        title={open ? 'Hide drawing tools' : `Drawing tools${active && tool !== 'select' ? ` (current: ${active.label})` : ''}`}
+        title={open ? 'Hide plan tools' : `Step 1: Plan tools: walls, rooms, doors, windows, lights, points${active && tool !== 'select' ? ` (current: ${active.label})` : ''}`}
       >
+        <StepMark step={1} done={drawn} />
         <ToolIcon d={PENCIL} />
-        <span>Draw <i className="chev">{open ? '▴' : '▾'}</i></span>
+        <span>Plan <i className="chev">{open ? '▴' : '▾'}</i></span>
         {!open && active && tool !== 'select' && <span className="draw-current"><ToolIcon d={active.icon} size={11} /></span>}
       </button>
       {open && (

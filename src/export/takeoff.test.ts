@@ -50,7 +50,7 @@ describe('quantity takeoff', () => {
 
   it('includes an outside face once the scheme assigns it', () => {
     const q = sampleProject();
-    q.schemes[0].surfaces['wall:w-top-l:R'] = 'paint-greige';
+    q.surfaces['wall:w-top-l:R'] = 'paint-greige';
     const greige = computeTakeoff(q).rows.find((r) => r.materialId === 'paint-greige')!;
     expect(greige.surfaces.map((s) => s.key)).toEqual(['wall:w-top-l:R']);
   });

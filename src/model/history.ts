@@ -151,8 +151,8 @@ export interface ChangeSet {
 const COLLECTIONS = ['walls', 'openings', 'rooms', 'builtins', 'lights', 'electrical', 'features', 'treatments', 'ceilings'] as const;
 type Collection = (typeof COLLECTIONS)[number];
 const OTHER_LABEL: Record<string, string> = {
-  materials: 'materials', presets: 'presets', environment: 'lighting & exposure', schemes: 'schemes', views: 'views',
-  name: 'project name', levels: 'levels', underlay: 'plan underlay', objects: 'objects', builtinTemplates: 'My carpentry', activeSchemeId: 'active scheme',
+  materials: 'materials', presets: 'presets', environment: 'camera settings', views: 'views',
+  name: 'project name', levels: 'levels', underlay: 'plan underlay', objects: 'objects', builtinTemplates: 'My carpentry',
 };
 
 export function emptyChangeSet(): ChangeSet {
@@ -167,15 +167,14 @@ export function changesOf(steps: TimelineEntry[]): ChangeSet {
   const c = emptyChangeSet();
   for (const s of steps) {
     for (const p of s.redo) {
-      const [head, id, third, fourth] = p.path.map(String);
+      const [head, id] = p.path.map(String);
       if ((COLLECTIONS as readonly string[]).includes(head)) {
         if (id === undefined) { c.everything = true; continue; }
         c[head as Collection].add(id);
         if (p.op === 'remove' && p.path.length === 2) c.removed.set(head, (c.removed.get(head) ?? 0) + 1);
-      } else if (head === 'schemes') {
-        if (third === 'surfaces' && fourth !== undefined) c.surfaces.add(fourth);
-        else if (third === 'surfaces' || id === undefined) c.everything = true;
-        else c.other.add('schemes');
+      } else if (head === 'surfaces') {
+        if (id !== undefined) c.surfaces.add(id);
+        else c.everything = true;
       } else if (head) {
         c.other.add(OTHER_LABEL[head] ?? head);
       }

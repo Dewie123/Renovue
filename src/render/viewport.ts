@@ -88,6 +88,9 @@ export class Viewport {
   private changeMatch: ((info: SurfaceInfo) => boolean) | null = null;
   private changeMarks: THREE.Group | null = null;
   private needsRender = true;
+  private ro: ResizeObserver;
+  /** Keyboard walking (W A S D). Off for the follower panes of the compare view. */
+  acceptKeys = true;
   private accurate: AccurateRenderer | null = null;
   private accurateOn = false;
   private accurateQuality: AccurateQuality = 'good';
@@ -149,8 +152,8 @@ export class Viewport {
       this.renderer.setAnimationLoop(() => this.tick());
     });
 
-    const ro = new ResizeObserver(() => this.resize());
-    ro.observe(container);
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(container);
     window.addEventListener('keydown', this.onKey);
     window.addEventListener('keyup', this.onKey);
     this.controls.addEventListener('update', () => (this.needsRender = true));
@@ -161,6 +164,7 @@ export class Viewport {
   }
 
   private onKey = (e: KeyboardEvent) => {
+    if (!this.acceptKeys) { this.keys.clear(); return; }
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
     if (e.type === 'keydown') this.keys.add(e.code);
@@ -331,11 +335,13 @@ export class Viewport {
     return { position: [p.x, p.y, p.z] as [number, number, number], target: [t.x, t.y, t.z] as [number, number, number], fov: this.persp.fov, ortho: this.isOrtho() };
   }
 
-  setCameraState(s: { position: [number, number, number]; target: [number, number, number]; fov: number; ortho: boolean }) {
+  /** Move the camera to a saved state; `smooth` false jumps there (used to keep compare panes in step). */
+  setCameraState(s: { position: [number, number, number]; target: [number, number, number]; fov: number; ortho: boolean }, smooth = true) {
     if (s.ortho !== this.isOrtho()) this.setOrtho(s.ortho);
     this.persp.fov = s.fov;
     this.persp.updateProjectionMatrix();
-    this.controls.setLookAt(...s.position, ...s.target, true);
+    this.controls.setLookAt(...s.position, ...s.target, smooth);
+    if (!smooth) this.needsRender = true;
   }
 
   /** Rebuild the building, lights and environment from the project. */
@@ -668,6 +674,7 @@ export class Viewport {
 
   dispose() {
     this.disposed = true;
+    this.ro.disconnect();
     this.renderer.setAnimationLoop(null);
     window.removeEventListener('keydown', this.onKey);
     window.removeEventListener('keyup', this.onKey);

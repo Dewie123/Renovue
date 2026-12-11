@@ -15,20 +15,20 @@ describe('material library operations', () => {
     const p0 = useProject.getState().project;
     const f = Object.values(p0.features)[0];
     const id = f.materialId;
-    useProject.getState().update('t', (d) => { d.schemes[0].surfaces['wall:x:L'] = id; });
+    useProject.getState().update('t', (d) => { d.surfaces['wall:x:L'] = id; });
     expect(materialUsage(useProject.getState().project, id).length).toBeGreaterThanOrEqual(2);
 
     expect(deleteMaterial(id)).toBe(true);
     const p = useProject.getState().project;
     expect(p.materials[id]).toBeUndefined();
     expect(p.features[f.id].materialId).toBe('');          // bare, not swapped for another material
-    expect(p.schemes[0].surfaces['wall:x:L']).toBe('');
+    expect(p.surfaces['wall:x:L']).toBe('');
     expect(materialUsage(p, id)).toEqual([]);
 
     useProject.getState().undo();
     expect(useProject.getState().project.materials[id]).toBeDefined();
     expect(useProject.getState().project.features[f.id].materialId).toBe(id);
-    expect(useProject.getState().project.schemes[0].surfaces['wall:x:L']).toBe(id);
+    expect(useProject.getState().project.surfaces['wall:x:L']).toBe(id);
   });
 
   it('default finishes can be deleted too, and their default use is reported', () => {

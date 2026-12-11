@@ -24,7 +24,7 @@ export function Num({ label, value, onChange, step = 10, min, max, unit = 'mm' }
 }
 
 /**
- * Material for one surface key, resolved through the active scheme (so schemes can differ).
+ * Material for one surface key, as set in the project.
  * The dropdown lists the library filtered to sensible categories. "Library…" opens the full
  * materials panel (with photo import) targeting the same surface.
  */

@@ -7,7 +7,7 @@ export type Tool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'opening' | 
 export interface Selection {
   type: 'wall' | 'opening' | 'room' | 'light' | 'surface' | 'electrical' | 'object' | 'feature' | 'treatment' | 'builtin';
   id: string;
-  /** For surfaces: the scheme surface key. */
+  /** For surfaces: the surface key. */
   key?: string;
 }
 
@@ -34,15 +34,20 @@ interface UIState {
   builtinKind: string;
   /** A My carpentry template placed by the built-in tool instead of builtinKind (null = catalogue item). */
   builtinTemplate: string | null;
-  leftPanel: 'materials' | 'carpentry' | 'library' | 'schemes' | 'lighting' | 'presets' | 'none';
+  leftPanel: 'materials' | 'carpentry' | 'library' | 'lighting' | 'presets' | 'none';
   /** Version history panel (right side, in place of the properties pane). */
   historyOpen: boolean;
   /** Version history: outline what the previewed version changed. */
   historyHighlight: boolean;
-  /** Whether the Draw button in the left rail has its tool list dropped down. */
+  /** Whether the Plan button in the left rail has its tool list dropped down. */
   drawOpen: boolean;
   /** Presets: also move the 3D camera to the preset's saved camera when switching. */
   presetCamera: boolean;
+  /**
+   * Compare view in the 3D pane: the options shown together ('current' = the design as it is now,
+   * otherwise preset ids), side by side or as a before/after slider. Null when not comparing.
+   */
+  compare: { ids: string[]; mode: 'side' | 'slider'; layoutBefore: 'split' | 'plan' | '3d' } | null;
   /** Colour theme of the whole app (persisted outside the project). */
   theme: Theme;
   setTheme: (t: Theme) => void;
@@ -74,6 +79,7 @@ export const useUI = create<UIState>((set) => ({
   historyOpen: false,
   historyHighlight: true,
   presetCamera: false,
+  compare: null,
   theme: storedTheme(),
   setTheme: (theme) => { applyTheme(theme); set({ theme }); },
   // The Carpentry tool works from its panel: choosing the tool opens it.

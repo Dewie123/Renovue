@@ -2,6 +2,7 @@ import { isProjectFile, newProject, openDroppedFile, openProject, saveProject } 
 import { DialogHost } from './Dialog';
 import { ToastHost } from './Toast';
 import { switchToPreset } from './PresetsTab';
+import { stopCompare } from './CompareView';
 import { initAppInfo } from './updates';
 import { MATERIAL_MIME } from './dropTarget';
 import { useEffect } from 'react';
@@ -19,6 +20,8 @@ import { applyTheme } from './theme';
 
 export function App() {
   const layout = useUI((s) => s.layout);
+  // Comparing options is read-only: the properties pane steps aside to give the views room.
+  const comparing = useUI((s) => !!s.compare);
   const historyOpen = useUI((s) => s.historyOpen);
 
   // While an older version is previewed, edits are paused: say why instead of silently ignoring them.
@@ -100,6 +103,7 @@ export function App() {
         useProject.getState().redo();
       } else if (e.key === 'Escape') {
         if (ui.historyOpen) return; // the history panel handles Esc (leave the preview, then close)
+        if (ui.compare) { stopCompare(); return; }
         ui.setTool('select');
         ui.select(null);
       } else if (!ctrl && ui.navMode !== 'walk') {
@@ -132,7 +136,7 @@ export function App() {
             </div>
           )}
         </div>
-        {historyOpen ? <HistoryPanel /> : <Inspector />}
+        {historyOpen ? <HistoryPanel /> : !comparing && <Inspector />}
       </div>
       <StatusBar />
       <DialogHost />

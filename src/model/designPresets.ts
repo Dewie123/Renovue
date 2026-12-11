@@ -3,8 +3,20 @@
 import { DesignPreset, Project } from './types';
 import { newId, useProject } from './store';
 
-/** Project fields that belong to the file, not to a design. */
-const NOT_DESIGN = ['name', 'presets', 'activePresetId', 'schema', 'units'] as const;
+/**
+ * Project fields that are not part of a design: the file's own fields, and the camera settings
+ * (exposure, tone mapping, white balance), which belong to the view. Switching presets keeps the
+ * camera settings, so options are compared under the same exposure. Presets saved before this
+ * still hold an `environment`; it is ignored.
+ */
+const NOT_DESIGN = ['name', 'presets', 'activePresetId', 'schema', 'units', 'environment'] as const;
+
+/** A stored design without fields that are not part of a design (older presets may have them). */
+function designPart(design: Record<string, unknown>): Record<string, unknown> {
+  const copy = { ...design };
+  for (const k of NOT_DESIGN) delete copy[k];
+  return copy;
+}
 
 /** A deep copy of the design part of a project. */
 export function captureDesign(p: Project): Record<string, unknown> {
@@ -24,8 +36,8 @@ function canon(v: unknown): string {
 export function matchingPreset(p: Project): DesignPreset | undefined {
   const cur = canon(captureDesign(p));
   const active = p.presets.find((x) => x.id === p.activePresetId);
-  if (active && canon(active.design) === cur) return active;
-  return p.presets.find((x) => canon(x.design) === cur);
+  if (active && canon(designPart(active.design)) === cur) return active;
+  return p.presets.find((x) => canon(designPart(x.design)) === cur);
 }
 
 /** True when the design differs from the active preset (or no stored preset holds it). */
@@ -58,13 +70,22 @@ export function updatePreset(id: string, cap: Capture = {}) {
   });
 }
 
+/**
+ * The project as it would be with a preset's design, under the current camera settings. Validated
+ * (and filled with defaults for anything added since it was stored); throws if invalid. Does not
+ * touch the store: the compare view renders presets side by side with this.
+ */
+export function presetProject(p: Project, pr: DesignPreset): Project {
+  return Project.parse({ ...pr.design, environment: p.environment, name: p.name, schema: p.schema, units: p.units, presets: [], activePresetId: undefined });
+}
+
 /** Replace the current design with a preset's. Throws if the stored design is invalid. */
 export function applyPreset(id: string) {
   const p = useProject.getState().project;
   const pr = p.presets.find((x) => x.id === id);
   if (!pr) return;
-  // Validate (and fill defaults for anything added since it was stored) before touching the project.
-  const next = Project.parse({ ...pr.design, name: p.name, schema: p.schema, units: p.units, presets: [], activePresetId: undefined });
+  // Validate before touching the project.
+  const next = presetProject(p, pr);
   useProject.getState().update(`Switch to preset “${pr.name}”`, (d) => {
     const dd = d as unknown as Record<string, unknown>;
     for (const k of Object.keys(dd)) if (!(NOT_DESIGN as readonly string[]).includes(k)) delete dd[k];

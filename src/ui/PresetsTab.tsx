@@ -1,7 +1,8 @@
 // Presets panel: store the current design as a preset, switch between presets to compare
 // options (same camera by default, so A/B comparisons line up), update, rename, reorder, delete.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Camera, Copy, Layers, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Camera, Columns2, Copy, Layers, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { canCompare, startCompare } from './CompareView';
 import { useProject } from '../model/store';
 import type { DesignPreset } from '../model/types';
 import {
@@ -85,8 +86,9 @@ export function PresetsTab() {
   return (
     <div className="presets">
       <p className="hint">
-        Save the design as a preset, then switch between presets to compare options. Everything is stored:
-        finishes, schemes, lighting, built-ins and layout. Presets are saved in the project file.
+        Save the design as a preset, then switch between presets or compare them side by side. A preset
+        stores the layout, finishes, carpentry and light fittings. Camera settings stay the same across
+        presets, so options are compared fairly. Presets are saved in the project file.
       </p>
       {naming === null ? (
         <button className="primary block" onClick={() => setNaming(nextPresetName(project))}>
@@ -99,6 +101,10 @@ export function PresetsTab() {
           <button type="submit" className="primary">Save</button>
         </form>
       )}
+      <button
+        className="block" disabled={!canCompare(project)} onClick={() => startCompare()}
+        title={canCompare(project) ? 'Show the options next to each other in the 3D view, from the same camera' : 'Save at least two presets to compare them'}
+      ><Columns2 size={15} /> Compare side by side</button>
       <label className="check preset-opt">
         <input type="checkbox" checked={presetCamera} onChange={(e) => set({ presetCamera: e.target.checked })} />
         Switch the 3D camera with the preset
@@ -108,7 +114,7 @@ export function PresetsTab() {
         <div className="empty-state">
           <Layers size={28} />
           <div>No presets yet</div>
-          <p className="hint">Try one finish scheme, save it as “Option A”, change things, save “Option B”, then flip between them.</p>
+          <p className="hint">Choose some finishes and save them as “Option A”, change things and save “Option B”, then flip between them or compare them side by side.</p>
         </div>
       ) : (
         <div className="preset-list">

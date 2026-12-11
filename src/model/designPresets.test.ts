@@ -7,10 +7,7 @@ import { loadProjectBytes, packReno } from './renoFile';
 
 const st = () => useProject.getState();
 const floorKey = () => `room:${Object.keys(st().project.rooms)[0]}:floor`;
-const floorOf = () => {
-  const p = st().project;
-  return (p.schemes.find((s) => s.id === p.activeSchemeId) ?? p.schemes[0]).surfaces[floorKey()];
-};
+const floorOf = () => st().project.surfaces[floorKey()];
 
 describe('design presets', () => {
   beforeEach(() => st().load(sampleProject()));

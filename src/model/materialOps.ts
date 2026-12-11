@@ -17,7 +17,7 @@ export const USE_GROUP_LABEL: Record<UseGroup, string> = {
 
 const PART: Record<string, string> = { floor: 'floor', ceiling: 'ceiling', skirting: 'skirting' };
 
-/** A scheme surface key in words: "Bedroom floor", "Wall 4,200 mm · side A". */
+/** A surface key in words: "Bedroom floor", "Wall 4,200 mm · side A". */
 function describeSurface(p: Project, key: string): string {
   const [kind, id, part] = key.split(':');
   if (kind === 'room') return `${p.rooms[id]?.name ?? 'Room'} ${PART[part] ?? part}`;
@@ -52,11 +52,10 @@ const DEFAULT_ROLES: Record<keyof typeof DEFAULT_SURFACES, string> = {
 /** Built-in finish slots whose material is `id` because nothing overrides the catalogue default. */
 function builtinDefaultUses(p: Project, id: string): { bid: string; slot: string; label: string }[] {
   const out: { bid: string; slot: string; label: string }[] = [];
-  const scheme = p.schemes.find((x) => x.id === p.activeSchemeId) ?? p.schemes[0];
   for (const b of Object.values(p.builtins ?? {})) {
     const entry = catalogueEntry(b.kind);
     for (const sd of entry.slots) {
-      if (b.materials[sd.slot] !== undefined || scheme?.surfaces[`builtin:${b.id}:${sd.slot}`] !== undefined) continue;
+      if (b.materials[sd.slot] !== undefined || p.surfaces[`builtin:${b.id}:${sd.slot}`] !== undefined) continue;
       if (slotDefault(b, sd.slot) === id) out.push({ bid: b.id, slot: sd.slot, label: `${b.name || entry.label} · ${sd.label}` });
     }
   }
@@ -66,17 +65,10 @@ function builtinDefaultUses(p: Project, id: string): { bid: string; slot: string
 /** Every place a material is used, explicitly or as a default, described for the user. */
 export function materialUsage(p: Project, id: string): MaterialUse[] {
   const out: MaterialUse[] = [];
-  const active = p.schemes.find((x) => x.id === p.activeSchemeId) ?? p.schemes[0];
-  // The active scheme: each surface by name. Other schemes: a count each.
-  for (const [key, v] of Object.entries(active.surfaces)) {
+  for (const [key, v] of Object.entries(p.surfaces)) {
     if (v !== id) continue;
     const g: UseGroup = key.startsWith('builtin:') ? 'builtins' : /^(feature|treatment|ceiling):/.test(key) ? 'elements' : 'surfaces';
     out.push({ where: describeSurface(p, key), group: g, count: 1 });
-  }
-  for (const s of p.schemes) {
-    if (s === active) continue;
-    const n = Object.values(s.surfaces).filter((v) => v === id).length;
-    if (n) out.push({ where: `${n} surface${n > 1 ? 's' : ''} in scheme “${s.name}”`, group: 'surfaces', count: n });
   }
   for (const r of Object.values(p.rooms)) if (r.skirting?.materialId === id) out.push({ where: `${r.name} skirting`, group: 'surfaces', count: 1 });
   for (const c of Object.values(p.ceilings)) if (c.materialId === id) out.push({ where: `${p.rooms[c.roomId]?.name ?? 'Room'} false ceiling`, group: 'elements', count: 1 });
@@ -102,7 +94,7 @@ export function deleteMaterial(id: string) {
   if (!before.materials[id]) return false;
   const implicit = builtinDefaultUses(before, id);
   useProject.getState().update('Delete material', (d) => {
-    for (const s of d.schemes) for (const [k, v] of Object.entries(s.surfaces)) if (v === id) s.surfaces[k] = '';
+    for (const [k, v] of Object.entries(d.surfaces)) if (v === id) d.surfaces[k] = '';
     for (const r of Object.values(d.rooms)) if (r.skirting?.materialId === id) r.skirting.materialId = '';
     for (const c of Object.values(d.ceilings)) if (c.materialId === id) c.materialId = '';
     for (const f of Object.values(d.features)) {

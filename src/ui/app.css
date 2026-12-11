@@ -465,11 +465,11 @@ input.numfield { font-variant-numeric: tabular-nums; }
 .pane-body { position: relative; flex: 1; min-height: 0; }
 .pane-bar {
   container-type: inline-size; overflow: hidden;
-  display: flex; align-items: center; flex-wrap: nowrap; gap: 4px 8px; padding: 4px 6px; min-height: 34px;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 4px 6px; min-height: 34px;
   background: var(--surface-1); border-bottom: 1px solid var(--line);
 }
 .pane-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding: 0 4px; white-space: nowrap; }
-.pane-controls { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; white-space: nowrap; }
+.pane-controls { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; white-space: nowrap; }
 .pane-controls.right { margin-left: auto; }
 .pb-btn { padding: 2px 8px; height: var(--ctl-h-sm); min-height: 0; background: transparent; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--text-2); }
 .pb-btn:hover { background: var(--surface-2); border-color: var(--line); }
@@ -493,6 +493,9 @@ input.numfield { font-variant-numeric: tabular-nums; }
   .pb-sep { margin: 0; }
   .pb-btn:not(.icon) { padding: 2px 5px; }
   .pb-seg button { padding: 0 6px; }
+  /* Buttons with an icon keep just the icon (the tooltip names them). */
+  .pb-label { display: none; }
+  .pb-preset select { min-width: 0; max-width: 120px; }
 }
 
 /* Scrollbars: slim, dark and rounded to match the UI (Electron/Chromium). The thumb is faint
@@ -598,7 +601,7 @@ input.numfield { font-variant-numeric: tabular-nums; }
 }
 .drop-tip.bad { background: var(--surface-3); color: var(--text); }
 
-/* Draw group: the Draw button and its tool list share ONE container. Folded, it is just the
+/* Plan group: the Plan button and its tool list share ONE container. Folded, it is just the
    button; open, the whole group becomes a single framed panel with the button as its header and
    the tools dropping out of it, so it reads as one control unfolding. */
 .draw-group { width: 48px; border: 1px solid transparent; border-radius: 8px; padding: 0; gap: 0; transition: background 0.12s, border-color 0.12s; }
@@ -902,3 +905,75 @@ button.full { width: 100%; margin-top: 6px; }
 .opening.changed .opening-gap { fill: var(--hist-change-soft); }
 .light-symbol.changed circle, .elec-symbol.changed circle { stroke: var(--hist-change); stroke-width: 2.5; }
 .builtin.changed .outline { stroke: var(--hist-change); stroke-width: 2.4; fill: var(--hist-change-soft); }
+
+/* ==== Rail steps: the panels in the order a renovation is designed ============================ */
+/* A small step number in the corner of each rail button; a tick once the project has something
+   for that step. Quiet on purpose: it orients, it doesn't nag. */
+.step-mark {
+  position: absolute; top: 4px; right: 5px; width: 13px; height: 13px; border-radius: 50%;
+  font-size: 8.5px; line-height: 13px; font-weight: 650; text-align: center; font-variant-numeric: tabular-nums;
+  color: var(--faint); border: 1px solid var(--line); box-sizing: border-box; line-height: 11px;
+}
+.step-mark.done { color: var(--on-accent, #fff); background: var(--accent); border-color: var(--accent); font-size: 8px; }
+.rail-btn:hover .step-mark:not(.done), .rail-btn.active .step-mark:not(.done) { color: var(--muted); }
+.draw-btn .step-mark { right: 4px; }
+/* While folded the Plan button shows the active tool in that corner instead. */
+.draw-btn.busy .step-mark { display: none; }
+
+/* ==== Lighting panel ========================================================================== */
+.lighting-panel > .row { margin: 8px 0 4px; }
+.lighting-panel > .row select { flex: 1; }
+.light-room .section-title { display: flex; align-items: baseline; gap: 6px; }
+.light-room .section-title .count { margin-left: auto; color: var(--muted); font-weight: 400; font-size: 11px; cursor: help; }
+
+/* Materials: "Paint the whole home", folded at the top of the list. */
+details.whole-paint .section { padding: 2px 0 10px; display: flex; flex-direction: column; gap: 6px; }
+
+/* ==== Camera popover on the 3D bar ============================================================ */
+.pb-pop-wrap { position: relative; display: inline-flex; }
+.pb-pop-wrap > .pb-btn { display: inline-flex; align-items: center; gap: 4px; }
+.pb-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 2px; }
+.pb-pop {
+  position: fixed; z-index: 60; width: 290px; max-height: calc(100vh - 120px); overflow-y: auto; padding: 10px 12px 12px;
+  background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-pop, 0 8px 28px rgba(0,0,0,.35));
+}
+.camera-settings { display: flex; flex-direction: column; gap: 6px; }
+.camera-settings .section-title { margin: 8px 0 0; font-size: 12px; color: var(--text-2); }
+.camera-settings .section-title:first-child { margin-top: 0; }
+.camera-settings label { display: flex; flex-direction: column; gap: 3px; }
+.camera-settings label.check { flex-direction: row; align-items: center; gap: 6px; }
+.camera-settings select, .camera-settings input[type=range] { width: 100%; }
+.cam-row { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pane-controls .pb-btn:disabled { opacity: 0.45; cursor: default; }
+.pane-controls > .pb-btn { display: inline-flex; align-items: center; gap: 4px; }
+
+/* ==== Compare view ============================================================================ */
+/* Fills the 3D pane over the (hidden, idle) main view: a grid of live 3D views, or two views
+   stacked with the top one clipped by the slider. */
+.compare-view { position: absolute; inset: 0; z-index: 5; display: grid; gap: 4px; background: var(--bg); }
+.compare-view.mode-slider { display: block; }
+/* Opaque (the same checkerboard as the main view), so in slider mode the lower option never shows through the upper one's transparent canvas. */
+.cmp-cell {
+  position: relative; min-width: 0; min-height: 0; overflow: hidden;
+  background-color: var(--checker-a);
+  background-image:
+    linear-gradient(45deg, var(--checker-b) 25%, transparent 25%, transparent 75%, var(--checker-b) 75%),
+    linear-gradient(45deg, var(--checker-b) 25%, transparent 25%, transparent 75%, var(--checker-b) 75%);
+  background-size: 24px 24px;
+  background-position: 0 0, 12px 12px;
+}
+.compare-view.mode-side .cmp-cell { border-radius: var(--r-sm); }
+.compare-view.mode-slider .cmp-cell { position: absolute; inset: 0; }
+.cmp-label {
+  position: absolute; top: 8px; left: 8px; z-index: 6; display: flex; align-items: center; gap: 4px;
+  padding: 3px; border-radius: var(--r-sm); background: var(--hud-bg); backdrop-filter: blur(6px);
+}
+.cmp-label.right { left: auto; right: 8px; }
+.cmp-label select { height: 24px; max-width: 220px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; color: var(--text); }
+.cmp-label .pb-btn { color: var(--hud-text); }
+.cmp-divider { position: absolute; top: 0; bottom: 0; z-index: 7; width: 14px; margin-left: -7px; cursor: ew-resize; touch-action: none; }
+.cmp-divider::before { content: ''; position: absolute; left: 6px; top: 0; bottom: 0; width: 2px; background: #fff; box-shadow: 0 0 6px rgba(0,0,0,.5); }
+.cmp-handle {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 28px; height: 28px; border-radius: 50%;
+  display: grid; place-items: center; background: #fff; color: #222; font-size: 13px; box-shadow: 0 1px 6px rgba(0,0,0,.45);
+}

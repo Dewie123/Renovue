@@ -34,10 +34,9 @@ export function analyseLevel(project: Project, levelId: string): LevelPlan {
   return { levelId, plan, rooms, openRooms, roomAt };
 }
 
-/** Material assigned to a surface in the active scheme (mirrors model/store without loading the store). */
+/** Material assigned to a surface in the project (mirrors model/store without loading the store). */
 export function surfaceMaterialId(p: Project, key: string): string | undefined {
-  const scheme = p.schemes.find((s) => s.id === p.activeSchemeId) ?? p.schemes[0];
-  return scheme?.surfaces[key];
+  return p.surfaces[key];
 }
 
 /**

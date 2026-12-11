@@ -1,6 +1,7 @@
 // Core data model. All lengths are millimetres. Plan coordinates: x to the right, y downwards
 // (screen convention). In 3D, plan (x, y) maps to world (x, y) => three.js (X = x, Z = y), Y is up.
 import { z } from 'zod';
+import { upgradeSchemes } from './legacy';
 import { BuiltIn, BuiltInTemplate } from './builtinSchema';
 export { BuiltIn, BuiltInKind, BuiltInTemplate } from './builtinSchema';
 
@@ -163,13 +164,6 @@ export type Light = z.infer<typeof Light>;
 
 export const SurfaceKey = z.string(); // `wall:<id>:L|R`, `room:<id>:floor|ceiling`, `opening:<id>:frame|leaf`, `object:<id>:<part>`
 
-export const Scheme = z.object({
-  id: z.string(),
-  name: z.string(),
-  /** Surface key -> material id. */
-  surfaces: z.record(z.string(), z.string()),
-});
-export type Scheme = z.infer<typeof Scheme>;
 
 export const ToneMap = z.enum(['neutral', 'agx', 'aces']);
 
@@ -364,10 +358,13 @@ export const WindowTreatment = z.object({
 });
 export type WindowTreatment = z.infer<typeof WindowTreatment>;
 
-export const Project = z.object({
-  /** 2: adds builtinTemplates and the drawer-unit, washer and custom built-ins. */
-  /** Version 1 data (recovery copies, presets, old files) is read and upgraded in place. */
-  schema: z.union([z.literal(1), z.literal(2)]).transform((): 2 => 2),
+const ProjectShape = z.object({
+  /**
+   * 2: adds builtinTemplates and the drawer-unit, washer and custom built-ins.
+   * 3: schemes removed; finishes live in `surfaces` (see model/legacy.ts).
+   * Older data (recovery copies, presets, old files) is read and upgraded in place.
+   */
+  schema: z.union([z.literal(1), z.literal(2), z.literal(3)]).transform((): 3 => 3),
   name: z.string(),
   units: z.literal('mm'),
   levels: z.array(Level),
@@ -384,8 +381,8 @@ export const Project = z.object({
   builtins: z.record(z.string(), BuiltIn).default({}),
   /** The user's own carpentry items ("My carpentry"), placed like catalogue items. */
   builtinTemplates: z.record(z.string(), BuiltInTemplate).default({}),
-  schemes: z.array(Scheme).min(1),
-  activeSchemeId: z.string(),
+  /** The finish on each surface: surface key -> material id ('' = deliberately bare). */
+  surfaces: z.record(z.string(), z.string()).default({}),
   environment: Environment,
   views: z.array(SavedView).default([]),
   presets: z.array(DesignPreset).default([]),
@@ -396,4 +393,6 @@ export const Project = z.object({
     .object({ src: z.string(), x: z.number(), y: z.number(), mmPerPx: z.number(), opacity: z.number() })
     .optional(),
 });
-export type Project = z.infer<typeof Project>;
+/** A project, with data from older versions (schemes) upgraded on the way in. */
+export const Project = z.preprocess(upgradeSchemes, ProjectShape);
+export type Project = z.infer<typeof ProjectShape>;

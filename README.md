@@ -34,9 +34,11 @@
 | **2D plan** | Draw walls (RC, lightweight, drywall, brick, glass) and rooms to the millimetre; snap to the visible grid (hold **Alt** for free placement); live rulers and dimensions; doors, windows, openings; edit face lengths exactly; existing / new / demolished walls. |
 | **3D view** | WebGPU real-time render (three.js), orbit and walk-through at eye height (walls can be walked through), top view, ceilings on/off, *Before / After / Changes* views. **Accurate** mode path-traces the scene (real bounce light, soft shadows, reflections) with denoising. |
 | **Finishes** | Paint (manufacturer colour + LRV), tiles, vinyl (SPC/LVT), cement, timber, stone, laminate, wallpaper… Create a material from a **photo** of the real sample: perspective-correct it, set its true size, white-balance it, choose joint pattern and grout. Drag a finish onto the plan or 3D view, or select a surface and click. |
-| **Design schemes** | Several finish schemes per project; switch between them. |
-| **Presets** | Store the whole design as a preset (Option A, Option B…) and flip between presets (click, 3D-bar dropdown or **Alt+1…9**) to compare options from the same camera angle. |
-| **Lighting** | Downlights, spots, pendants, strips, tracks… with lumens, colour temperature, CRI, beam angle; cove lighting; exposure. |
+| **Presets** | Store the design (layout, finishes, carpentry, light fittings) as a preset (Option A, Option B…) and flip between presets (click, 3D-bar dropdown or **Alt+1…9**). Camera settings are not part of a preset, so every option is seen under the same exposure. Presets replaced the older *design schemes*: opening an older project turns each extra scheme into a preset. |
+| **Compare** | **Compare** on the 3D bar (or *Compare side by side* in Presets) shows 2–4 options at once from one camera, each a live 3D view: side by side, or two options in one picture split by a draggable **slider**. Moving the camera in any pane moves them all; every pane uses the same fixed exposure so brightness differences are real. *Use this* switches the design to that option; **Esc** or *Done* closes it. |
+| **Lighting** | The Lighting panel is for light fittings only (a design decision): downlights, spots, pendants, strips, tracks… with lumens, colour temperature, CRI, beam angle; cove lighting. Fittings are grouped by room with the light output per m² as a brightness guide. |
+| **Camera** | How the 3D picture is exposed lives on the 3D bar's **Camera** button: brightness (auto like your eyes, or fixed for fair comparisons), colour style (true colours / bright windows / cinematic), white balance, live-view bounce light. Saved with the project, not with presets. |
+| **Workflow rail** | The left rail follows the order a renovation is designed in, numbered 1–5: **Plan** (drawing tools) → **Carpentry** → **Lighting** → **Materials** → **Presets**. Each step shows a tick once the project has something for it. |
 | **Built-ins** | Kitchen runs, wardrobes, vanities, shoe cabinets, WC, shower, bathtub… placed against walls, with finish slots (carcass, fronts, tops, handles…). |
 | **Customisations** | Wall features, false ceilings and coves, curtains / blinds, window panes. |
 | **Electrical** | Sockets, switches, isolators, data / TV points with heights; switch-to-light links. |
@@ -240,7 +242,7 @@ src/
 ## Architecture notes
 
 - **Single source of truth:** the project (`useProject`) is plain data validated by zod. Every edit goes through `store.update(label, recipe)`, which records immer patches for undo/redo. Recipes must not return a value.
-- **Surfaces** are keyed `wall:<id>:L|R`, `room:<id>:floor|ceiling|skirting`, `feature:<id>`, `treatment:<id>`, `ceiling:<id>`, `builtin:<id>:<slot>`, and resolve to a material through the active scheme (`surfaceMaterialId`).
+- **Surfaces** are keyed `wall:<id>:L|R`, `room:<id>:floor|ceiling|skirting`, `feature:<id>`, `treatment:<id>`, `ceiling:<id>`, `builtin:<id>:<slot>`, and resolve to a material through `project.surfaces` (`surfaceMaterialId`). Schema 3 removed schemes; `model/legacy.ts` upgrades older projects, stored preset designs and version-history steps.
 - **WebGPU limits:** 16 sampled textures / samplers per fragment stage. Shadow-casting lights are budgeted (`SHADOW_BUDGET = 10`).
 - **UI state** that isn't part of the design (tool, selection, layout, theme) lives in `useUI` and is never saved in the project.
 - **Theme:** all colours and sizes are CSS custom properties in `src/ui/app.css` (`:root[data-theme='dark'|'light']`); components never hard-code colours. The 2D plan has its own `--plan-*` tokens (dark drafting style vs paper).

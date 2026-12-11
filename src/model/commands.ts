@@ -270,8 +270,7 @@ export function deleteSelection(sel: { type: string; id: string } | null) {
 
 export function assignMaterial(surfaceKey: string, materialId: string) {
   useProject.getState().update('Assign material', (d) => {
-    const s = d.schemes.find((x) => x.id === d.activeSchemeId) ?? d.schemes[0];
-    s.surfaces[surfaceKey] = materialId;
+    d.surfaces[surfaceKey] = materialId;
   });
 }
 

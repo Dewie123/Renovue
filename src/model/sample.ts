@@ -181,7 +181,7 @@ function builtins(): Record<string, BuiltIn> {
 
 export function sampleProject(): Project {
   return {
-    schema: 2,
+    schema: 3,
     name: 'Sample flat',
     units: 'mm',
     levels: [{ id: L1, name: 'Level 1', elevation: 0, defaultHeight: SG.ceilingHeight }],
@@ -197,18 +197,12 @@ export function sampleProject(): Project {
     treatments: treatments(),
     builtins: builtins(),
     builtinTemplates: {},
-    schemes: [
-      {
-        id: 'scheme-a', name: 'Scheme A',
-        surfaces: {
-          'room:r-living:floor': 'spc-oak-natural',
-          'room:r-bed:floor': 'spc-oak-natural',
-          'room:r-kitchen:floor': 'tile-porcelain-grey-600',
-          'room:r-bath:floor': 'tile-porcelain-grey-600',
-        },
-      },
-    ],
-    activeSchemeId: 'scheme-a',
+    surfaces: {
+      'room:r-living:floor': 'spc-oak-natural',
+      'room:r-bed:floor': 'spc-oak-natural',
+      'room:r-kitchen:floor': 'tile-porcelain-grey-600',
+      'room:r-bath:floor': 'tile-porcelain-grey-600',
+    },
     environment: {
       daylight: { enabled: true, hour: 19.5, northAngle: 0, sky: 'sunny' },
       exposureMode: 'auto', ev100: 6, toneMapping: 'neutral', whiteBalance: 'auto', realtimeBounce: 1,
@@ -222,6 +216,6 @@ export function emptyProject(): Project {
   const p = sampleProject();
   return {
     ...p, name: 'Untitled home', walls: {}, openings: {}, rooms: {}, lights: {}, builtins: {},
-    schemes: [{ id: 'scheme-a', name: 'Scheme A', surfaces: {} }],
+    surfaces: {},
   };
 }

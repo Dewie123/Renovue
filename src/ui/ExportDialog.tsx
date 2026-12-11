@@ -67,7 +67,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
           {tab === 'quantities' && (
             <>
               <div className="export-actions">
-                <span className="hint">Scheme: <b>{takeoff.schemeName}</b>. Prices are set per material in Material Studio.</span>
+                <span className="hint">Design: <b>{takeoff.designName}</b>. Prices are set per material in Material Studio.</span>
                 <button onClick={saveTakeoffCsv} disabled={busy}>Download CSV</button>
               </div>
               <table className="export-table">
@@ -126,7 +126,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
               </table>
               {takeoff.excluded.length > 0 && (
                 <div className="hint">
-                  {takeoff.excluded.length} outside wall faces ({fmt(takeoff.excluded.reduce((a, e) => a + e.areaM2, 0))} m²) are not counted. Assign them a material in the scheme to include them.
+                  {takeoff.excluded.length} outside wall faces ({fmt(takeoff.excluded.reduce((a, e) => a + e.areaM2, 0))} m²) are not counted. Assign them a material to include them.
                 </div>
               )}
               {takeoff.openRooms.length > 0 && <div className="warn">Not measured (walls not closed): {takeoff.openRooms.join(', ')}</div>}
