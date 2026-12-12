@@ -1106,7 +1106,7 @@ button.link { pointer-events: auto; background: none; border: none; padding: 0; 
 /* ==== Reference board (ReferencePanel.tsx) =====================================================
    Meant to stay out of the way: at rest only the picture and a row of colour dots; the controls
    (.chrome) show while the mouse is on it; it fades and lets clicks through (.ghost) while work
-   goes on underneath; holding Space shows it large (.peek); rolled up it is a chip (.refchip). */
+   goes on underneath; the enlarge button shows it large (.big); rolled up it is a chip (.refchip). */
 .icon-btn.on { background: var(--accent-soft); color: var(--accent-text); }
 .icon-btn { position: relative; }
 .icon-dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
@@ -1118,14 +1118,14 @@ button.link { pointer-events: auto; background: none; border: none; padding: 0; 
 .refboard:hover, .refboard.busy, .refboard.editing { border-color: var(--line-strong); box-shadow: var(--shadow-pop); }
 .refboard.over { border-color: var(--accent); box-shadow: var(--shadow-pop), 0 0 0 2px var(--accent-soft); }
 .refboard.ghost, .refchip.ghost { opacity: 0.22; pointer-events: none; }
-.refboard.peek {
+.refboard.big {
   z-index: 95; left: 50%; top: 50%; width: min(78vw, 1100px); height: min(78vh, 800px); transform: translate(-50%, -50%);
-  pointer-events: none; border-color: var(--line-strong); box-shadow: var(--shadow-pop), 0 0 0 100vmax var(--overlay);
+  border-color: var(--line-strong); box-shadow: var(--shadow-pop), 0 0 0 100vmax var(--overlay);
 }
 /* The controls: hidden until the mouse is on the board (or it is being moved, renamed or picked from). */
 .refboard .chrome { opacity: 0; pointer-events: none; transition: opacity 0.12s; }
 .refboard:hover .chrome, .refboard.busy .chrome, .refboard.editing .chrome { opacity: 1; pointer-events: auto; }
-.refboard.peek .chrome { display: none; }
+.refboard.big .refboard-bar { cursor: default; }
 .refboard-bar {
   position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex; align-items: center; gap: 1px; height: 28px; padding: 0 3px 0 8px;
   background: var(--hud-bg); color: var(--hud-text); backdrop-filter: blur(6px); cursor: grab; user-select: none; touch-action: none;
@@ -1170,8 +1170,8 @@ button.link { pointer-events: auto; background: none; border: none; padding: 0; 
 .refboard-dots { flex: none; display: flex; gap: 4px; padding: 5px 18px 5px 6px; overflow: hidden; background: var(--surface-1); border-top: 1px solid var(--line); }
 .refboard-dots button { flex: none; width: 14px; height: 14px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--line-strong); cursor: copy; }
 .refboard-dots button:hover { transform: scale(1.25); border-color: var(--text); }
-.refboard.peek .refboard-dots { padding: 9px 12px; gap: 8px; }
-.refboard.peek .refboard-dots button { width: 22px; height: 22px; }
+.refboard.big .refboard-dots { padding: 9px 12px; gap: 8px; }
+.refboard.big .refboard-dots button { width: 22px; height: 22px; }
 .refboard-empty {
   flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; margin: 8px; padding: 26px 12px 12px;
   border: 1px dashed var(--line-strong); border-radius: 6px; color: var(--muted); text-align: center; font-size: 11.5px; line-height: 1.4; cursor: pointer; overflow: hidden;
@@ -1222,3 +1222,23 @@ button.link { pointer-events: auto; background: none; border: none; padding: 0; 
 .refchip > svg { margin: 0 5px; }
 .refchip-dots { display: flex; gap: 3px; padding-right: 4px; }
 .refchip-dots i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--line-strong); }
+
+/* ==== Guided tour (Tour.tsx) ===================================================================
+   The app dimmed with the control being explained left clear, and a card beside it. Above
+   everything, and nothing underneath takes a click while it is up. */
+.tour { position: fixed; inset: 0; z-index: 3000; }
+.tour-dim { position: absolute; inset: 0; display: block; }
+.tour-dim path { fill: rgba(0, 0, 0, 0.6); }
+.tour-dim path.tour-ring { fill: none; stroke: var(--accent); stroke-width: 2; }
+.tour-card {
+  position: absolute; width: 330px; max-width: calc(100vw - 24px); padding: 14px 16px 12px;
+  background: var(--surface-1); border: 1px solid var(--line-strong); border-radius: 9px; box-shadow: var(--shadow-pop);
+}
+.tour-count { font-size: 11px; color: var(--muted); letter-spacing: 0.02em; }
+.tour-card h3 { margin: 3px 0 8px; font-size: 15px; font-weight: 650; color: var(--text); }
+.tour-card p { margin: 0 0 8px; font-size: 12.5px; line-height: 1.5; color: var(--text); }
+.tour-actions { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
+.tour-space { flex: 1; }
+.tour-skip { background: none; border-color: transparent; color: var(--muted); padding-left: 0; }
+.tour-skip:hover:not(:disabled) { background: none; border-color: transparent; color: var(--text); text-decoration: underline; }
+.rail-dot { position: absolute; top: 5px; right: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }

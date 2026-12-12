@@ -47,6 +47,8 @@ interface UIState {
   refOpen: boolean;
   /** A wall chain or a room rectangle is half drawn in the plan: the reference board keeps out from under the pointer. */
   planBusy: boolean;
+  /** The guided tour of the app (Tour.tsx) is showing: on a first launch, or from Help. */
+  tourOpen: boolean;
   /**
    * Compare view, over the plan and 3D panes: the options shown together ('current' = the design as
    * it is now, otherwise preset ids), side by side or split by a slider, each as its plan, its 3D view
@@ -86,6 +88,7 @@ export const useUI = create<UIState>((set) => ({
   devReadouts: readPref('devReadouts', false),
   refOpen: readPref('refOpen', false),
   planBusy: false,
+  tourOpen: false,
   compare: null,
   theme: storedTheme(),
   setTheme: (theme) => { applyTheme(theme); set({ theme }); },

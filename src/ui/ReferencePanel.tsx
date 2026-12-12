@@ -8,13 +8,14 @@
 //     the plan and 3D panes when it is dragged near them.
 //   - While you are drawing or dragging in the plan or the 3D view and the pointer comes near it,
 //     it fades and lets the clicks through, so it never blocks a wall being placed.
-//   - Holding Space shows it large in the middle of the window for as long as the key is down,
-//     open or not: a quick look at the floor plan without keeping anything on screen.
+//   - It is opened and closed with the Reference button in the left rail (or View > Reference
+//     board). The enlarge button in its bar shows it large in the middle of the window; Esc, the
+//     button again or a click outside puts it back.
 //   - Rolled up, it is a small chip: a thumbnail and the colour dots.
 //
 // Where it is and how big is remembered on this computer; what is on it is saved in the project.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ImagePlus, Images, Minus, Palette, Pipette, Plus, Trash2, X } from 'lucide-react';
+import { ImagePlus, Images, Maximize2, Minimize2, Minus, Palette, Pipette, Plus, Trash2, X } from 'lucide-react';
 import { useProject } from '../model/store';
 import {
   MAX_REFERENCE_IMAGES, addReferenceImage, addReferenceSwatch, hexFromRgb, normalHex, removeReferenceImage, removeReferenceSwatch,
@@ -163,16 +164,16 @@ export function ReferencePanel() {
   const [picking, setPicking] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [moving, setMoving] = useState(false);
-  /** Space is held: the board is shown large, whatever state it is in. */
-  const [peek, setPeek] = useState(false);
+  /** Shown large in the middle of the window (the enlarge button), for a proper look. */
+  const [big, setBig] = useState(false);
   /** Faded and letting clicks through, because work is going on underneath it. */
   const [ghost, setGhost] = useState(false);
   const root = useRef<HTMLElement | null>(null);
 
   // Its place is worked out the first time it is shown (the panes exist by then).
   useLayoutEffect(() => {
-    if ((open || peek) && !box) setBox(defaultBox());
-  }, [open, peek, box]);
+    if (open && !box) setBox(defaultBox());
+  }, [open, box]);
   useEffect(() => {
     if (!box) return;
     try { localStorage.setItem(BOX_KEY, JSON.stringify(box)); } catch { /* not remembered */ }
@@ -183,33 +184,34 @@ export function ReferencePanel() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Hold Space for a quick look. Not while typing; the key does nothing else in the app.
+  // Opening it from the rail always shows the board itself, not the chip it was rolled up to.
+  const wasOpen = useRef(open);
   useEffect(() => {
-    let held = false;
-    const down = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || e.ctrlKey || e.altKey || e.metaKey || isTyping(e.target)) return;
-      e.preventDefault(); // or it would press whichever button has the keyboard focus
-      if (!e.repeat) { held = true; setPeek(true); }
+    if (open && !wasOpen.current) setBox((b) => (b?.min ? { ...b, min: false } : b));
+    if (!open) setBig(false);
+    wasOpen.current = open;
+  }, [open]);
+
+  // Enlarged: Esc or a click outside puts it back where it was.
+  useEffect(() => {
+    if (!big) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || isTyping(e.target)) return;
+      e.stopPropagation(); // not also "back to the Select tool"
+      setBig(false);
     };
-    const up = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || !held) return;
-      e.preventDefault();
-      held = false;
-      setPeek(false);
-    };
-    const away = () => { held = false; setPeek(false); };
-    window.addEventListener('keydown', down, true);
-    window.addEventListener('keyup', up, true);
-    window.addEventListener('blur', away);
-    return () => { window.removeEventListener('keydown', down, true); window.removeEventListener('keyup', up, true); window.removeEventListener('blur', away); };
-  }, []);
+    const down = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setBig(false); };
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('pointerdown', down, true);
+    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('pointerdown', down, true); };
+  }, [big]);
 
   // Out of the way while work goes on underneath: a drag that began outside the board, or a wall or
   // room half drawn in the plan, with the pointer on or near the board.
   const planBusyRef = useRef(planBusy);
   planBusyRef.current = planBusy;
   useEffect(() => {
-    if (!open || peek) { setGhost(false); return; }
+    if (!open || big) { setGhost(false); return; }
     let outside = false;
     const check = (e: PointerEvent) => {
       const r = root.current?.getBoundingClientRect();
@@ -228,7 +230,7 @@ export function ReferencePanel() {
       window.removeEventListener('pointerup', up, true);
       window.removeEventListener('pointercancel', up, true);
     };
-  }, [open, peek]);
+  }, [open, big]);
 
   // Dragging by the bar, and resizing by the corner.
   const gesture = useRef<null | { kind: 'move' | 'size'; px: number; py: number; box: Box }>(null);
@@ -258,17 +260,17 @@ export function ReferencePanel() {
     if (id) setCurrent(id);
   };
 
-  if ((!open && !peek) || !box) return null;
+  if (!open || !box) return null;
 
   // Rolled up: a chip where the board's bottom right corner is.
-  if (box.min && !peek) {
+  if (box.min) {
     return (
       <button
         ref={(el) => { root.current = el; }}
         className={`refchip${ghost ? ' ghost' : ''}`}
         style={{ right: Math.max(4, window.innerWidth - (box.x + box.w)), bottom: Math.max(4, window.innerHeight - (box.y + box.h)) }}
         onClick={() => setBox({ ...box, min: false })}
-        title="Open the reference board (or hold Space for a quick look)" aria-label="Open the reference board"
+        title="Open the reference board" aria-label="Open the reference board"
       >
         {image ? <img src={image.src} alt="" draggable={false} /> : <Images size={16} />}
         {board.swatches.length > 0 && (
@@ -278,13 +280,13 @@ export function ReferencePanel() {
     );
   }
 
-  const editing = mode === 'colours' && !peek;
-  const cls = ['refboard', peek && 'peek', ghost && 'ghost', over && 'over', editing && 'editing', (picking || renaming || moving) && 'busy'].filter(Boolean).join(' ');
+  const editing = mode === 'colours';
+  const cls = ['refboard', big && 'big', ghost && 'ghost', over && 'over', editing && 'editing', (picking || renaming || moving) && 'busy'].filter(Boolean).join(' ');
   return (
     <div
       ref={(el) => { root.current = el; }}
       className={cls}
-      style={peek ? undefined : { left: box.x, top: box.y, width: box.w, height: box.h }}
+      style={big ? undefined : { left: box.x, top: box.y, width: box.w, height: box.h }}
       tabIndex={-1}
       onPaste={(e) => {
         const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
@@ -302,7 +304,7 @@ export function ReferencePanel() {
     >
       {editing ? <Colours /> : (
         <Pictures
-          images={board.images} image={image} peek={peek} picking={picking && !peek}
+          images={board.images} image={image} picking={picking}
           onSelect={setCurrent} onFiles={(f) => void take(f)} onStopPicking={() => setPicking(false)}
         />
       )}
@@ -315,7 +317,7 @@ export function ReferencePanel() {
       )}
 
       {/* The controls: over the picture, and only while the mouse is on the board. */}
-      <div className="refboard-bar chrome" onPointerDown={begin('move')} onPointerMove={during} onPointerUp={end} onPointerCancel={end}>
+      <div className="refboard-bar chrome" onPointerDown={big ? undefined : begin('move')} onPointerMove={during} onPointerUp={end} onPointerCancel={end}>
         {editing ? <span className="refboard-name">Colour scheme</span>
           : !image ? <span className="refboard-name">References</span>
             : renaming ? (
@@ -347,10 +349,14 @@ export function ReferencePanel() {
           className={editing ? 'on' : ''} onClick={() => { setMode(editing ? 'pictures' : 'colours'); setPicking(false); }} aria-pressed={editing}
           title={editing ? 'Back to the pictures' : 'Colour scheme: add, name and change colours'} aria-label="Colour scheme"
         ><Palette size={14} /></button>
-        <button onClick={() => { setBox({ ...box, min: true }); setPicking(false); }} title="Roll up to a small chip" aria-label="Minimise"><Minus size={14} /></button>
-        <button onClick={() => useUI.getState().set({ refOpen: false })} title="Close (View › Reference board, or hold Space for a quick look)" aria-label="Close"><X size={14} /></button>
+        <button
+          className={big ? 'on' : ''} onClick={() => setBig(!big)} aria-pressed={big} aria-label="Enlarge"
+          title={big ? 'Back to its small size (Esc)' : 'Enlarge: show the board large in the middle of the window'}
+        >{big ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
+        {!big && <button onClick={() => { setBox({ ...box, min: true }); setPicking(false); }} title="Roll up to a small chip" aria-label="Minimise"><Minus size={14} /></button>}
+        <button onClick={() => useUI.getState().set({ refOpen: false })} title="Close (the Reference button on the left opens it again)" aria-label="Close"><X size={14} /></button>
       </div>
-      <div className="refboard-grip chrome" onPointerDown={begin('size')} onPointerMove={during} onPointerUp={end} onPointerCancel={end} title="Drag to resize" />
+      {!big && <div className="refboard-grip chrome" onPointerDown={begin('size')} onPointerMove={during} onPointerUp={end} onPointerCancel={end} title="Drag to resize" />}
     </div>
   );
 }
@@ -359,8 +365,8 @@ export function ReferencePanel() {
 
 interface View { z: number; x: number; y: number }
 
-function Pictures({ images, image, peek, picking, onSelect, onFiles, onStopPicking }: {
-  images: ReferenceImage[]; image: ReferenceImage | null; peek: boolean; picking: boolean;
+function Pictures({ images, image, picking, onSelect, onFiles, onStopPicking }: {
+  images: ReferenceImage[]; image: ReferenceImage | null; picking: boolean;
   onSelect: (id: string) => void; onFiles: (f: File[]) => void; onStopPicking: () => void;
 }) {
   const stage = useRef<HTMLDivElement>(null);
@@ -388,8 +394,7 @@ function Pictures({ images, image, peek, picking, onSelect, onFiles, onStopPicki
     const z = Math.min(size.w / image.width, size.h / image.height);
     return { z, x: (size.w - image.width * z) / 2, y: (size.h - image.height * z) / 2 };
   }, [image, size]);
-  // The quick look always shows the whole picture, and leaves the zoom the board was at alone.
-  const v = peek ? fit() : view ?? fit();
+  const v = view ?? fit();
 
   const zoomAbout = (factor: number, cx: number, cy: number) => {
     const z = Math.max(fit().z * 0.5, Math.min(16, v.z * factor));

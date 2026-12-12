@@ -58,7 +58,7 @@ export function ToolColumn() {
                 className={`tool-btn${tool === t.id ? ' active' : ''}`}
                 onClick={() => setTool(t.id)}
                 aria-pressed={tool === t.id}
-                aria-label={t.label}
+                aria-label={t.label} data-tour={`tool-${t.id}`}
                 data-tip={t.key ? `${t.label}  (${t.key})` : t.label}
               >
                 <ToolIcon d={t.icon} />

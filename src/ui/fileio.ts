@@ -20,6 +20,7 @@ import { Project } from '../model/types';
 import { askChoice } from './Dialog';
 import { useUI } from './uiStore';
 import { clearSnapshot, readSnapshot, writeSnapshot } from './recovery';
+import { markTourSeen, tourSeen, wantsTour } from './tourSteps';
 
 export interface RecentFile { path: string; name: string; mtime: number }
 
@@ -268,6 +269,14 @@ export async function startSession() {
   lastSnapRevision = useProject.getState().revision;
   lastSnapDirty = useProject.getState().dirty;
   void refreshRecent();
+
+  // The tour shows itself once, on a computer where the app has never been used. Someone who
+  // already has work here (an update brought the tour to them) is not interrupted: Help has it.
+  if (!tourSeen()) {
+    const used = !!snap || !!launch || (electron ? (await api.recentFiles().catch(() => [])).length > 0 : false);
+    if (wantsTour({ seen: false, used })) useUI.getState().set({ tourOpen: true });
+    else markTourSeen();
+  }
 
   window.setInterval(() => void snapshotNow(), 30000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void snapshotNow(); });

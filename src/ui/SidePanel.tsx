@@ -55,7 +55,7 @@ export function SidePanel() {
         {ui.layout !== '3d' && <><ToolColumn /><span className="rail-divider" /></>}
         {PANELS.map((p) => (
           <button
-            key={p.id} className={`rail-btn${openId === p.id ? ' active' : ''}`}
+            key={p.id} className={`rail-btn${openId === p.id ? ' active' : ''}`} data-tour={`rail-${p.id}`}
             onClick={() => ui.set({ leftPanel: openId === p.id ? 'none' : p.id })}
             title={openId === p.id ? `Hide ${p.label.toLowerCase()}` : p.title}
             aria-pressed={openId === p.id}
@@ -65,6 +65,17 @@ export function SidePanel() {
             <span>{p.label}</span>
           </button>
         ))}
+        <span className="rail-divider" />
+        {/* Not a panel: a floating board over the views, switched on and off from here. */}
+        <button
+          className={`rail-btn${ui.refOpen ? ' active' : ''}`} data-tour="rail-reference"
+          onClick={() => ui.set({ refOpen: !ui.refOpen })} aria-pressed={ui.refOpen} aria-label="Reference board"
+          title={ui.refOpen ? 'Hide the reference board' : 'Reference board: your floor plan, reference pictures and colour scheme, kept beside your work'}
+        >
+          {!ui.refOpen && project.references.images.length + project.references.swatches.length > 0 && <span className="rail-dot" />}
+          <Icon d="M4 5h12a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM3 13l3.5-3.5 3 3 2-2L17 16M7 19h13a1 1 0 0 0 1-1V9" />
+          <span>Reference</span>
+        </button>
       </nav>
       {open && (
         <section className="sidepanel" aria-label={open.title}>

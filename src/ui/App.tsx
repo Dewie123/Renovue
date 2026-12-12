@@ -19,6 +19,7 @@ import { Inspector } from './Inspector';
 import { StatusBar } from './StatusBar';
 import { applyTheme } from './theme';
 import { ReferencePanel } from './ReferencePanel';
+import { Tour } from './Tour';
 
 export function App() {
   const layout = useUI((s) => s.layout);
@@ -133,12 +134,12 @@ export function App() {
         <div className={`views layout-${layout}`}>
           <PreviewBanner />
           {layout !== '3d' && (
-            <div className="view-pane">
+            <div className="view-pane" data-tour="plan">
               <Plan2D />
             </div>
           )}
           {layout !== 'plan' && (
-            <div className="view-pane">
+            <div className="view-pane" data-tour="view3d">
               <Viewport3D />
             </div>
           )}
@@ -149,6 +150,7 @@ export function App() {
       </div>
       <StatusBar />
       <ReferencePanel />
+      <Tour />
       <DialogHost />
       <ToastHost />
     </div>

@@ -9,7 +9,7 @@ import { ExportDialog } from './ExportDialog';
 import { AboutDialog } from './AboutDialog';
 import { RenderPhotoDialog } from './RenderPhotoDialog';
 import { checkForUpdates, installUpdate, useAppInfo } from './updates';
-import { Images, Moon, Redo2, Sun, Undo2 } from 'lucide-react';
+import { Moon, Redo2, Sun, Undo2 } from 'lucide-react';
 
 /** A menu entry: an action, a check/radio toggle, a heading or a separator. */
 type Item =
@@ -103,8 +103,8 @@ export function Toolbar() {
         ] as Item[] : []),
         { sep: true },
         {
-          label: 'Reference board', shortcut: 'hold Space', checked: ui.refOpen, onClick: () => ui.set({ refOpen: !ui.refOpen }),
-          title: 'Your floor plan, reference pictures and colour scheme, kept beside your work. Hold Space for a quick look at any time.',
+          label: 'Reference board', checked: ui.refOpen, onClick: () => ui.set({ refOpen: !ui.refOpen }),
+          title: 'Your floor plan, reference pictures and colour scheme, kept beside your work. Also the Reference button on the left.',
         },
         { heading: 'Theme' },
         { label: 'Dark', radio: true, checked: ui.theme === 'dark', onClick: () => ui.setTheme('dark') },
@@ -147,6 +147,7 @@ export function Toolbar() {
       id: 'help', label: 'Help', items: [
         ...(updates.state === 'ready' ? [{ label: `Restart to install ${updates.version}`, onClick: () => void installUpdate() }] : []),
         { label: 'Check for updates', disabled: channel === 'dev' || updates.state === 'checking' || updates.state === 'downloading', onClick: () => { void checkForUpdates(); setAboutOpen(true); } },
+        { label: 'Show the tour', onClick: () => ui.set({ tourOpen: true }), title: 'A short walk through the main parts of the app' },
         { sep: true },
         { label: 'About Renovue', onClick: () => setAboutOpen(true) },
       ],
@@ -168,7 +169,7 @@ export function Toolbar() {
         {menus.map((m) => (
           <div key={m.id} className="menu">
             <button
-              className={`menu-title${open === m.id ? ' open' : ''}`}
+              className={`menu-title${open === m.id ? ' open' : ''}`} data-tour={`menu-${m.id}`}
               onClick={() => setOpen(open === m.id ? null : m.id)}
               onPointerEnter={() => open && open !== m.id && setOpen(m.id)}
             >{m.label}</button>
@@ -210,10 +211,6 @@ export function Toolbar() {
       <div className="quick">
         <button className="icon-btn" disabled={!past.length} onClick={undo} title="Undo (Ctrl+Z)" aria-label="Undo"><Undo2 size={16} /></button>
         <button className="icon-btn" disabled={!future.length} onClick={redo} title="Redo (Ctrl+Y)" aria-label="Redo"><Redo2 size={16} /></button>
-        <button
-          className={`icon-btn${ui.refOpen ? ' on' : ''}`} onClick={() => ui.set({ refOpen: !ui.refOpen })} aria-pressed={ui.refOpen} aria-label="Reference board"
-          title={`${ui.refOpen ? 'Close' : 'Open'} the reference board: your floor plan, reference pictures and colour scheme, kept beside your work. Hold Space for a quick look at any time.`}
-        ><Images size={16} />{project.references.images.length + project.references.swatches.length > 0 && !ui.refOpen && <span className="icon-dot" />}</button>
         <button
           className="icon-btn" onClick={() => ui.setTheme(ui.theme === 'dark' ? 'light' : 'dark')}
           title={ui.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} aria-label="Toggle theme"
