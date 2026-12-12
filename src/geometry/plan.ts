@@ -293,6 +293,76 @@ export function roomOutline(faces: RoomOutline[], seed: Vec2): RoomOutline | und
   return best;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Spaces with walls but no room: where the sun would otherwise fall straight in from above.
+
+/** A patch of plan that has walls round it or beside it but no ceiling of its own. */
+export interface OpenSpan { poly: Vec2[]; /** Top of the tallest wall there, mm. */ height: number }
+
+/** Convex hull (Andrew's monotone chain). Fewer than three points, or all in a line: empty. */
+function convexHull(points: Vec2[]): Vec2[] {
+  const pts = [...points].sort((p, q) => p.x - q.x || p.y - q.y);
+  const turn = (o: Vec2, a: Vec2, b: Vec2) => cross(sub(a, o), sub(b, o));
+  const half = (list: Vec2[]) => {
+    const h: Vec2[] = [];
+    for (const p of list) {
+      while (h.length >= 2 && turn(h[h.length - 2], h[h.length - 1], p) <= 1e-6) h.pop();
+      h.push(p);
+    }
+    h.pop();
+    return h;
+  };
+  const hull = [...half(pts), ...half(pts.reverse())];
+  return hull.length >= 3 && Math.abs(polygonArea(hull)) > 1e4 ? hull : [];
+}
+
+/**
+ * Only a named, enclosed room gets a ceiling. Everything else with walls would stand open to the
+ * sky in 3D: an enclosed space nobody has named yet, and a room still being drawn, whose walls do
+ * not close. These are the patches to roof over (invisibly) so that daylight still only comes in
+ * through windows, doors and the gap in the walls:
+ *   - each closed face that is no room's outline;
+ *   - for each connected group of walls that are part of no closed face, the convex hull of the group.
+ * `roomed` are the outlines that already have a ceiling.
+ */
+export function openSpans(project: Project, levelId: string, view: PhaseView, faces: RoomOutline[], roomed: Iterable<RoomOutline>): OpenSpan[] {
+  const walls = Object.values(project.walls).filter((w) => w.levelId === levelId && inPhase(w, view) && dist(w.a, w.b) > 1);
+  const byId = new Map(walls.map((w) => [w.id, w]));
+  const has = new Set(roomed);
+  const out: OpenSpan[] = [];
+  const enclosing = new Set<string>();
+  for (const f of faces) {
+    for (const id of f.edgeWalls) enclosing.add(id);
+    if (has.has(f)) continue;
+    out.push({ poly: f.centre, height: Math.max(...f.edgeWalls.map((id) => byId.get(id)?.height ?? 0)) });
+  }
+  // Walls that close nothing, grouped by the corners they share.
+  const loose = walls.filter((w) => !enclosing.has(w.id));
+  const key = (p: Vec2) => pointKey(p, NODE_TOL);
+  const group = new Map<string, string>(); // corner -> group representative (union-find)
+  const find = (k: string): string => {
+    let r = k;
+    while (group.get(r) !== r) r = group.get(r)!;
+    group.set(k, r);
+    return r;
+  };
+  for (const w of loose) {
+    for (const k of [key(w.a), key(w.b)]) if (!group.has(k)) group.set(k, k);
+    group.set(find(key(w.a)), find(key(w.b)));
+  }
+  const groups = new Map<string, Wall[]>();
+  for (const w of loose) {
+    const g = find(key(w.a));
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g)!.push(w);
+  }
+  for (const ws of groups.values()) {
+    const poly = convexHull(ws.flatMap((w) => [w.a, w.b]));
+    if (poly.length) out.push({ poly, height: Math.max(...ws.map((w) => w.height)) });
+  }
+  return out;
+}
+
 /** Which room (by id) lies on a given side of a wall, sampled just off the wall face. */
 export function roomOnSide(
   ws: WallSolved, side: 'L' | 'R', roomPolys: { id: string; poly: Vec2[] }[],

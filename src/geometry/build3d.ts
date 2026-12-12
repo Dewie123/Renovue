@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import type { Opening, Project, Vec2 } from '../model/types';
 import { DEFAULT_SURFACES, GLASS_TYPES } from '../model/presets';
 import { surfaceMaterialId } from '../model/store';
-import { findFaces, roomOnSide, roomOutline, solvePlan, type WallSolved, type RoomOutline } from './plan';
+import { findFaces, openSpans, roomOnSide, roomOutline, solvePlan, type OpenSpan, type WallSolved, type RoomOutline } from './plan';
 import { add, mul, pointInPolygon } from './vec';
 import { buildElectrical } from './electrical3d';
 import { buildCustomisations } from './custom3d';
@@ -39,6 +39,8 @@ const P = (p: Vec2, h: number) => new THREE.Vector3(p.x * M, h * M, p.y * M);
 export interface BuiltScene {
   group: THREE.Group;
   roomOutlines: Map<string, RoomOutline>;
+  /** Walled spaces with no ceiling of their own (an unnamed space, a room not yet closed): see openSpans. */
+  openSpans: OpenSpan[];
   solved: Map<string, WallSolved>;
 }
 
@@ -214,7 +216,7 @@ export function buildScene(project: Project, opts: BuildOptions): BuiltScene {
     group.add(buildBuiltins(project, opts, floorOf));
   }
   if (opts.phase === 'changes') group.add(buildPhaseGhosts(project, opts.levelId));
-  return { group, roomOutlines, solved: plan.walls };
+  return { group, roomOutlines, solved: plan.walls, openSpans: openSpans(project, opts.levelId, view, faces, roomOutlines.values()) };
 }
 
 let cutMats: Record<string, THREE.MeshBasicMaterial> = {};

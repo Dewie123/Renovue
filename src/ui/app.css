@@ -354,6 +354,8 @@ details.mat-group > summary:hover { color: var(--text); }
 .room-label text { font-size: 12px; fill: var(--plan-ink); font-weight: 600; cursor: move; }
 .room-label .room-area { font-weight: 400; fill: var(--plan-ink-2); font-size: 11px; }
 .room-label .room-warn { font-weight: 400; fill: var(--plan-warn); font-size: 11px; }
+/* A wall end that meets nothing, shown while a room is not enclosed. */
+.loose-end circle { fill: none; stroke: var(--plan-warn); stroke-width: 1.5; stroke-dasharray: 3 2; }
 .room-label.selected text { fill: var(--accent); }
 .light-symbol circle { fill: var(--plan-light-fill); stroke: var(--plan-light-line); stroke-width: 1.2; }
 .light-symbol line { stroke: var(--plan-light-line); stroke-width: 1; }

@@ -741,6 +741,17 @@ export function Plan2D() {
           );
         })}
 
+        {/* While a room is not enclosed: the wall ends that meet nothing, which is where the gap is. */}
+        {rooms.some((r) => !r.outline) && nodes.filter((n) => n.degree === 1).map((n, i) => {
+          const c = toScreen(n.point);
+          return (
+            <g key={`loose-${i}`} className="loose-end">
+              <circle cx={c.x} cy={c.y} r={7} />
+              <title>This wall end meets no other wall. A room is enclosed once its walls join up all the way round.</title>
+            </g>
+          );
+        })}
+
         {/* Lights */}
         {Object.values(project.lights)
           .filter((l) => l.levelId === levelId)

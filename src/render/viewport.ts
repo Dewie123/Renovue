@@ -51,6 +51,12 @@ CameraControls.install({
 
 /** Writes nothing to the image; such meshes only cast shadows. */
 const shadowOnlyMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+/**
+ * The unseen roof over a walled space that has no ceiling (a room whose walls do not close yet, a
+ * space with no name): it casts the sun's shadow, and the room probe sees it as a plain ceiling.
+ */
+const roofShadowMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+const roofProbeMaterial = new THREE.MeshStandardMaterial({ color: 0xe9e6df, roughness: 0.95, side: THREE.DoubleSide });
 
 export type NavMode = 'orbit' | 'walk';
 export type MouseScheme = 'cad' | 'blender' | 'sketchup';
@@ -612,7 +618,8 @@ export class Viewport {
       this.shadowProxy = null;
     }
     if (this.lid) {
-      this.scene.remove(this.lid); // its geometry belongs to the ceilings it copies
+      this.scene.remove(this.lid); // its geometry belongs to the ceilings it copies; the roofs are its own
+      for (const o of this.lid.children) if (o.userData.roof) (o as THREE.Mesh).geometry.dispose();
       this.lid = null;
     }
     this.building = buildScene(project, {
@@ -655,6 +662,21 @@ export class Viewport {
       copy.raycast = () => {};
       lid.add(copy);
     });
+    // A room is only given a ceiling once its walls close and it has a name. Until then it would
+    // stand open to the sky, with the full sun falling on its walls from above: nothing like the
+    // room it is going to be. An unseen roof over every such space keeps daylight coming in only
+    // where it will: through the windows, the doors and the gap still left in the walls.
+    for (const span of this.building.openSpans) {
+      const shape = new THREE.Shape(span.poly.map((p) => new THREE.Vector2(p.x * 0.001, p.y * 0.001)));
+      const geo = new THREE.ShapeGeometry(shape);
+      geo.rotateX(Math.PI / 2); // plan (x, y) -> world (x, 0, y)
+      const roof = new THREE.Mesh(geo, roofShadowMaterial);
+      roof.position.y = span.height * 0.001 + 0.08;
+      roof.castShadow = true;
+      roof.raycast = () => {};
+      roof.userData.roof = true;
+      lid.add(roof);
+    }
     this.lid = lid;
     this.scene.add(lid);
   }
@@ -917,8 +939,13 @@ export class Viewport {
     // The probe measures the room's own light, so the work light is off for the shot: were it in the
     // reading, the room would look lit and the work light would switch itself off again.
     const work = this.bounce.intensity;
+    // The probe sees the unseen roofs as ceilings, so no sky pours into a room that is not closed yet.
+    const roofs = (on: boolean) => {
+      for (const o of this.lid?.children ?? []) if (o.userData.roof) (o as THREE.Mesh).material = on ? roofProbeMaterial : roofShadowMaterial;
+    };
     try {
       swap(true);
+      roofs(true);
       this.bounce.intensity = 0;
       this.sky.setGain(1); // the probe measures the real sky
       this.probe.update(this.renderer, this.scene, at, this.pipeline?.probeScene ?? null);
@@ -930,6 +957,7 @@ export class Viewport {
       this.sky.setGain(this.skyGain());
       this.bounce.intensity = work;
       swap(false);
+      roofs(false);
     }
     this.needsRender = true;
     if (this.probeRounds === 0 && this.probeWorks) {
