@@ -18,7 +18,7 @@ import { nanoid } from 'nanoid';
  * camera settings, so options are compared under the same exposure. Presets saved before this
  * still hold an `environment`; it is ignored.
  */
-export const NOT_DESIGN = ['name', 'presets', 'photos', 'activePresetId', 'schema', 'units', 'environment'] as const;
+export const NOT_DESIGN = ['name', 'presets', 'photos', 'references', 'activePresetId', 'schema', 'units', 'environment'] as const;
 
 /** A stored design without fields that are not part of a design (older presets may have them). */
 export function designPart(design: Record<string, unknown>): Record<string, unknown> {
@@ -29,7 +29,7 @@ export function designPart(design: Record<string, unknown>): Record<string, unkn
 
 /** A deep copy of the design part of a project. */
 export function captureDesign(p: Project): Record<string, unknown> {
-  // The presets and photos are dropped before copying: they are large, and not part of a design.
+  // The presets, photos and reference pictures are dropped before copying: they are large, and not part of a design.
   const part = { ...p } as Record<string, unknown>;
   for (const k of NOT_DESIGN) delete part[k];
   return JSON.parse(JSON.stringify(part)) as Record<string, unknown>;

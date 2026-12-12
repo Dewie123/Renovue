@@ -7,7 +7,7 @@ import { LayoutSyncBar } from './LayoutSync';
 import { initAppInfo } from './updates';
 import { MATERIAL_MIME } from './dropTarget';
 import { useEffect } from 'react';
-import { historyHooks, useProject } from '../model/store';
+import { historyHooks, REPAIR_LABEL, useProject } from '../model/store';
 import { HistoryPanel, PreviewBanner } from './HistoryPanel';
 import { toast } from './Toast';
 import { useUI } from './uiStore';
@@ -18,6 +18,7 @@ import { SidePanel } from './SidePanel';
 import { Inspector } from './Inspector';
 import { StatusBar } from './StatusBar';
 import { applyTheme } from './theme';
+import { ReferencePanel } from './ReferencePanel';
 
 export function App() {
   const layout = useUI((s) => s.layout);
@@ -32,6 +33,11 @@ export function App() {
       if (Date.now() - last < 2500) return;
       last = Date.now();
       toast('You are viewing an older version. Restore it, or go back to the current version, to make changes.');
+    };
+    historyHooks.onRepair = () => {
+      toast('This plan had walls drawn on top of each other. They have been repaired, so rooms get their floors and doors and windows show again.', {
+        ms: 12000, action: { label: 'Undo', onClick: () => { if (useProject.getState().past.at(-1)?.label === REPAIR_LABEL) useProject.getState().undo(); } },
+      });
     };
   }, []);
 
@@ -142,6 +148,7 @@ export function App() {
         {historyOpen ? <HistoryPanel /> : !comparing && <Inspector />}
       </div>
       <StatusBar />
+      <ReferencePanel />
       <DialogHost />
       <ToastHost />
     </div>

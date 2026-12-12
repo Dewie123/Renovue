@@ -246,6 +246,29 @@ export const Photo = z.object({
 });
 export type Photo = z.infer<typeof Photo>;
 
+/** A picture on the reference board (see model/references.ts): a data URL here, an image file inside .reno. */
+export const ReferenceImage = z.object({
+  id: z.string(),
+  name: z.string(),
+  src: z.string(),
+  width: z.number(),
+  height: z.number(),
+  addedAt: z.number(),
+});
+export type ReferenceImage = z.infer<typeof ReferenceImage>;
+
+/** One colour of the colour scheme on the reference board. */
+export const ReferenceSwatch = z.object({
+  id: z.string(),
+  /** What it is for: "Walls", "Feature wall", a paint code. */
+  name: z.string().default(''),
+  /** sRGB hex, '#rrggbb'. */
+  color: z.string(),
+  /** The picture it was picked from, by name. */
+  source: z.string().optional(),
+});
+export type ReferenceSwatch = z.infer<typeof ReferenceSwatch>;
+
 /**
  * A design preset: a stored copy of the whole design (everything in the project except its name
  * and the presets themselves), with the camera and a thumbnail from when it was saved. Users keep
@@ -433,6 +456,12 @@ const ProjectShape = z.object({
   presets: z.array(DesignPreset).default([]),
   /** Rendered photos, newest first. They belong to the file, not to any one preset. */
   photos: z.array(Photo).default([]),
+  /**
+   * The reference board: pictures and a colour scheme to look at while drawing. They belong to the
+   * file, not to any one preset. Files from before this have an empty board.
+   */
+  references: z.object({ images: z.array(ReferenceImage).default([]), swatches: z.array(ReferenceSwatch).default([]) })
+    .default({ images: [], swatches: [] }),
   /** The preset the current design was last loaded from or saved to. */
   activePresetId: z.string().optional(),
   /** Optional background reference image for the plan (visual only). */

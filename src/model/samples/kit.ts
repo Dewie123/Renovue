@@ -52,7 +52,7 @@ export class Home {
         daylight: { enabled: true, hour: daylight.hour, northAngle: daylight.northAngle, sky: 'sunny' },
         exposureMode: 'auto', ev100: 6, toneMapping: 'neutral', whiteBalance: 'auto', realtimeBounce: 1,
       },
-      views: [], presets: [], photos: [],
+      views: [], presets: [], photos: [], references: { images: [], swatches: [] },
     };
   }
 

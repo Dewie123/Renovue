@@ -213,6 +213,7 @@ export function sampleProject(): Project {
     views: [],
     presets: [],
     photos: [],
+    references: { images: [], swatches: [] },
   };
 }
 

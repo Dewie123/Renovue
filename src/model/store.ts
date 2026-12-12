@@ -50,7 +50,9 @@ interface ProjectState {
 }
 
 /** Called when an edit is attempted during a preview (the UI shows a hint). */
-export const historyHooks: { onBlockedEdit: () => void } = { onBlockedEdit: () => undefined };
+export const historyHooks: { onBlockedEdit: () => void; /** Walls were mended on opening (see repairWalls). */ onRepair: () => void } = {
+  onBlockedEdit: () => undefined, onRepair: () => undefined,
+};
 
 /** A new session id each time a project is opened or started: versions break between sessions. */
 const newSession = () => nanoid(6);
@@ -170,7 +172,9 @@ export const useProject = create<ProjectState>((set, get) => ({
       if (active) active.design = captureDesign(d as Project);
     });
     lastCoalesce = null;
-    return get().past.length > before;
+    const mended = get().past.length > before;
+    if (mended) historyHooks.onRepair();
+    return mended;
   },
   nameVersion: (id, name) => {
     const names = { ...get().versionNames };
