@@ -23,6 +23,45 @@ export function exposureFromMetering(m: Metering): number {
 }
 
 /**
+ * The work light. A room with no window and no lamp is black, and a black 3D view is no use to someone
+ * who has just drawn the room and not fitted it out yet. Below this luminance on its bright surfaces
+ * (cd/m²: a white wall under about 50 lux) the view tops the room up with plain, even, white light to
+ * this level. The top-up shrinks as the room gains light of its own and is nothing above the level,
+ * so a room with windows or lamps is not touched.
+ *
+ * It is also what keeps the exposure bounded. Without it, the exposure of an unlit room was one over
+ * a reading of nearly nothing: it climbed on every reading until anything the sun did reach, such as
+ * the whole home once the ceilings are hidden, was plain white.
+ */
+export const WORK_LIGHT_LUMINANCE = 12;
+/** Reflectance of the pale wall the work light is sized for. */
+const WORK_LIGHT_WALL = 0.8;
+
+/** How much luminance the work light has to add to this room, cd/m². */
+function workLightShortfall(m: Metering): number {
+  const bright = Number.isFinite(m.bright) ? Math.max(0, m.bright) : 0;
+  return Math.max(0, WORK_LIGHT_LUMINANCE - bright);
+}
+
+/** Even illuminance (lux, the intensity of an ambient light) the work light adds to this room. */
+export function workLightLux(m: Metering): number {
+  return (Math.PI * workLightShortfall(m)) / WORK_LIGHT_WALL;
+}
+
+/** Share of the room's light that is work light, 0 (none) to 1 (all of it). */
+export function workLightShare(m: Metering): number {
+  return workLightShortfall(m) / WORK_LIGHT_LUMINANCE;
+}
+
+/** The reading as it is once the work light is on: what the exposure is set from. */
+export function withWorkLight(m: Metering): Metering {
+  const add = workLightShortfall(m);
+  const mean = Number.isFinite(m.mean) ? Math.max(0, m.mean) : 0;
+  // An average surface is darker than the pale wall the light is sized for.
+  return { mean: mean + add * 0.6, bright: add > 0 ? WORK_LIGHT_LUMINANCE : m.bright, cast: m.cast };
+}
+
+/**
  * Colour gains that take part of the room's overall cast out of the picture, as a camera's
  * automatic white balance and the eye both do: a room with an oak floor under warm lamps is
  * remembered as white-walled, not orange. Only part is removed and the gains are limited, so a

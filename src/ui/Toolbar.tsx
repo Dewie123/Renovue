@@ -96,7 +96,7 @@ export function Toolbar() {
         { label: '3D only', radio: true, checked: ui.layout === '3d', onClick: () => ui.set({ layout: '3d' }) },
         ...(has3d ? [
           { heading: '3D camera' },
-          { label: 'Top view', onClick: () => getViewport()?.standardView('top') },
+          { label: 'Top view', onClick: () => { ui.set({ navMode: 'orbit' }); getViewport()?.standardView('top'); } },
           { label: 'Walk at eye height', checked: ui.navMode === 'walk', onClick: () => ui.set({ navMode: ui.navMode === 'walk' ? 'orbit' : 'walk' }) },
           { heading: '3D show' },
           { label: 'Ceilings', checked: !ui.hideCeilings, onClick: () => ui.set({ hideCeilings: !ui.hideCeilings }) },

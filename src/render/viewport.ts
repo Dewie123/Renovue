@@ -7,7 +7,7 @@ import type { Project, Vec2 } from '../model/types';
 import { buildScene, setOverlayExposure, type BuiltScene, type SurfaceInfo } from '../geometry/build3d';
 import { adjustLamps, autoEv100, buildLights, lampLayout, lampSources, retintLights, estimateIndoorLux, exposureFromEv, LAYER_VIEW_ONLY, whiteBalanceK } from './lighting';
 import { pointInPolygon } from '../geometry/vec';
-import { castGains, exposureFromMetering, RoomProbe } from './probe';
+import { castGains, exposureFromMetering, RoomProbe, withWorkLight, workLightLux, workLightShare } from './probe';
 import { createSky } from './sky';
 import { daylightState, type DaylightState } from './daylight';
 
@@ -148,6 +148,8 @@ export class Viewport {
   private autoWhite = true;
   /** Exposure from the last probe reading, kept across rebuilds so the picture does not flash. */
   private metered: number | null = null;
+  /** Even light (lux) added to a room that has next to none of its own; see WORK_LIGHT_LUMINANCE. */
+  private workLux = 0;
   private meterSeq = 0;
   private gains: [number, number, number] = [1, 1, 1];
   private lastCast: [number, number, number] = [1, 1, 1];
@@ -729,7 +731,8 @@ export class Viewport {
     // (three.js ambient intensity is irradiance in lux; diffuse radiance = albedo · E / π.)
     // The room probe supplies the bounce light; the flat ambient term stays only as the fallback
     // for a renderer that could not take a probe.
-    this.bounce.intensity = this.probeWorks ? 0 : lux * 0.5 * env.realtimeBounce;
+    // With the probe, the same light carries only the work light of a room that has no light yet.
+    this.bounce.intensity = this.probeWorks ? this.workLux : Math.max(lux * 0.5 * env.realtimeBounce, workLightLux({ mean: 0, bright: 0, cast: [1, 1, 1] }));
     this.roomSeeds.clear();
     for (const r of rooms) this.roomSeeds.set(r.id, r.seed);
     this.probeRounds = 4;
@@ -911,8 +914,12 @@ export class Viewport {
         m.visible = on ? real.visible : m.userData.keep;
       });
     };
+    // The probe measures the room's own light, so the work light is off for the shot: were it in the
+    // reading, the room would look lit and the work light would switch itself off again.
+    const work = this.bounce.intensity;
     try {
       swap(true);
+      this.bounce.intensity = 0;
       this.sky.setGain(1); // the probe measures the real sky
       this.probe.update(this.renderer, this.scene, at, this.pipeline?.probeScene ?? null);
     } catch (e) {
@@ -921,6 +928,7 @@ export class Viewport {
       (this.scene as any).environmentNode = null;
     } finally {
       this.sky.setGain(this.skyGain());
+      this.bounce.intensity = work;
       swap(false);
     }
     this.needsRender = true;
@@ -928,8 +936,14 @@ export class Viewport {
       const seq = ++this.meterSeq;
       void this.probe.meter(this.renderer).then((m) => {
         if (!m || seq !== this.meterSeq || this.disposed) return;
-        this.metered = exposureFromMetering(m);
-        this.lastCast = castGains(m);
+        this.metered = exposureFromMetering(withWorkLight(m));
+        this.workLux = workLightLux(m);
+        this.bounce.intensity = this.workLux;
+        // The work light is white: the less of the room's light is its own, the less cast there is
+        // to take out (and a reading of almost nothing has no colour worth trusting).
+        const own = 1 - workLightShare(m);
+        const cast = castGains(m);
+        this.lastCast = [1 + (cast[0] - 1) * own, 1 + (cast[1] - 1) * own, 1 + (cast[2] - 1) * own];
         this.gains = this.autoWhite ? this.lastCast : [1, 1, 1];
         this.pipeline?.setGains(this.gains);
         this.pipelineOrtho?.setGains(this.gains);

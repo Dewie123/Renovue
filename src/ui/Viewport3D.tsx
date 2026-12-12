@@ -127,7 +127,7 @@ export function Viewport3D() {
     <PaneBar
       title="3D view" pane="3d"
       left={<>
-        <button className="pb-btn" onClick={() => vp.current?.standardView('top')} title="Top view: look straight down">Top</button>
+        <button className="pb-btn" onClick={() => { set({ navMode: 'orbit' }); vp.current?.standardView('top'); }} title="Top view: look straight down">Top</button>
         <Toggle on={navMode === 'walk'} onClick={() => set({ navMode: navMode === 'walk' ? 'orbit' : 'walk' })} title="Walk through at eye height: W A S D to move, drag to look">Walk</Toggle>
         <Toggle on={!hideCeilings} onClick={() => set({ hideCeilings: !hideCeilings })} title="Show ceilings (false ceilings, coves)">Ceilings</Toggle>
       </>}

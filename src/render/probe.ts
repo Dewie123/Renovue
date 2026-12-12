@@ -11,7 +11,7 @@ import { texture } from 'three/tsl';
 import { PROBE_FACE, type ProbeScene } from './pipeline';
 import type { Metering } from './metering';
 
-export { castGains, exposureFromMetering, type Metering } from './metering';
+export { castGains, exposureFromMetering, withWorkLight, workLightLux, workLightShare, type Metering } from './metering';
 
 const SIZE = PROBE_FACE;
 

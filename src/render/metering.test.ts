@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { castGains, exposureFromMetering } from './metering';
+import { castGains, exposureFromMetering, withWorkLight, workLightLux, workLightShare, WORK_LIGHT_LUMINANCE } from './metering';
 import { lowerTier } from './quality';
 
 describe('exposure from the room probe', () => {
@@ -20,6 +20,45 @@ describe('exposure from the room probe', () => {
     const a = exposureFromMetering({ mean: 20, bright: 50, cast: [1, 1, 1] });
     const b = exposureFromMetering({ mean: 40, bright: 100, cast: [1, 1, 1] });
     expect(b).toBeCloseTo(a / 2, 8);
+  });
+});
+
+describe('the work light of a room with no light of its own', () => {
+  const read = (bright: number, mean = bright * 0.9) => ({ mean, bright, cast: [1, 1, 1] as [number, number, number] });
+
+  it('leaves a room with windows or lamps alone', () => {
+    // 22 cd/m² is the dimmest room of the sample homes (a bedroom of the evening one).
+    for (const b of [22, 67, 400, 2800]) {
+      expect(workLightLux(read(b))).toBe(0);
+      expect(workLightShare(read(b))).toBe(0);
+      expect(withWorkLight(read(b))).toEqual(read(b));
+    }
+  });
+
+  it('keeps the exposure of an unlit room bounded, however little the meter reads', () => {
+    // The bug: a sealed room read less on every probe, and one over the reading ran away to white.
+    const limit = 0.62 / WORK_LIGHT_LUMINANCE;
+    for (const b of [8.9, 1.5, 0.01, 1e-9, 0, NaN]) {
+      const e = exposureFromMetering(withWorkLight(read(b)));
+      expect(Number.isFinite(e)).toBe(true);
+      expect(e).toBeLessThanOrEqual(limit + 1e-12);
+      expect(e).toBeGreaterThan(limit * 0.6);
+    }
+  });
+
+  it('lights a pale wall of a black room to the work level, and fades out as the room gains light', () => {
+    // Ambient E lux on a wall of reflectance 0.8 has luminance 0.8 E / pi.
+    expect((0.8 * workLightLux(read(0))) / Math.PI).toBeCloseTo(WORK_LIGHT_LUMINANCE, 6);
+    expect((0.8 * workLightLux(read(5))) / Math.PI + 5).toBeCloseTo(WORK_LIGHT_LUMINANCE, 6);
+    expect(workLightLux(read(11.9))).toBeLessThan(workLightLux(read(5)));
+    expect(workLightShare(read(0))).toBe(1);
+    expect(workLightShare(read(6))).toBeCloseTo(0.5, 6);
+  });
+
+  it('has no jump in exposure where it switches off', () => {
+    const below = exposureFromMetering(withWorkLight(read(WORK_LIGHT_LUMINANCE - 1e-6)));
+    const above = exposureFromMetering(withWorkLight(read(WORK_LIGHT_LUMINANCE + 1e-6)));
+    expect(below).toBeCloseTo(above, 5);
   });
 });
 
