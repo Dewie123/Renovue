@@ -2,8 +2,9 @@
 import type { Opening, Project, Vec2, Wall } from '../model/types';
 import {
   add, angleOf, closestOnSegment, cross, dist, dot, len, lineIntersect, mul, norm, perp, pointInPolygon,
-  pointKey, polygonArea, sub,
+  pointKey, polygonArea, polygonCentroid, sub,
 } from './vec';
+import earcut from 'earcut';
 
 const NODE_TOL = 2; // mm: endpoints closer than this are joined
 
@@ -163,10 +164,17 @@ export function findFaces(project: Project, levelId?: string, view: PhaseView = 
   const out = new Map<string, HalfEdge[]>();
   const key = (p: Vec2) => pointKey(p, NODE_TOL);
   const halfEdges: HalfEdge[] = [];
+  // The walk below needs one wall between any two corners. A second one (walls drawn on top of each
+  // other, which wallGraph.ts now prevents but older files and half-finished drags can still have)
+  // is left out, so the rooms beside it are still found.
+  const seen = new Set<string>();
   for (const w of walls) {
     const ka = key(w.a);
     const kb = key(w.b);
     if (ka === kb) continue;
+    const pair = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+    if (seen.has(pair)) continue;
+    seen.add(pair);
     pts.set(ka, w.a);
     pts.set(kb, w.b);
     const e1: HalfEdge = { from: ka, to: kb, wallId: w.id, angle: angleOf(sub(w.b, w.a)), used: false };
@@ -242,6 +250,37 @@ export function offsetInwards(poly: Vec2[], dists: number[]): Vec2[] {
     out.push(x && Math.abs(cross(prev.d, cur.d)) > 1e-6 ? x : cur.p);
   }
   return out;
+}
+
+/**
+ * A point well inside a polygon (its centroid can lie outside an L-shaped room): the centroid of
+ * its largest triangle that is not inside any of the `avoid` polygons.
+ */
+export function interiorPoint(poly: Vec2[], avoid: Vec2[][] = []): Vec2 {
+  const ok = (p: Vec2) => pointInPolygon(p, poly) && !avoid.some((a) => pointInPolygon(p, a));
+  const c = polygonCentroid(poly);
+  if (poly.length < 3) return c;
+  const idx = earcut(poly.flatMap((p) => [p.x, p.y]));
+  const tris: { c: Vec2; area: number }[] = [];
+  for (let i = 0; i + 2 < idx.length; i += 3) {
+    const [p, q, r] = [poly[idx[i]], poly[idx[i + 1]], poly[idx[i + 2]]];
+    tris.push({ c: { x: (p.x + q.x + r.x) / 3, y: (p.y + q.y + r.y) / 3 }, area: Math.abs(cross(sub(q, p), sub(r, p))) / 2 });
+  }
+  tris.sort((p, q) => q.area - p.area);
+  if (ok(c) && !avoid.length) return c;
+  for (const t of tris) if (ok(t.c)) return t.c;
+  // Every triangle's centre is taken (a room with another standing free in the middle of it): look on a grid.
+  const xs = poly.map((p) => p.x);
+  const ys = poly.map((p) => p.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const N = 24;
+  for (let i = 1; i < N; i++) {
+    for (let j = 1; j < N; j++) {
+      const p = { x: x0 + ((x1 - x0) * i) / N, y: y0 + ((y1 - y0) * j) / N };
+      if (ok(p)) return p;
+    }
+  }
+  return tris[0]?.c ?? c;
 }
 
 /** The detected outline for a room: the smallest face whose centre polygon contains the seed. */

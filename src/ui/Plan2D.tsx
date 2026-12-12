@@ -9,7 +9,8 @@ import { findFaces, roomOutline, solvePlan, nearestWall } from '../geometry/plan
 import { PlanCustomLayer } from './PlanCustom';
 import { add, angleOf, closestOnSegment, dist, mul, norm, perp, pointInPolygon, polygonCentroid, sub } from '../geometry/vec';
 import {
-  addElectrical, addLight, addOpening, addRectRoom, addRoomLabel, addWall, deleteSelection, moveNode, moveWall,
+  addElectrical, addLight, addOpening, addRectRoom, addRoomLabel, addWall, deleteSelection, moveNode, moveWall, settleWalls, wallRails,
+  type WallRails,
 } from '../model/commands';
 import { useUI } from './uiStore';
 import { newProject } from './fileio';
@@ -68,7 +69,7 @@ export function Plan2D() {
     if (room && room.name !== name) useProject.getState().update('Rename room', (d) => void (d.rooms[id].name = name));
     ui.select({ type: 'room', id });
   };
-  const drag = useRef<null | { kind: 'pan' | 'node' | 'wall' | 'opening' | 'light' | 'room' | 'builtin'; id?: string; start: Vec2; last: Vec2; screen: Vec2; view: View; node?: Vec2 }>(null);
+  const drag = useRef<null | { kind: 'pan' | 'node' | 'wall' | 'opening' | 'light' | 'room' | 'builtin'; id?: string; start: Vec2; last: Vec2; screen: Vec2; view: View; node?: Vec2; rails?: WallRails | null; moved?: boolean }>(null);
   const fitted = useRef(false);
 
   const project = useProject((s) => s.project);
@@ -306,7 +307,8 @@ export function Plan2D() {
       }
       ui.select({ type: hit.type, id: hit.id });
       const kind = hit.type === 'electrical' ? null : hit.type;
-      if (kind) drag.current = { kind, id: hit.id, start: w, last: w, screen, view };
+      // Where a wall stands on another (the stem of a T) is settled now, for the whole drag.
+      if (kind) drag.current = { kind, id: hit.id, start: w, last: w, screen, view, rails: kind === 'wall' ? wallRails(hit.id) : undefined };
       return;
     }
     if (tool === 'wall') {
@@ -402,6 +404,7 @@ export function Plan2D() {
         if (dist(sp.p, dg.node) > 0.5) {
           moveNode(dg.node, sp.p, levelId);
           dg.node = sp.p;
+          dg.moved = true;
         }
         setSnap(sp);
         return;
@@ -416,7 +419,8 @@ export function Plan2D() {
         const stepTotal = Math.round(total / 10) * 10;
         const delta = stepTotal - Math.round(moved / 10) * 10;
         if (delta !== 0) {
-          moveWall(dg.id, mul(n, delta));
+          moveWall(dg.id, mul(n, delta), 'wall-drag', dg.rails);
+          dg.moved = true;
           dg.last = add(dg.start, mul(n, stepTotal));
         }
         return;
@@ -456,6 +460,14 @@ export function Plan2D() {
     const dg = drag.current;
     drag.current = null;
     if (dg?.kind === 'node') setSnap(null);
+    // A wall or corner let go: join it into the plan where it now lies (wallGraph.ts).
+    if (dg?.moved && dg.kind === 'wall' && dg.id) settleWalls(levelId, [dg.id], 'Move wall', 'wall-drag');
+    if (dg?.moved && dg.kind === 'node' && dg.node) {
+      const at = dg.node;
+      const ids = Object.values(useProject.getState().project.walls)
+        .filter((x) => x.levelId === levelId && (dist(x.a, at) <= 2 || dist(x.b, at) <= 2)).map((x) => x.id);
+      settleWalls(levelId, ids, 'Move corner', 'node-drag');
+    }
     if (ui.tool === 'room' && rectStart) {
       const p = computeSnap(toWorld(e.clientX, e.clientY), null, e.altKey).p;
       addRectRoom(rectStart, p, wallSpec, levelId);

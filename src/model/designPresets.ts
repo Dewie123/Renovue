@@ -52,6 +52,7 @@ export function openPreset(id: string, leaving: Capture = {}) {
     loadDesign(d as Project, pr.design);
     d.activePresetId = id;
   });
+  useProject.getState().repairWalls(); // an option stored before walls were kept clean (wallGraph.ts)
 }
 
 /** A new preset that starts as a copy of the current one, and open it. Returns its id. */

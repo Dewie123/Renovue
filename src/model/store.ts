@@ -6,7 +6,8 @@ import { nanoid } from 'nanoid';
 import { Project } from './types';
 import { sampleHomes } from './samples';
 import { MAX_ENTRIES, ORIGIN, pathTo, stateAt, type TimelineEntry } from './history';
-import { ensureActivePreset } from './workspace';
+import { captureDesign, ensureActivePreset } from './workspace';
+import { tidyAllWalls } from './wallGraph';
 
 enablePatches();
 
@@ -40,6 +41,12 @@ interface ProjectState {
   /** Make the state after step `id` the current design, as a new undoable step (nothing is lost). */
   restoreVersion: (id: string, label: string) => void;
   nameVersion: (id: string, name: string) => void;
+  /**
+   * Mend walls drawn on top of each other or across each other (plans made before wallGraph.ts
+   * kept them clean): such walls left rooms without a floor and covered doors and windows. Done as
+   * an ordinary undoable step, so the version history stays true. Returns whether anything was mended.
+   */
+  repairWalls: () => boolean;
 }
 
 /** Called when an edit is attempted during a preview (the UI shows a hint). */
@@ -61,6 +68,7 @@ function appendStep(timeline: TimelineEntry[], step: Omit<TimelineEntry, 'id' | 
 }
 
 const MAX_HISTORY = 500;
+export const REPAIR_LABEL = 'Repair overlapping walls';
 let lastCoalesce: { key: string; at: number } | null = null;
 
 export const useProject = create<ProjectState>((set, get) => ({
@@ -126,6 +134,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       project: ensureActivePreset(p), past: [], future: [], revision: get().revision + 1, dirty: false, filePath,
       timeline: history?.entries ?? [], versionNames: history?.names ?? {}, preview: null,
     });
+    get().repairWalls();
   },
   markSaved: (filePath) => set({ dirty: false, filePath }),
   previewVersion: (id) => {
@@ -151,6 +160,17 @@ export const useProject = create<ProjectState>((set, get) => ({
       past: [...past, { label, redo: forward, undo: back, at: performance.now() }].slice(-MAX_HISTORY), future: [],
       revision: get().revision + 1, dirty: true,
     });
+  },
+  repairWalls: () => {
+    const before = get().past.length;
+    get().update(REPAIR_LABEL, (d) => {
+      if (!tidyAllWalls(d)) return;
+      // The mended plan is this option's starting point: it is not a layout change to offer to the others.
+      const active = d.presets.find((x) => x.id === d.activePresetId);
+      if (active) active.design = captureDesign(d as Project);
+    });
+    lastCoalesce = null;
+    return get().past.length > before;
   },
   nameVersion: (id, name) => {
     const names = { ...get().versionNames };

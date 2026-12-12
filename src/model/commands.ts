@@ -1,78 +1,39 @@
 // Editing commands. Each runs as one undoable step on the project store.
-import type { Draft } from 'immer';
 import type { BuiltIn, BuiltInTemplate, Ceiling, ElectricalKind, Light, LightKind, Opening, OpeningKind, Project, TreatmentKind, Vec2, Wall, WallFeature, WallType, WindowTreatment } from './types';
 import { newId, useProject } from './store';
 import { ELECTRICAL_PRESETS, LIGHT_PRESETS, OPENING_DEFAULTS, SG, SKIRTING_DEFAULT, WALL_PRESETS } from './presets';
-import { closestOnSegment, dist, dot, norm, sub } from '../geometry/vec';
+import { dist, dot, lineIntersect, norm, pointInPolygon, sub } from '../geometry/vec';
+import { findFaces, interiorPoint, roomOutline } from '../geometry/plan';
+import { healAt, railAt, removeWall, samePoint, splitWallsAt, tidyWalls, type Rail } from './wallGraph';
 
-const SNAP = 2; // mm: endpoints closer than this are the same node
-
-const same = (a: Vec2, b: Vec2) => dist(a, b) <= SNAP;
-
-/** Split any wall whose interior contains point p (T-junction). Openings stay on the correct piece. */
-function splitWallsAt(d: Draft<Project>, p: Vec2, levelId: string, exceptId?: string) {
-  for (const w of Object.values(d.walls)) {
-    if (w.id === exceptId || w.levelId !== levelId) continue;
-    if (same(w.a, p) || same(w.b, p)) continue;
-    const c = closestOnSegment(p, w.a, w.b);
-    if (c.distance > SNAP || c.t <= 0 || c.t >= 1) continue;
-    const L = dist(w.a, w.b);
-    const cut = c.t * L;
-    const id2 = newId('w');
-    const w2: Wall = { ...JSON.parse(JSON.stringify(w)), id: id2, a: { ...c.point } };
-    w.b = { ...c.point };
-    d.walls[id2] = w2;
-    for (const o of Object.values(d.openings)) {
-      if (o.wallId !== w.id) continue;
-      if (o.offset > cut) {
-        o.wallId = id2;
-        o.offset -= cut;
-      }
-    }
-  }
-}
-
-/** Split the new wall where existing wall endpoints lie on it. */
-function splitNewWall(d: Draft<Project>, w: Draft<Wall>) {
-  const pts: Vec2[] = [];
-  for (const o of Object.values(d.walls)) {
-    if (o.id === w.id || o.levelId !== w.levelId) continue;
-    for (const p of [o.a, o.b]) {
-      const c = closestOnSegment(p, w.a, w.b);
-      if (c.distance <= SNAP && c.t > 0.0001 && c.t < 0.9999 && !same(p, w.a) && !same(p, w.b)) pts.push({ ...p });
-    }
-  }
-  if (!pts.length) return;
-  const dir = norm(sub(w.b, w.a));
-  pts.sort((p, q) => dot(sub(p, w.a), dir) - dot(sub(q, w.a), dir));
-  const end = { ...w.b };
-  let cur = w;
-  for (const p of pts) {
-    cur.b = { ...p };
-    const id = newId('w');
-    const next: Wall = { ...JSON.parse(JSON.stringify(cur)), id, a: { ...p }, b: { ...end } };
-    d.walls[id] = next;
-    cur = d.walls[id];
-  }
-}
+const same = samePoint;
 
 export interface WallSpec { type: WallType; thickness: number; height?: number }
 
+const wallFrom = (id: string, a: Vec2, b: Vec2, spec: WallSpec, levelId: string): Wall => ({
+  id, levelId, a: { ...a }, b: { ...b }, thickness: spec.thickness, height: spec.height ?? SG.ceilingHeight,
+  type: spec.type, phase: 'existing', noHack: WALL_PRESETS[spec.type].noHack,
+});
+
+/**
+ * Draw a wall. It is joined into the plan properly (wallGraph.ts): walls it touches or crosses are
+ * split there, and where it runs along a wall that is already there, that part of it is not added.
+ */
 export function addWall(a: Vec2, b: Vec2, spec: WallSpec, levelId: string): string | null {
   if (dist(a, b) < 10) return null;
   const id = newId('w');
   useProject.getState().update('Draw wall', (d) => {
-    splitWallsAt(d, a, levelId);
-    splitWallsAt(d, b, levelId);
-    d.walls[id] = {
-      id, levelId, a: { ...a }, b: { ...b }, thickness: spec.thickness, height: spec.height ?? SG.ceilingHeight,
-      type: spec.type, phase: 'existing', noHack: WALL_PRESETS[spec.type].noHack,
-    };
-    splitNewWall(d, d.walls[id]);
+    d.walls[id] = wallFrom(id, a, b, spec, levelId);
+    tidyWalls(d, levelId, { fresh: [id] });
   });
   return id;
 }
 
+/**
+ * Draw a rectangular room: four walls and its name. Sides that run along walls already there use
+ * those walls. A room drawn inside another room (a storeroom in a corner of the living room) leaves
+ * the outer room whole, with its name moved out of the new room if that is where it was.
+ */
 export function addRectRoom(p0: Vec2, p1: Vec2, spec: WallSpec, levelId: string, name = 'Room') {
   const x0 = Math.min(p0.x, p1.x);
   const x1 = Math.max(p0.x, p1.x);
@@ -80,26 +41,41 @@ export function addRectRoom(p0: Vec2, p1: Vec2, spec: WallSpec, levelId: string,
   const y1 = Math.max(p0.y, p1.y);
   if (x1 - x0 < 300 || y1 - y0 < 300) return;
   const corners = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  const centre = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
   useProject.getState().update('Draw room', (d) => {
+    const rooms = Object.values(d.rooms).filter((r) => r.levelId === levelId);
+    const before = findFaces(d as Project, levelId);
+    const outlineBefore = new Map(rooms.map((r) => [r.id, roomOutline(before, r.seed)]));
     const created: string[] = [];
     for (let i = 0; i < 4; i++) {
-      const a = corners[i];
-      const b = corners[(i + 1) % 4];
-      // Skip edges that already exist (rooms drawn against existing walls).
-      const exists = Object.values(d.walls).some((w) => w.levelId === levelId && ((same(w.a, a) && same(w.b, b)) || (same(w.a, b) && same(w.b, a))));
-      if (exists) continue;
-      splitWallsAt(d, a, levelId);
-      splitWallsAt(d, b, levelId);
       const id = newId('w');
-      d.walls[id] = {
-        id, levelId, a: { ...a }, b: { ...b }, thickness: spec.thickness, height: spec.height ?? SG.ceilingHeight,
-        type: spec.type, phase: 'existing', noHack: WALL_PRESETS[spec.type].noHack,
-      };
+      d.walls[id] = wallFrom(id, corners[i], corners[(i + 1) % 4], spec, levelId);
       created.push(id);
     }
-    for (const id of created) if (d.walls[id]) splitNewWall(d, d.walls[id]);
+    tidyWalls(d, levelId, { fresh: created });
+
+    // The space the new name will label. A room whose own name now sits inside it has had this room
+    // cut out of it: its name moves to the largest part of it that is left.
+    const faces = findFaces(d as Project, levelId);
+    const mine = roomOutline(faces, centre);
+    let vacant = true;
+    if (mine) {
+      for (const r of rooms) {
+        if (!pointInPolygon(r.seed, mine.centre)) continue;
+        const old = outlineBefore.get(r.id);
+        const rest = !old ? [] : faces
+          .filter((f) => f !== mine && pointInPolygon(interiorPoint(f.inner, [mine.centre]), old.centre))
+          .filter((f) => !rooms.some((q) => q.id !== r.id && roomOutline(faces, q.seed) === f))
+          .sort((p, q) => q.areaM2 - p.areaM2);
+        if (rest[0]) {
+          const s = interiorPoint(rest[0].inner, [mine.centre]);
+          r.seed = { x: Math.round(s.x), y: Math.round(s.y) };
+        } else vacant = false; // the rectangle was drawn over a room that already has a name
+      }
+    }
+    if (!vacant) return;
     const rid = newId('r');
-    d.rooms[rid] = { id: rid, levelId, name, seed: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, ceilingHeight: SG.ceilingHeight, floorOffset: 0, skirting: { ...SKIRTING_DEFAULT } };
+    d.rooms[rid] = { id: rid, levelId, name, seed: centre, ceilingHeight: SG.ceilingHeight, floorOffset: 0, skirting: { ...SKIRTING_DEFAULT } };
   });
 }
 
@@ -121,21 +97,61 @@ export function moveNode(from: Vec2, to: Vec2, levelId: string, coalesce = 'node
   }, coalesce);
 }
 
-/** Translate a wall; connected walls stretch to follow. */
-export function moveWall(id: string, delta: Vec2, coalesce = 'wall-drag') {
+/** For each end of a wall: the wall it stands on, if it is the stem of a T there (see railAt). */
+export interface WallRails { a: Rail | null; b: Rail | null }
+
+/** The rails of a wall as the plan stands now. Taken once when a drag starts, and kept for all of it. */
+export function wallRails(id: string): WallRails | null {
+  const p = useProject.getState().project;
+  const w = p.walls[id];
+  return w ? { a: railAt(p, w, w.a), b: railAt(p, w, w.b) } : null;
+}
+
+/**
+ * Translate a wall. At an ordinary corner the walls it meets stretch to follow, so a room stays
+ * closed. Where the wall is the stem of a T, standing on a straight wall that carries on past it,
+ * only the stem moves: its end slides along that wall, which stays exactly where it is (and runs
+ * off its end as a free end if dragged past it).
+ */
+export function moveWall(id: string, delta: Vec2, coalesce = 'wall-drag', rails?: WallRails | null) {
   useProject.getState().update('Move wall', (d) => {
     const w = d.walls[id];
     if (!w) return;
+    const r = rails ?? { a: railAt(d, w, w.a), b: railAt(d, w, w.b) };
     const a0 = { ...w.a };
     const b0 = { ...w.b };
+    const dir = norm(sub(b0, a0));
+    const moved = (e: Vec2, rail: Rail | null): Vec2 => {
+      const free = { x: e.x + delta.x, y: e.y + delta.y };
+      return rail ? lineIntersect(free, dir, rail.p, rail.d) ?? free : free;
+    };
+    const a1 = moved(a0, r.a);
+    const b1 = moved(b0, r.b);
     for (const o of Object.values(d.walls)) {
-      if (o.levelId !== w.levelId) continue;
-      if (same(o.a, a0)) o.a = { x: o.a.x + delta.x, y: o.a.y + delta.y };
-      else if (same(o.a, b0)) o.a = { x: o.a.x + delta.x, y: o.a.y + delta.y };
-      if (same(o.b, a0)) o.b = { x: o.b.x + delta.x, y: o.b.y + delta.y };
-      else if (same(o.b, b0)) o.b = { x: o.b.x + delta.x, y: o.b.y + delta.y };
+      if (o.levelId !== w.levelId || o.id === id) continue;
+      for (const end of ['a', 'b'] as const) {
+        if (!r.a && same(o[end], a0)) o[end] = { ...a1 };
+        else if (!r.b && same(o[end], b0)) o[end] = { ...b1 };
+      }
+    }
+    w.a = a1;
+    w.b = b1;
+    // The wall the stem stood on is one piece again where the stem left it, and split where it now stands.
+    for (const [rail, from, to] of [[r.a, a0, a1], [r.b, b0, b1]] as const) {
+      if (!rail) continue;
+      healAt(d, from, w.levelId);
+      splitWallsAt(d, to, w.levelId, id);
     }
   }, coalesce);
+}
+
+/**
+ * After a wall or corner has been dragged and let go: join the walls that were moved into the plan
+ * where they now lie (split what they touch or cross; drop what lies on top of another wall).
+ * Not done during the drag, when a wall passing over another must not swallow it.
+ */
+export function settleWalls(levelId: string, moved: string[], label: string, coalesce: string) {
+  useProject.getState().update(label, (d) => void tidyWalls(d, levelId, { fresh: moved }), coalesce);
 }
 
 /**
@@ -179,14 +195,18 @@ export function setWallLength(id: string, length: number) {
       if (hitA) o.a = { x: o.a.x + delta.x, y: o.a.y + delta.y };
       if (hitB) o.b = { x: o.b.x + delta.x, y: o.b.y + delta.y };
     }
+    tidyWalls(d, w.levelId, { fresh: translated });
   }, `len-${id}`);
 }
 
 export function deleteWall(id: string) {
   useProject.getState().update('Delete wall', (d) => {
-    delete d.walls[id];
-    for (const o of Object.values(d.openings)) if (o.wallId === id) delete d.openings[o.id];
-    for (const e of Object.values(d.electrical)) if (e.wallId === id) delete d.electrical[e.id];
+    const w = d.walls[id];
+    if (!w) return;
+    const ends = [{ ...w.a }, { ...w.b }];
+    removeWall(d, id);
+    // A wall this one stood on (it was the stem of a T) is one piece again.
+    for (const p of ends) healAt(d, p, w.levelId);
   });
 }
 
