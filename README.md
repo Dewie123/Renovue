@@ -102,6 +102,7 @@ pnpm dev:electron   # the same UI inside the Electron window
 | `pnpm dist` | Build the **Production** installer locally: `release/Renovue_Installer.exe`. Publishes nothing. |
 | `pnpm dist:test` | Build the **Test** installer locally: `release/test/Renovue_Test_Installer.exe`. Publishes nothing. |
 | `pnpm dist:dir` | Unpacked Production build in `release/win-unpacked/` (quick smoke tests). |
+| `pnpm dist:store` | Build the Microsoft Store package `release/Renovue_Store.appx` locally, publish nothing (see [Microsoft Store](#microsoft-store)). |
 | `pnpm release:test` | Build and **publish** a Test release (see [Releasing](#releasing)). |
 | `pnpm release` | Bump, tag, build and **publish** a Production release. |
 | `node scripts/snap.mjs out.png --chrome` | Screenshot the running dev server in Chrome (visual checks; see the file for options). |
@@ -183,7 +184,38 @@ Options: `--build-only` (build locally, publish nothing), `--skip-checks` (skip 
 
 ### Code signing
 
-Installers are **not code-signed** (a certificate is a paid licence, deliberately not used). Windows SmartScreen may show *"Windows protected your PC"* on first install: **More info → Run anyway**.
+The GitHub installers are **not code-signed** yet (a certificate is a paid licence). Windows SmartScreen may show *"Windows protected your PC"* on first install: **More info → Run anyway**. The Microsoft Store package below needs no certificate: the Store signs it, and a Store install never shows that warning.
+
+### Microsoft Store
+
+Production is also packaged for the Microsoft Store (decided 2026-12-12; published under the owner's individual Partner Center account). The GitHub installer stays as it is, for direct downloads and for the Test channel, which is never in the Store.
+
+| | GitHub installer (`Renovue_Installer.exe`) | Store package (`Renovue_Store.appx`) |
+|---|---|---|
+| Channels | Test and Production | Production only |
+| Signed by | nobody yet | Microsoft, on submission |
+| Updates | the app's own updater (electron-updater) | the Store |
+| Data folder | `%APPDATA%\Renovue` | the same path as the app sees it, kept by Windows inside the package's own folder and **removed when the app is uninstalled** (saved `.reno` files are not touched) |
+
+The two are separate installs: someone with both has two Renovues, each with its own recent-files list.
+
+**One-time setup**
+
+1. Open a developer account at partner.microsoft.com (individual) and reserve the name **Renovue**.
+2. Copy the three values from **Product identity** into `build/store-identity.json`: `identityName` (Package/Identity/Name), `publisher` (Package/Identity/Publisher, starts with `CN=`) and `publisherDisplayName`. They are public (every installed package shows them), so the file is committed. The Store rejects a package whose identity differs from the account's.
+
+**Each release**
+
+Once that file is filled in, `pnpm release` builds `release/Renovue_Store.appx` next to the installer. It is **not uploaded by the script**: create a new submission in Partner Center, upload the file, and wait for certification (usually one to three days). The package is deliberately unsigned; it cannot be installed by double-clicking, only through the Store.
+
+`pnpm dist:store` builds the package on its own. While the identity file is empty it uses placeholders, which proves the build works but cannot be uploaded.
+
+**What is different inside the Store package**
+
+- `process.windowsStore` is true, so `electron/main.cjs` leaves electron-updater off; **Help → About** says *Updates are installed by the Microsoft Store* and *Check for updates* is unavailable.
+- The one-off move of the old `3Drenoview` profile folder is skipped.
+- The version is written as `X.Y.Z.0` (the Store's four-part form).
+- Tile and logo images come from `build/appx/`, generated from `build/icon.png` by `scripts/make-installer-art.ps1`.
 
 ---
 
@@ -197,6 +229,7 @@ Implemented with **electron-updater** using a *generic* feed (the URLs above), c
 - A channel with no release yet (404) is treated as *up to date*; other errors show in **Help → About**.
 - Full downloads only (`disableDifferentialDownload`): installer file names are the same in every release, which block-level differential updates cannot handle.
 - Log: `%APPDATA%\Renovue\updates.log` (or `Renovue Test`).
+- Off in the Microsoft Store package (the Store updates it; see [Microsoft Store](#microsoft-store)).
 - Disabled in dev and when the environment variable `RENOVUE_NO_UPDATE` is set (automated tests).
 
 ---

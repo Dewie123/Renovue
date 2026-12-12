@@ -147,7 +147,7 @@ export function Toolbar() {
     {
       id: 'help', label: 'Help', items: [
         ...(updates.state === 'ready' ? [{ label: `Restart to install ${updates.version}`, onClick: () => void installUpdate() }] : []),
-        { label: 'Check for updates', disabled: channel === 'dev' || updates.state === 'checking' || updates.state === 'downloading', onClick: () => { void checkForUpdates(); setAboutOpen(true); } },
+        { label: 'Check for updates', disabled: channel === 'dev' || updates.state === 'disabled' || updates.state === 'checking' || updates.state === 'downloading', onClick: () => { void checkForUpdates(); setAboutOpen(true); } },
         { label: 'Show the tour', onClick: () => ui.set({ tourOpen: true }), title: 'A short walk through the main parts of the app' },
         { sep: true },
         { label: 'About Renovue', onClick: () => setAboutOpen(true) },

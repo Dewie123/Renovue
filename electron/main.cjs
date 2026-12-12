@@ -10,7 +10,7 @@ const isDev = !app.isPackaged;
 const CHANNEL = isDev ? 'dev' : (require('../package.json').renovueChannel || 'production');
 // Tests run against a throwaway profile so they never touch the user's recent files or recovery data.
 if (process.env.RENOVIEW_USER_DATA) app.setPath('userData', process.env.RENOVIEW_USER_DATA);
-else if (CHANNEL === 'production') {
+else if (CHANNEL === 'production' && !process.windowsStore) {
   // (Production only: the Test app must never take over the real profile.)
   // The app was renamed from 3Drenoview, which moved its profile folder (%APPDATA%\<productName>).
   // On the first run under the new name, carry the old profile over so recent files, crash
@@ -255,10 +255,13 @@ const sendUpdate = () => {
 };
 const setUpdate = (patch) => { Object.assign(updates, patch); sendUpdate(); };
 let autoUpdater = null;
-const updatesEnabled = !isDev && !process.env.RENOVUE_NO_UPDATE;
+// Installed from the Microsoft Store (process.windowsStore): the Store delivers updates, and the
+// package folder cannot be written by an installer, so the app's own updater stays off.
+const fromStore = Boolean(process.windowsStore);
+const updatesEnabled = !isDev && !fromStore && !process.env.RENOVUE_NO_UPDATE;
 
 function initUpdater() {
-  if (!updatesEnabled) { setUpdate({ state: 'disabled', message: isDev ? 'Updates are off in development.' : 'Updates are turned off.' }); return; }
+  if (!updatesEnabled) { setUpdate({ state: 'disabled', message: isDev ? 'Updates are off in development.' : fromStore ? 'Updates are installed by the Microsoft Store.' : 'Updates are turned off.' }); return; }
   autoUpdater = require('electron-updater').autoUpdater;
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;

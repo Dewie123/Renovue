@@ -1,6 +1,7 @@
 # Builds the installer wizard artwork from brand/renovue_logo.jpeg (white background):
 #   build/installerSidebar.bmp    164x314  Welcome / Finish pages (also used by the uninstaller)
 #   build/installerHeader.bmp     150x57   top-right of the inner pages (folder, progress)
+#   build/appx/*.png              Microsoft Store tile and logo images (from build/icon.png)
 # NSIS needs 24-bit BMPs at exactly these sizes. Run: powershell -File scripts/make-installer-art.ps1
 Add-Type -AssemblyName System.Drawing
 $root = Split-Path -Parent $PSScriptRoot
@@ -73,3 +74,28 @@ $g.Dispose(); $icon.Dispose(); $logo.Dispose()
 $out.Save((Join-Path $root 'build\icon-test.png'), [System.Drawing.Imaging.ImageFormat]::Png)
 $out.Dispose()
 Write-Output 'ok'
+
+# ---- Microsoft Store package (build/appx): the tile and logo images Windows asks for ----
+# The mark on white at each size (the mark is navy line work, so it needs the white behind it on
+# a dark taskbar or Start menu). electron-builder picks these up by file name.
+$icon = [System.Drawing.Image]::FromFile((Join-Path $root 'build\icon.png'))
+$appx = Join-Path $root 'build\appx'
+New-Item -ItemType Directory -Force $appx | Out-Null
+function Save-Tile([string]$file, [int]$w, [int]$h) {
+  $bmp = New-Object System.Drawing.Bitmap($w, $h, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+  $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+  $g.Clear([System.Drawing.Color]::White)
+  $side = [Math]::Min($w, $h)
+  $g.DrawImage($icon, [int](($w - $side) / 2), [int](($h - $side) / 2), $side, $side)
+  $g.Dispose()
+  $bmp.Save((Join-Path $appx $file), [System.Drawing.Imaging.ImageFormat]::Png)
+  $bmp.Dispose()
+}
+Save-Tile 'StoreLogo.png' 50 50
+Save-Tile 'Square44x44Logo.png' 44 44
+Save-Tile 'Square150x150Logo.png' 150 150
+Save-Tile 'Wide310x150Logo.png' 310 150
+$icon.Dispose()
+Write-Output 'appx ok'

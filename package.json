@@ -15,6 +15,7 @@
     "electron": "electron .",
     "dist": "pnpm build && electron-builder --config electron-builder.config.cjs --win nsis --publish never",
     "dist:dir": "pnpm build && electron-builder --config electron-builder.config.cjs --win --dir --publish never",
+    "dist:store": "pnpm build && electron-builder --config electron-builder.config.cjs --win appx --publish never",
     "dist:test": "node scripts/release.mjs test --build-only",
     "release": "node scripts/release.mjs production",
     "release:test": "node scripts/release.mjs test"

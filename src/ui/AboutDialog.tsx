@@ -14,7 +14,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
       actions={<>
         {channel !== 'dev' && updates.state === 'ready'
           ? <button className="primary" onClick={() => void installUpdate()}>Restart and update</button>
-          : channel !== 'dev' && <button disabled={busy} onClick={() => void checkForUpdates()}>Check for updates</button>}
+          : channel !== 'dev' && updates.state !== 'disabled' && <button disabled={busy} onClick={() => void checkForUpdates()}>Check for updates</button>}
         <button className={channel === 'dev' || updates.state !== 'ready' ? 'primary' : ''} onClick={onClose}>Close</button>
       </>}
     >

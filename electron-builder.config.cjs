@@ -17,6 +17,16 @@ const channel = process.env.RENOVUE_CHANNEL === 'test' ? 'test' : 'production';
 const test = channel === 'test';
 const name = test ? 'Renovue Test' : 'Renovue';
 
+// Microsoft Store package (Production only): `electron-builder --win appx` builds
+// release/Renovue_Store.appx for upload in Partner Center. The Store signs it, so no certificate
+// is needed. The three identity values are copied from Partner Center → Product identity into
+// build/store-identity.json (they are public: every installed package shows them); the Store
+// rejects a package whose identity differs. scripts/release.mjs builds the package only once
+// they are filled in. Inside the Store package the app's own updater is off (electron/main.cjs,
+// process.windowsStore): the Store delivers updates.
+const store = require('./build/store-identity.json');
+const storeReady = Boolean(store.identityName && store.publisher && store.publisherDisplayName);
+
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId: test ? 'com.dewie123.renovue.test' : 'com.dewie123.renovue',
@@ -57,6 +67,18 @@ module.exports = {
   // channel: Test builds now have plain X.Y.Z versions, so the feed can't be told apart by a
   // '-test' suffix any more; naming the channel keeps Test on test.yml and production on latest.yml.
   publish: [{ provider: 'generic', url: test ? `${RELEASES}/download/test-latest` : `${RELEASES}/latest/download`, channel: test ? 'test' : 'latest' }],
+  appx: {
+    // Placeholders let a local trial package be built before the Partner Center account exists;
+    // such a package cannot be uploaded.
+    identityName: storeReady ? store.identityName : 'Renovue.Unregistered',
+    publisher: storeReady ? store.publisher : 'CN=Unregistered',
+    publisherDisplayName: storeReady ? store.publisherDisplayName : 'Unregistered',
+    applicationId: 'Renovue',
+    displayName: name,
+    backgroundColor: '#FFFFFF',
+    languages: ['en-US'],
+    artifactName: 'Renovue_Store.${ext}',
+  },
   fileAssociations: test ? [] : [
     { ext: 'reno', name: 'Renovue project', description: 'Renovue project', role: 'Editor' },
   ],

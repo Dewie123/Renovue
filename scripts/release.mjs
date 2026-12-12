@@ -127,8 +127,14 @@ if (!buildOnly) {
 // ---- Build --------------------------------------------------------------------------------------
 step('Building the app and installer');
 run('pnpm', ['exec', 'vite', 'build']);
-run('pnpm', ['exec', 'electron-builder', '--config', 'electron-builder.config.cjs', '--win', 'nsis', '--publish', 'never'],
+// Production also builds the Microsoft Store package, once build/store-identity.json holds the
+// identity from Partner Center. It is not uploaded here: it is submitted by hand in Partner Center.
+const storeId = JSON.parse(readFileSync('build/store-identity.json', 'utf8'));
+const withStore = channel === 'production' && Boolean(storeId.identityName && storeId.publisher && storeId.publisherDisplayName);
+run('pnpm', ['exec', 'electron-builder', '--config', 'electron-builder.config.cjs', '--win', 'nsis', ...(withStore ? ['appx'] : []), '--publish', 'never'],
   { RENOVUE_CHANNEL: channel, RENOVUE_VERSION: version });
+const storePackage = join('release', 'Renovue_Store.appx');
+if (withStore && !existsSync(storePackage)) fail(`Expected ${storePackage} after the build.`);
 const outDir = channel === 'test' ? 'release/test' : 'release';
 const installer = join(outDir, channel === 'test' ? 'Renovue_Test_Installer.exe' : 'Renovue_Installer.exe');
 const feedFile = join(outDir, channel === 'test' ? 'test.yml' : 'latest.yml');
@@ -136,6 +142,7 @@ for (const f of [installer, feedFile]) if (!existsSync(f)) fail(`Expected ${f} a
 const feed = readFileSync(feedFile, 'utf8');
 if (!feed.includes(`version: ${version}`)) fail(`${feedFile} does not describe version ${version}:\n${feed}`);
 console.log(`  ${installer} (${(statSync(installer).size / 1048576).toFixed(1)} MB)`);
+if (withStore) console.log(`  ${storePackage} (${(statSync(storePackage).size / 1048576).toFixed(1)} MB)`);
 if (buildOnly) { console.log('\n✔ Built (not published).'); process.exit(0); }
 
 // ---- Release notes -----------------------------------------------------------------------------
@@ -185,3 +192,4 @@ if (!live.includes(`version: ${version}`)) fail(`The feed ${feedUrl} does not sh
 console.log(`  ${feedUrl} → ${version}`);
 console.log(`\n✔ Published ${rel.html_url}`);
 console.log(`  Download: https://github.com/${OWNER}/${REPO}/releases/download/${tag}/${basename(installer)}`);
+if (withStore) console.log(`\n  Microsoft Store: upload ${storePackage} as a new submission in Partner Center (partner.microsoft.com).`);
