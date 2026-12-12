@@ -645,6 +645,14 @@ input.numfield { font-variant-numeric: tabular-nums; }
 .doc-dirty { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
 .menubar .quick { border-left: none; padding-left: 0; }
 .menubar .quick:first-of-type { margin-left: 0; }
+/* The document name and preset sit in the middle of the window itself, not of whatever room the
+   menus leave (which shifts whenever a menu is added). Only on a window too narrow for that do
+   they go back to the space between the menus and the buttons. */
+@media (min-width: 1250px) {
+  .titlebar { position: relative; }
+  .titlebar-doc { position: absolute; left: 50%; top: 0; height: 100%; transform: translateX(-50%); flex: none; max-width: calc(100vw - 1130px); }
+  .menubar .quick { margin-left: auto; }
+}
 
 /* Panes float as rounded cards on the app background. */
 .workspace { gap: 6px; padding: 6px; background: var(--bg); }
