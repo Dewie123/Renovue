@@ -43,8 +43,10 @@ interface UIState {
   presetCamera: boolean;
   /** Settings › Developer Readouts: renderer, frame rate, exposure and light level in the 3D view (remembered). */
   devReadouts: boolean;
-  /** The reference board (ReferencePanel): the floating window of pictures and colours. Remembered. */
+  /** The reference board (ReferencePanel): pictures and colours floating over the views. Remembered. */
   refOpen: boolean;
+  /** A wall chain or a room rectangle is half drawn in the plan: the reference board keeps out from under the pointer. */
+  planBusy: boolean;
   /**
    * Compare view, over the plan and 3D panes: the options shown together ('current' = the design as
    * it is now, otherwise preset ids), side by side or split by a slider, each as its plan, its 3D view
@@ -83,6 +85,7 @@ export const useUI = create<UIState>((set) => ({
   presetCamera: false,
   devReadouts: readPref('devReadouts', false),
   refOpen: readPref('refOpen', false),
+  planBusy: false,
   compare: null,
   theme: storedTheme(),
   setTheme: (theme) => { applyTheme(theme); set({ theme }); },

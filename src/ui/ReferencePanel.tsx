@@ -1,45 +1,86 @@
-// The reference board: a small window that floats over the plan and the 3D view, holding the
-// pictures and the colour scheme kept with the project (model/references.ts). It can be dragged
-// anywhere by its title bar, resized by its corner, rolled up to just the title bar, and closed
-// (View > Reference board, or the pictures button in the title bar, brings it back). Where it is
-// and how big is remembered on this computer; what is on it is saved in the project.
+// The reference board: the pictures and the colour scheme kept with the project
+// (model/references.ts), there to glance at while drawing. It is meant to stay out of the way:
+//
+//   - At rest it is only the picture, with the colour scheme as a row of dots under it. Its
+//     controls (name, eyedropper, colours, remove, roll up, close, the other pictures, the resize
+//     corner) appear while the mouse is over it.
+//   - It starts small, in the bottom right corner of the plan, and its edges catch on the edges of
+//     the plan and 3D panes when it is dragged near them.
+//   - While you are drawing or dragging in the plan or the 3D view and the pointer comes near it,
+//     it fades and lets the clicks through, so it never blocks a wall being placed.
+//   - Holding Space shows it large in the middle of the window for as long as the key is down,
+//     open or not: a quick look at the floor plan without keeping anything on screen.
+//   - Rolled up, it is a small chip: a thumbnail and the colour dots.
+//
+// Where it is and how big is remembered on this computer; what is on it is saved in the project.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronDown, ImagePlus, Minus, Pipette, Plus, Trash2, X } from 'lucide-react';
+import { ImagePlus, Images, Minus, Palette, Pipette, Plus, Trash2, X } from 'lucide-react';
 import { useProject } from '../model/store';
 import {
   MAX_REFERENCE_IMAGES, addReferenceImage, addReferenceSwatch, hexFromRgb, normalHex, removeReferenceImage, removeReferenceSwatch,
   renameReferenceImage, updateReferenceSwatch,
 } from '../model/references';
-import type { ReferenceImage } from '../model/types';
+import type { ReferenceImage, ReferenceSwatch } from '../model/types';
 import { useUI } from './uiStore';
 import { toast } from './Toast';
 
-// ---- Where the window is (remembered on this computer) ------------------------------------------
+/** What an empty board says it is for. */
+const BOARD_INTRO = 'Use this reference board to pin up your floorplan, reference images, and plan out your color scheme.';
+
+// ---- Where the board is (remembered on this computer) -------------------------------------------
 
 interface Box { x: number; y: number; w: number; h: number; min: boolean }
-const BOX_KEY = 'renovue.referenceBoard';
-const MIN_W = 260;
-const MIN_H = 240;
-/** Height of the app's title bar: the window cannot be dragged up underneath it. */
+const BOX_KEY = 'renovue.referenceBoard.v2';
+const MIN_W = 200;
+const MIN_H = 150;
+/** Height of the app's title bar: the board cannot be dragged up underneath it. */
 const TOP = 40;
+/** Gap kept to a pane's edge when the board catches on it, and how near it must come to catch. */
+const EDGE_GAP = 10;
+const EDGE_CATCH = 14;
+/** How near the pointer comes, while drawing or dragging, before the board fades out of the way. */
+const NEAR = 28;
 
 function clampBox(b: Box): Box {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const w = Math.max(MIN_W, Math.min(b.w, vw - 16));
   const h = Math.max(MIN_H, Math.min(b.h, vh - TOP - 16));
-  // Some of the title bar always stays on screen, so the window can be caught again.
-  return { ...b, w, h, x: Math.max(100 - w, Math.min(b.x, vw - 100)), y: Math.max(TOP, Math.min(b.y, vh - 36)) };
+  // Some of it always stays on screen, so it can be caught again.
+  return { ...b, w, h, x: Math.max(80 - w, Math.min(b.x, vw - 80)), y: Math.max(TOP, Math.min(b.y, vh - 60)) };
 }
 
-function storedBox(): Box {
+function storedBox(): Box | null {
   try {
     const v = JSON.parse(localStorage.getItem(BOX_KEY) ?? 'null') as Partial<Box> | null;
     if (v && [v.x, v.y, v.w, v.h].every((n) => typeof n === 'number' && Number.isFinite(n))) {
       return clampBox({ x: v.x!, y: v.y!, w: v.w!, h: v.h!, min: !!v.min });
     }
   } catch { /* nothing remembered */ }
-  return clampBox({ x: window.innerWidth - 420, y: 96, w: 380, h: 440, min: false });
+  return null;
+}
+
+const panes = () => [...document.querySelectorAll('.view-pane')].map((el) => el.getBoundingClientRect());
+
+/** The first time: small, in the bottom right corner of the plan (the first pane). */
+function defaultBox(): Box {
+  const [w, h] = [260, 210];
+  const r = panes()[0];
+  const right = r ? r.right : window.innerWidth;
+  const bottom = r ? r.bottom : window.innerHeight - 30;
+  return clampBox({ x: right - w - EDGE_GAP, y: bottom - h - EDGE_GAP, w, h, min: false });
+}
+
+/** A box being dragged catches on the edges of the plan and 3D panes, so it tucks neatly into a corner. */
+function catchEdges(b: Box): Box {
+  let { x, y } = b;
+  for (const r of panes()) {
+    if (Math.abs(x - (r.left + EDGE_GAP)) < EDGE_CATCH) x = r.left + EDGE_GAP;
+    if (Math.abs(x + b.w - (r.right - EDGE_GAP)) < EDGE_CATCH) x = r.right - EDGE_GAP - b.w;
+    if (Math.abs(y - (r.top + EDGE_GAP)) < EDGE_CATCH) y = r.top + EDGE_GAP;
+    if (Math.abs(y + b.h - (r.bottom - EDGE_GAP)) < EDGE_CATCH) y = r.bottom - EDGE_GAP - b.h;
+  }
+  return { ...b, x, y };
 }
 
 // ---- Bringing a picture in ----------------------------------------------------------------------
@@ -98,58 +139,152 @@ async function addFiles(files: File[]): Promise<string | null> {
   return last;
 }
 
-/** What an empty board says it is for (shown on a tab with nothing on it yet). */
-const BOARD_INTRO = 'Use this reference board to pin up your floorplan, reference images, and plan out your color scheme.';
+const copyCode = (s: ReferenceSwatch) => {
+  const code = s.color.toUpperCase();
+  void navigator.clipboard?.writeText(code).then(() => toast(`Copied ${s.name ? `${s.name}: ` : ''}${code}.`, { ms: 2000 }));
+};
 
-// ---- The window ---------------------------------------------------------------------------------
+const isTyping = (t: EventTarget | null) => {
+  const el = t as HTMLElement | null;
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+};
+
+// ---- The board ----------------------------------------------------------------------------------
 
 export function ReferencePanel() {
   const open = useUI((s) => s.refOpen);
+  const planBusy = useUI((s) => s.planBusy);
   const board = useProject((s) => s.project.references);
-  const [box, setBox] = useState<Box>(storedBox);
-  const [tab, setTab] = useState<'pictures' | 'colours'>('pictures');
+  const [box, setBox] = useState<Box | null>(storedBox);
+  /** The picture, or the colour scheme opened up for editing. */
+  const [mode, setMode] = useState<'pictures' | 'colours'>('pictures');
   const [current, setCurrent] = useState<string | null>(null);
   const [over, setOver] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [moving, setMoving] = useState(false);
+  /** Space is held: the board is shown large, whatever state it is in. */
+  const [peek, setPeek] = useState(false);
+  /** Faded and letting clicks through, because work is going on underneath it. */
+  const [ghost, setGhost] = useState(false);
+  const root = useRef<HTMLElement | null>(null);
 
+  // Its place is worked out the first time it is shown (the panes exist by then).
+  useLayoutEffect(() => {
+    if ((open || peek) && !box) setBox(defaultBox());
+  }, [open, peek, box]);
   useEffect(() => {
+    if (!box) return;
     try { localStorage.setItem(BOX_KEY, JSON.stringify(box)); } catch { /* not remembered */ }
   }, [box]);
   useEffect(() => {
-    const onResize = () => setBox((b) => clampBox(b));
+    const onResize = () => setBox((b) => (b ? clampBox(b) : b));
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Dragging by the title bar, and resizing by the corner.
+  // Hold Space for a quick look. Not while typing; the key does nothing else in the app.
+  useEffect(() => {
+    let held = false;
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.ctrlKey || e.altKey || e.metaKey || isTyping(e.target)) return;
+      e.preventDefault(); // or it would press whichever button has the keyboard focus
+      if (!e.repeat) { held = true; setPeek(true); }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || !held) return;
+      e.preventDefault();
+      held = false;
+      setPeek(false);
+    };
+    const away = () => { held = false; setPeek(false); };
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
+    window.addEventListener('blur', away);
+    return () => { window.removeEventListener('keydown', down, true); window.removeEventListener('keyup', up, true); window.removeEventListener('blur', away); };
+  }, []);
+
+  // Out of the way while work goes on underneath: a drag that began outside the board, or a wall or
+  // room half drawn in the plan, with the pointer on or near the board.
+  const planBusyRef = useRef(planBusy);
+  planBusyRef.current = planBusy;
+  useEffect(() => {
+    if (!open || peek) { setGhost(false); return; }
+    let outside = false;
+    const check = (e: PointerEvent) => {
+      const r = root.current?.getBoundingClientRect();
+      const near = !!r && e.clientX > r.left - NEAR && e.clientX < r.right + NEAR && e.clientY > r.top - NEAR && e.clientY < r.bottom + NEAR;
+      setGhost(near && (outside || planBusyRef.current));
+    };
+    const down = (e: PointerEvent) => { outside = !root.current?.contains(e.target as Node); check(e); };
+    const up = (e: PointerEvent) => { outside = false; check(e); };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointermove', check, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointermove', check, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+    };
+  }, [open, peek]);
+
+  // Dragging by the bar, and resizing by the corner.
   const gesture = useRef<null | { kind: 'move' | 'size'; px: number; py: number; box: Box }>(null);
   const begin = (kind: 'move' | 'size') => (e: React.PointerEvent) => {
-    if (e.button !== 0 || (e.target as Element).closest('button, input')) return;
+    if (!box || e.button !== 0 || (e.target as Element).closest('button, input')) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     gesture.current = { kind, px: e.clientX, py: e.clientY, box };
+    setMoving(true);
   };
   const during = (e: React.PointerEvent) => {
     const g = gesture.current;
     if (!g) return;
     const dx = e.clientX - g.px;
     const dy = e.clientY - g.py;
-    setBox(clampBox(g.kind === 'move' ? { ...g.box, x: g.box.x + dx, y: g.box.y + dy } : { ...g.box, w: g.box.w + dx, h: g.box.h + dy }));
+    setBox(clampBox(g.kind === 'move' ? catchEdges({ ...g.box, x: g.box.x + dx, y: g.box.y + dy }) : { ...g.box, w: g.box.w + dx, h: g.box.h + dy }));
   };
-  const end = () => { gesture.current = null; };
+  const end = () => { gesture.current = null; setMoving(false); };
 
   const image = board.images.find((x) => x.id === current) ?? board.images[0] ?? null;
+  useEffect(() => { if (!image) setPicking(false); }, [image]);
+  useEffect(() => { setRenaming(false); }, [image?.id]);
 
   const take = async (files: File[]) => {
     if (!files.length) return;
-    setTab('pictures');
+    setMode('pictures');
     const id = await addFiles(files);
     if (id) setCurrent(id);
   };
 
-  if (!open) return null;
+  if ((!open && !peek) || !box) return null;
+
+  // Rolled up: a chip where the board's bottom right corner is.
+  if (box.min && !peek) {
+    return (
+      <button
+        ref={(el) => { root.current = el; }}
+        className={`refchip${ghost ? ' ghost' : ''}`}
+        style={{ right: Math.max(4, window.innerWidth - (box.x + box.w)), bottom: Math.max(4, window.innerHeight - (box.y + box.h)) }}
+        onClick={() => setBox({ ...box, min: false })}
+        title="Open the reference board (or hold Space for a quick look)" aria-label="Open the reference board"
+      >
+        {image ? <img src={image.src} alt="" draggable={false} /> : <Images size={16} />}
+        {board.swatches.length > 0 && (
+          <span className="refchip-dots">{board.swatches.slice(0, 5).map((s) => <i key={s.id} style={{ background: s.color }} />)}</span>
+        )}
+      </button>
+    );
+  }
+
+  const editing = mode === 'colours' && !peek;
+  const cls = ['refboard', peek && 'peek', ghost && 'ghost', over && 'over', editing && 'editing', (picking || renaming || moving) && 'busy'].filter(Boolean).join(' ');
   return (
     <div
-      className={`refboard${box.min ? ' min' : ''}${over ? ' over' : ''}`}
-      style={{ left: box.x, top: box.y, width: box.w, height: box.min ? undefined : box.h }}
+      ref={(el) => { root.current = el; }}
+      className={cls}
+      style={peek ? undefined : { left: box.x, top: box.y, width: box.w, height: box.h }}
       tabIndex={-1}
       onPaste={(e) => {
         const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
@@ -165,28 +300,57 @@ export function ReferencePanel() {
         void take([...e.dataTransfer.files]);
       }}
     >
-      <div className="refboard-bar" onPointerDown={begin('move')} onPointerMove={during} onPointerUp={end} onPointerCancel={end} onDoubleClick={(e) => { if (!(e.target as Element).closest('button')) setBox({ ...box, min: !box.min }); }}>
-        <span className="refboard-title">References</span>
-        {!box.min && (
-          <div className="refboard-tabs">
-            <button className={tab === 'pictures' ? 'on' : ''} onClick={() => setTab('pictures')}>Pictures{board.images.length ? ` ${board.images.length}` : ''}</button>
-            <button className={tab === 'colours' ? 'on' : ''} onClick={() => setTab('colours')}>Colours{board.swatches.length ? ` ${board.swatches.length}` : ''}</button>
-          </div>
-        )}
-        <span className="refboard-gap" />
-        <button className="icon-btn" onClick={() => setBox({ ...box, min: !box.min })} title={box.min ? 'Open the board again' : 'Roll up to the title bar'} aria-label={box.min ? 'Restore' : 'Minimise'}>
-          {box.min ? <ChevronDown size={15} /> : <Minus size={15} />}
-        </button>
-        <button className="icon-btn" onClick={() => useUI.getState().set({ refOpen: false })} title="Close (View › Reference board brings it back)" aria-label="Close"><X size={15} /></button>
-      </div>
-      {!box.min && (
-        <>
-          {tab === 'pictures'
-            ? <Pictures images={board.images} image={image} onSelect={setCurrent} onFiles={(f) => void take(f)} />
-            : <Colours />}
-          <div className="refboard-grip" onPointerDown={begin('size')} onPointerMove={during} onPointerUp={end} onPointerCancel={end} title="Drag to resize" />
-        </>
+      {editing ? <Colours /> : (
+        <Pictures
+          images={board.images} image={image} peek={peek} picking={picking && !peek}
+          onSelect={setCurrent} onFiles={(f) => void take(f)} onStopPicking={() => setPicking(false)}
+        />
       )}
+      {!editing && board.swatches.length > 0 && (
+        <div className="refboard-dots">
+          {board.swatches.map((s) => (
+            <button key={s.id} style={{ background: s.color }} onClick={() => copyCode(s)} title={`${s.name ? `${s.name}  ` : ''}${s.color.toUpperCase()}  (click to copy)`} aria-label={`Copy ${s.color}`} />
+          ))}
+        </div>
+      )}
+
+      {/* The controls: over the picture, and only while the mouse is on the board. */}
+      <div className="refboard-bar chrome" onPointerDown={begin('move')} onPointerMove={during} onPointerUp={end} onPointerCancel={end}>
+        {editing ? <span className="refboard-name">Colour scheme</span>
+          : !image ? <span className="refboard-name">References</span>
+            : renaming ? (
+              <input
+                className="refboard-rename" defaultValue={image.name} autoFocus spellCheck={false} aria-label="Picture name"
+                onFocus={(e) => e.target.select()}
+                onBlur={(e) => { renameReferenceImage(image.id, e.target.value.trim() || image.name); setRenaming(false); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setRenaming(false); } }}
+              />
+            ) : <span className="refboard-name" onDoubleClick={() => setRenaming(true)} title="Drag to move the board. Double-click to rename the picture.">{image.name}</span>}
+        {!editing && image && (
+          <>
+            <button
+              className={picking ? 'on' : ''} onClick={() => setPicking(!picking)} aria-label="Eyedropper" aria-pressed={picking}
+              title="Eyedropper: click a colour in the picture to add it to the colour scheme (Esc to stop)"
+            ><Pipette size={14} /></button>
+            <button
+              title="Remove this picture from the board" aria-label="Remove picture"
+              onClick={() => {
+                const i = board.images.indexOf(image);
+                const next = board.images[i + 1] ?? board.images[i - 1];
+                removeReferenceImage(image.id);
+                if (next) setCurrent(next.id);
+              }}
+            ><Trash2 size={14} /></button>
+          </>
+        )}
+        <button
+          className={editing ? 'on' : ''} onClick={() => { setMode(editing ? 'pictures' : 'colours'); setPicking(false); }} aria-pressed={editing}
+          title={editing ? 'Back to the pictures' : 'Colour scheme: add, name and change colours'} aria-label="Colour scheme"
+        ><Palette size={14} /></button>
+        <button onClick={() => { setBox({ ...box, min: true }); setPicking(false); }} title="Roll up to a small chip" aria-label="Minimise"><Minus size={14} /></button>
+        <button onClick={() => useUI.getState().set({ refOpen: false })} title="Close (View › Reference board, or hold Space for a quick look)" aria-label="Close"><X size={14} /></button>
+      </div>
+      <div className="refboard-grip chrome" onPointerDown={begin('size')} onPointerMove={during} onPointerUp={end} onPointerCancel={end} title="Drag to resize" />
     </div>
   );
 }
@@ -195,12 +359,14 @@ export function ReferencePanel() {
 
 interface View { z: number; x: number; y: number }
 
-function Pictures({ images, image, onSelect, onFiles }: { images: ReferenceImage[]; image: ReferenceImage | null; onSelect: (id: string) => void; onFiles: (f: File[]) => void }) {
+function Pictures({ images, image, peek, picking, onSelect, onFiles, onStopPicking }: {
+  images: ReferenceImage[]; image: ReferenceImage | null; peek: boolean; picking: boolean;
+  onSelect: (id: string) => void; onFiles: (f: File[]) => void; onStopPicking: () => void;
+}) {
   const stage = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  /** null = fitted to the window. */
+  /** null = fitted to the board. */
   const [view, setView] = useState<View | null>(null);
-  const [picking, setPicking] = useState(false);
   const [probe, setProbe] = useState<{ x: number; y: number; hex: string } | null>(null);
   const pan = useRef<null | { px: number; py: number; view: View }>(null);
 
@@ -213,15 +379,17 @@ function Pictures({ images, image, onSelect, onFiles }: { images: ReferenceImage
     return () => ro.disconnect();
   }, [!!image]);
 
-  // A different picture starts fitted, with the eyedropper put away.
+  // A different picture starts fitted.
   useEffect(() => { setView(null); setProbe(null); }, [image?.id]);
+  useEffect(() => { if (!picking) setProbe(null); }, [picking]);
 
   const fit = useCallback((): View => {
     if (!image || !size.w || !size.h) return { z: 1, x: 0, y: 0 };
     const z = Math.min(size.w / image.width, size.h / image.height);
     return { z, x: (size.w - image.width * z) / 2, y: (size.h - image.height * z) / 2 };
   }, [image, size]);
-  const v = view ?? fit();
+  // The quick look always shows the whole picture, and leaves the zoom the board was at alone.
+  const v = peek ? fit() : view ?? fit();
 
   const zoomAbout = (factor: number, cx: number, cy: number) => {
     const z = Math.max(fit().z * 0.5, Math.min(16, v.z * factor));
@@ -279,12 +447,11 @@ function Pictures({ images, image, onSelect, onFiles }: { images: ReferenceImage
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
-      setPicking(false);
-      setProbe(null);
+      onStopPicking();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [picking]);
+  }, [picking, onStopPicking]);
 
   const addInput = (
     <input
@@ -296,7 +463,7 @@ function Pictures({ images, image, onSelect, onFiles }: { images: ReferenceImage
   if (!image) {
     return (
       <label className="refboard-empty">
-        <ImagePlus size={24} />
+        <ImagePlus size={22} />
         <b>{BOARD_INTRO}</b>
         <span>Click to choose pictures, drop them here, or paste a copied picture (Ctrl+V).</span>
         {addInput}
@@ -305,80 +472,56 @@ function Pictures({ images, image, onSelect, onFiles }: { images: ReferenceImage
   }
 
   return (
-    <div className="refboard-body">
-      <div className="refboard-tools">
-        <input
-          className="refboard-name" value={image.name} aria-label="Picture name" spellCheck={false}
-          onChange={(e) => renameReferenceImage(image.id, e.target.value)}
-        />
-        <button className="pb-btn icon" onClick={() => zoomAbout(1 / 1.3, size.w / 2, size.h / 2)} title="Zoom out (or scroll)">−</button>
-        <button className="pb-btn" onClick={() => setView(null)} title="Fit the whole picture (or double-click it)">{Math.round(v.z * 100)}%</button>
-        <button className="pb-btn icon" onClick={() => zoomAbout(1.3, size.w / 2, size.h / 2)} title="Zoom in (or scroll)">+</button>
-        <button
-          className={`pb-btn icon${picking ? ' on' : ''}`} onClick={() => { setPicking(!picking); setProbe(null); }}
-          title="Eyedropper: click a colour in the picture to add it to Colours (Esc to stop)" aria-label="Eyedropper" aria-pressed={picking}
-        ><Pipette size={14} /></button>
-        <button
-          className="pb-btn icon" title="Remove this picture from the board" aria-label="Remove picture"
-          onClick={() => {
-            const i = images.indexOf(image);
-            const next = images[i + 1] ?? images[i - 1];
-            removeReferenceImage(image.id);
-            if (next) onSelect(next.id);
-          }}
-        ><Trash2 size={14} /></button>
-      </div>
-      <div
-        ref={stage}
-        className={`refboard-stage${picking ? ' picking' : ''}`}
-        onWheel={(e) => { const p = local(e); zoomAbout(Math.exp(-e.deltaY * 0.0015), p.x, p.y); }}
-        onDoubleClick={() => { if (!picking) setView(null); }}
-        onPointerDown={(e) => {
-          if (e.button !== 0) return;
-          if (picking) {
-            const hex = colourAt(local(e));
-            if (!hex) return;
-            const had = useProject.getState().project.references.swatches.some((s) => s.color === hex);
-            if (had) toast(`${hex.toUpperCase()} is already in Colours.`, { ms: 2500 });
-            else if (addReferenceSwatch(hex, '', image.name)) toast(`Added ${hex.toUpperCase()} to Colours.`, { ms: 2500 });
-            else toast('The colour scheme is full. Remove a colour to add another.');
-            return;
-          }
-          e.currentTarget.setPointerCapture(e.pointerId);
-          pan.current = { px: e.clientX, py: e.clientY, view: v };
-        }}
-        onPointerMove={(e) => {
-          if (picking) {
-            const p = local(e);
-            const hex = colourAt(p);
-            setProbe(hex ? { ...p, hex } : null);
-            return;
-          }
-          const g = pan.current;
-          if (g) setView({ ...g.view, x: g.view.x + e.clientX - g.px, y: g.view.y + e.clientY - g.py });
-        }}
-        onPointerUp={() => { pan.current = null; }}
-        onPointerCancel={() => { pan.current = null; }}
-        onPointerLeave={() => setProbe(null)}
-      >
-        <img
-          src={image.src} alt={image.name} draggable={false}
-          style={{ width: image.width, height: image.height, transform: `translate(${v.x}px, ${v.y}px) scale(${v.z})`, imageRendering: v.z > 3 ? 'pixelated' : undefined }}
-        />
-        {picking && probe && (
-          <div className="refboard-probe" style={{ left: Math.min(probe.x + 14, size.w - 92), top: Math.max(4, probe.y - 34) }}>
-            <i style={{ background: probe.hex }} />{probe.hex.toUpperCase()}
-          </div>
-        )}
-      </div>
-      <div className="refboard-strip">
-        {images.map((im) => (
+    <div
+      ref={stage}
+      className={`refboard-stage${picking ? ' picking' : ''}`}
+      onWheel={(e) => { const p = local(e); zoomAbout(Math.exp(-e.deltaY * 0.0015), p.x, p.y); }}
+      onDoubleClick={(e) => { if (!picking && !(e.target as Element).closest('.refboard-strip')) setView(null); }}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || (e.target as Element).closest('.refboard-strip')) return;
+        if (picking) {
+          const hex = colourAt(local(e));
+          if (!hex) return;
+          const had = useProject.getState().project.references.swatches.some((s) => s.color === hex);
+          if (had) toast(`${hex.toUpperCase()} is already in the colour scheme.`, { ms: 2500 });
+          else if (!addReferenceSwatch(hex, '', image.name)) toast('The colour scheme is full. Remove a colour to add another.');
+          return;
+        }
+        e.currentTarget.setPointerCapture(e.pointerId);
+        pan.current = { px: e.clientX, py: e.clientY, view: v };
+      }}
+      onPointerMove={(e) => {
+        if (picking) {
+          const p = local(e);
+          const hex = colourAt(p);
+          setProbe(hex ? { ...p, hex } : null);
+          return;
+        }
+        const g = pan.current;
+        if (g) setView({ ...g.view, x: g.view.x + e.clientX - g.px, y: g.view.y + e.clientY - g.py });
+      }}
+      onPointerUp={() => { pan.current = null; }}
+      onPointerCancel={() => { pan.current = null; }}
+      onPointerLeave={() => setProbe(null)}
+    >
+      <img
+        src={image.src} alt={image.name} draggable={false}
+        style={{ width: image.width, height: image.height, transform: `translate(${v.x}px, ${v.y}px) scale(${v.z})`, imageRendering: v.z > 3 ? 'pixelated' : undefined }}
+      />
+      {picking && probe && (
+        <div className="refboard-probe" style={{ left: Math.max(4, Math.min(probe.x + 14, size.w - 92)), top: Math.max(4, probe.y - 34) }}>
+          <i style={{ background: probe.hex }} />{probe.hex.toUpperCase()}
+        </div>
+      )}
+      {/* The other pictures, and adding more: along the bottom, while the mouse is on the board. */}
+      <div className="refboard-strip chrome">
+        {images.length > 1 && images.map((im) => (
           <button key={im.id} className={`refboard-thumb${im.id === image.id ? ' on' : ''}`} onClick={() => onSelect(im.id)} title={im.name}>
             <img src={im.src} alt={im.name} draggable={false} />
           </button>
         ))}
         <label className="refboard-thumb add" title="Add pictures (or drop them on the board, or paste with Ctrl+V)">
-          <Plus size={16} />
+          <Plus size={15} />
           {addInput}
         </label>
       </div>
@@ -386,7 +529,7 @@ function Pictures({ images, image, onSelect, onFiles }: { images: ReferenceImage
   );
 }
 
-// ---- Colours ------------------------------------------------------------------------------------
+// ---- The colour scheme, opened up for editing ---------------------------------------------------
 
 function Colours() {
   const swatches = useProject((s) => s.project.references.swatches);
@@ -418,7 +561,7 @@ function Colours() {
         {swatches.length === 0 && (
           <div className="refboard-hint">
             <b>{BOARD_INTRO}</b>
-            <span>Add a colour below, or open a picture and use the eyedropper <Pipette size={12} /> to pick colours out of it.</span>
+            <span>Add a colour below, or go back to a picture and use the eyedropper <Pipette size={12} /> to pick colours out of it.</span>
           </div>
         )}
         {swatches.map((s) => (
@@ -426,10 +569,7 @@ function Colours() {
             <label className="chip" style={{ background: s.color }} title="Change this colour">
               <input type="color" value={s.color} onChange={(e) => updateReferenceSwatch(s.id, { color: e.target.value })} />
             </label>
-            <button
-              className="hex" title="Copy the colour code"
-              onClick={() => { void navigator.clipboard?.writeText(s.color.toUpperCase()).then(() => toast(`Copied ${s.color.toUpperCase()}.`, { ms: 2000 })); }}
-            >{s.color.toUpperCase()}</button>
+            <button className="hex" title="Copy the colour code" onClick={() => copyCode(s)}>{s.color.toUpperCase()}</button>
             <input
               className="name" value={s.name} placeholder={s.source ? `from ${s.source}` : 'What is it for?'} spellCheck={false} aria-label="Colour name"
               onChange={(e) => updateReferenceSwatch(s.id, { name: e.target.value })}
@@ -440,7 +580,7 @@ function Colours() {
       </div>
       <div className="refboard-add">
         <label className="pb-btn refboard-pick" title="Choose a colour to add">
-          <Plus size={14} /> Add colour
+          <Plus size={14} />
           <input ref={picker} type="color" defaultValue="#c9b8a3" />
         </label>
         <input

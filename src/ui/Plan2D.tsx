@@ -564,6 +564,13 @@ export function Plan2D() {
     if (ui.tool !== 'measure') setMeasure([]);
   }, [ui.tool]);
 
+  // Something is half drawn: told to the rest of the UI (the reference board fades out from under the pointer).
+  const drawing = chain.length > 0 || rectStart !== null || measure.length === 1;
+  useEffect(() => {
+    useUI.getState().set({ planBusy: drawing });
+    return () => useUI.getState().set({ planBusy: false });
+  }, [drawing]);
+
   // ---- Rendering --------------------------------------------------------------------------------
   const sel = ui.selection;
   const pts = (ps: Vec2[]) => ps.map((p) => { const q = toScreen(p); return `${q.x},${q.y}`; }).join(' ');

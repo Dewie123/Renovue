@@ -1103,99 +1103,122 @@ button.link { pointer-events: auto; background: none; border: none; padding: 0; 
 /* A label that sits on top of a symbol's lines (the refuse chute's cross): outlined in the plan colour. */
 .builtin-label.on-cross { paint-order: stroke; stroke: var(--plan-bg); stroke-width: 3px; stroke-linejoin: round; }
 
-/* ==== Reference board (ReferencePanel.tsx): a floating window over the views ==================== */
+/* ==== Reference board (ReferencePanel.tsx) =====================================================
+   Meant to stay out of the way: at rest only the picture and a row of colour dots; the controls
+   (.chrome) show while the mouse is on it; it fades and lets clicks through (.ghost) while work
+   goes on underneath; holding Space shows it large (.peek); rolled up it is a chip (.refchip). */
 .icon-btn.on { background: var(--accent-soft); color: var(--accent-text); }
 .icon-btn { position: relative; }
 .icon-dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .refboard {
-  position: fixed; z-index: 90; display: flex; flex-direction: column; min-width: 260px;
-  background: var(--surface-1); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: var(--shadow-pop);
-  overflow: hidden; outline: none;
+  position: fixed; z-index: 90; display: flex; flex-direction: column;
+  background: var(--surface-1); border: 1px solid var(--line); border-radius: 7px; box-shadow: var(--shadow-card);
+  overflow: hidden; outline: none; transition: opacity 0.12s, box-shadow 0.12s, border-color 0.12s;
 }
-.refboard.min { width: 240px !important; min-width: 0; }
+.refboard:hover, .refboard.busy, .refboard.editing { border-color: var(--line-strong); box-shadow: var(--shadow-pop); }
 .refboard.over { border-color: var(--accent); box-shadow: var(--shadow-pop), 0 0 0 2px var(--accent-soft); }
+.refboard.ghost, .refchip.ghost { opacity: 0.22; pointer-events: none; }
+.refboard.peek {
+  z-index: 95; left: 50%; top: 50%; width: min(78vw, 1100px); height: min(78vh, 800px); transform: translate(-50%, -50%);
+  pointer-events: none; border-color: var(--line-strong); box-shadow: var(--shadow-pop), 0 0 0 100vmax var(--overlay);
+}
+/* The controls: hidden until the mouse is on the board (or it is being moved, renamed or picked from). */
+.refboard .chrome { opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.refboard:hover .chrome, .refboard.busy .chrome, .refboard.editing .chrome { opacity: 1; pointer-events: auto; }
+.refboard.peek .chrome { display: none; }
 .refboard-bar {
-  display: flex; align-items: center; gap: 6px; height: 34px; flex: none; padding: 0 4px 0 10px;
-  background: var(--surface-2); border-bottom: 1px solid var(--line); cursor: grab; user-select: none; touch-action: none;
+  position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex; align-items: center; gap: 1px; height: 28px; padding: 0 3px 0 8px;
+  background: var(--hud-bg); color: var(--hud-text); backdrop-filter: blur(6px); cursor: grab; user-select: none; touch-action: none;
 }
-.refboard.min .refboard-bar { border-bottom: none; }
 .refboard-bar:active { cursor: grabbing; }
-.refboard-title { font-size: 12px; font-weight: 600; color: var(--text); letter-spacing: 0.01em; }
-.refboard-gap { flex: 1; }
-.refboard-tabs { display: flex; gap: 2px; margin-left: 6px; }
-.refboard-tabs button {
-  height: 24px; min-height: 0; padding: 0 8px; background: transparent; border: 1px solid transparent; border-radius: var(--r-sm);
-  color: var(--muted); font-size: 12px;
+.refboard-name { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.refboard-rename {
+  flex: 1; min-width: 0; height: 22px; padding: 0 5px; background: var(--field); border: 1px solid var(--accent-line); border-radius: var(--r-sm);
+  color: var(--text); font-size: 11.5px; outline: none;
 }
-.refboard-tabs button:hover { color: var(--text); background: var(--surface-3); }
-.refboard-tabs button.on { color: var(--accent-text); background: var(--accent-soft); border-color: var(--accent-line); }
-.refboard-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.refboard-tools { display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--line); flex: none; }
-.refboard-name {
-  flex: 1; min-width: 0; height: 24px; padding: 0 6px; background: transparent; border: 1px solid transparent; border-radius: var(--r-sm);
-  color: var(--text-2); font-size: 12px; text-overflow: ellipsis;
+.refboard-bar button {
+  flex: none; display: grid; place-items: center; width: 24px; height: 22px; min-height: 0; padding: 0;
+  background: transparent; border: none; border-radius: var(--r-sm); color: inherit; opacity: 0.8;
 }
-.refboard-name:hover { border-color: var(--line); }
-.refboard-name:focus { background: var(--field); border-color: var(--accent-line); color: var(--text); outline: none; }
+.refboard-bar button:hover { background: rgba(255, 255, 255, 0.16); opacity: 1; }
+.refboard-bar button.on { background: var(--accent); color: var(--on-accent); opacity: 1; }
 .refboard-stage {
-  position: relative; flex: 1; min-height: 0; overflow: hidden; cursor: grab; touch-action: none;
-  background-color: var(--checker-a);
-  background-image: linear-gradient(45deg, var(--checker-b) 25%, transparent 25%, transparent 75%, var(--checker-b) 75%), linear-gradient(45deg, var(--checker-b) 25%, transparent 25%, transparent 75%, var(--checker-b) 75%);
-  background-size: 16px 16px; background-position: 0 0, 8px 8px;
+  position: relative; flex: 1; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; background: var(--field);
 }
 .refboard-stage:active { cursor: grabbing; }
 .refboard-stage.picking, .refboard-stage.picking:active { cursor: crosshair; }
-.refboard-stage img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; user-select: none; pointer-events: none; }
+.refboard-stage > img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; user-select: none; pointer-events: none; }
 .refboard-probe {
-  position: absolute; display: flex; align-items: center; gap: 6px; padding: 3px 7px 3px 4px; pointer-events: none; white-space: nowrap;
+  position: absolute; z-index: 3; display: flex; align-items: center; gap: 6px; padding: 3px 7px 3px 4px; pointer-events: none; white-space: nowrap;
   background: var(--tooltip-bg); color: var(--tooltip-text); border-radius: 5px; font-size: 11.5px; font-variant-numeric: tabular-nums;
   box-shadow: var(--shadow-card);
 }
 .refboard-probe i { width: 18px; height: 18px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.35); }
-.refboard-strip { display: flex; gap: 5px; padding: 6px; border-top: 1px solid var(--line); overflow-x: auto; flex: none; }
+.refboard-strip {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; gap: 4px; padding: 4px 18px 4px 4px; overflow-x: auto;
+  background: var(--hud-bg); backdrop-filter: blur(6px); cursor: default;
+}
 .refboard-thumb {
-  flex: none; width: 46px; height: 46px; min-height: 0; padding: 0; overflow: hidden; display: grid; place-items: center;
-  background: var(--field); border: 1px solid var(--line); border-radius: 5px; color: var(--muted); cursor: pointer;
+  flex: none; width: 34px; height: 34px; min-height: 0; padding: 0; overflow: hidden; display: grid; place-items: center;
+  background: var(--field); border: 1px solid transparent; border-radius: 4px; color: var(--hud-text); cursor: pointer; opacity: 0.75;
 }
 .refboard-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.refboard-thumb:hover { border-color: var(--line-strong); color: var(--text); }
-.refboard-thumb.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.refboard-thumb.add { border-style: dashed; }
+.refboard-thumb:hover { opacity: 1; }
+.refboard-thumb.on { opacity: 1; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.refboard-thumb.add { background: transparent; border: 1px dashed rgba(255, 255, 255, 0.4); }
+/* The colour scheme at rest: a row of dots under the picture. A click copies the code. */
+.refboard-dots { flex: none; display: flex; gap: 4px; padding: 5px 18px 5px 6px; overflow: hidden; background: var(--surface-1); border-top: 1px solid var(--line); }
+.refboard-dots button { flex: none; width: 14px; height: 14px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--line-strong); cursor: copy; }
+.refboard-dots button:hover { transform: scale(1.25); border-color: var(--text); }
+.refboard.peek .refboard-dots { padding: 9px 12px; gap: 8px; }
+.refboard.peek .refboard-dots button { width: 22px; height: 22px; }
 .refboard-empty {
-  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; margin: 10px; padding: 18px;
-  border: 1px dashed var(--line-strong); border-radius: 8px; color: var(--muted); text-align: center; font-size: 12px; line-height: 1.45; cursor: pointer;
+  flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; margin: 8px; padding: 26px 12px 12px;
+  border: 1px dashed var(--line-strong); border-radius: 6px; color: var(--muted); text-align: center; font-size: 11.5px; line-height: 1.4; cursor: pointer; overflow: hidden;
 }
-.refboard-empty b, .refboard-hint b { color: var(--text); font-weight: 600; font-size: 13px; line-height: 1.45; }
+.refboard-empty b, .refboard-hint b { color: var(--text); font-weight: 600; font-size: 12px; line-height: 1.4; }
 .refboard-empty:hover { border-color: var(--accent-line); background: var(--accent-soft); }
-.refboard-grip { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; }
+.refboard-grip { position: absolute; right: 0; bottom: 0; z-index: 3; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; }
 .refboard-grip::after {
   content: ''; position: absolute; right: 3px; bottom: 3px; width: 7px; height: 7px;
-  border-right: 2px solid var(--line-strong); border-bottom: 2px solid var(--line-strong);
+  border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
 }
+/* The colour scheme opened up for editing (the palette button). */
+.refboard-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 28px; }
 .refboard-colours { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
-.refboard-hint { margin: 18px 14px; display: flex; flex-direction: column; gap: 8px; color: var(--muted); font-size: 12px; line-height: 1.5; text-align: center; }
+.refboard-hint { margin: 10px 8px; display: flex; flex-direction: column; gap: 7px; color: var(--muted); font-size: 11.5px; line-height: 1.45; text-align: center; }
 .refboard-hint svg { vertical-align: -2px; }
-.refboard-swatch { display: flex; align-items: center; gap: 6px; }
+.refboard-swatch { display: flex; align-items: center; gap: 5px; }
 .refboard-swatch .chip {
-  position: relative; flex: none; width: 34px; height: 28px; border-radius: 5px; border: 1px solid var(--line-strong); cursor: pointer; overflow: hidden;
+  position: relative; flex: none; width: 28px; height: 26px; border-radius: 5px; border: 1px solid var(--line-strong); cursor: pointer; overflow: hidden;
 }
 .refboard-swatch .chip input, .refboard-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: none; }
 .refboard-swatch .hex {
-  flex: none; width: 68px; height: 26px; min-height: 0; padding: 0; background: transparent; border: 1px solid transparent; border-radius: var(--r-sm);
-  color: var(--text-2); font-size: 11.5px; font-variant-numeric: tabular-nums; text-align: left; padding-left: 4px;
+  flex: none; width: 62px; height: 26px; min-height: 0; padding: 0 0 0 3px; background: transparent; border: 1px solid transparent; border-radius: var(--r-sm);
+  color: var(--text-2); font-size: 11px; font-variant-numeric: tabular-nums; text-align: left;
 }
 .refboard-swatch .hex:hover { background: var(--surface-3); color: var(--text); }
 .refboard-swatch .name, .refboard-hex {
-  flex: 1; min-width: 0; height: 26px; padding: 0 7px; background: var(--field); border: 1px solid var(--line); border-radius: var(--r-sm);
+  flex: 1; min-width: 0; height: 26px; padding: 0 6px; background: var(--field); border: 1px solid var(--line); border-radius: var(--r-sm);
   color: var(--text); font-size: 12px;
 }
 .refboard-swatch .name:focus, .refboard-hex:focus { border-color: var(--accent-line); outline: none; }
-.refboard-add { display: flex; align-items: center; gap: 6px; padding: 6px 22px 6px 6px; border-top: 1px solid var(--line); flex: none; }
-.refboard-pick { position: relative; display: inline-flex; align-items: center; gap: 4px; flex: none; border-color: var(--line); cursor: pointer; overflow: hidden; }
+.refboard-add { display: flex; align-items: center; gap: 5px; padding: 6px 20px 6px 6px; border-top: 1px solid var(--line); flex: none; }
+.refboard-pick { position: relative; display: inline-flex; align-items: center; flex: none; cursor: pointer; overflow: hidden; }
 .refboard-add .pb-btn { height: 26px; border-color: var(--line); display: inline-flex; align-items: center; gap: 5px; }
 .refboard-add .pb-btn:disabled { opacity: 0.5; }
 .refboard-dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--line-strong); }
-
 /* (The general `label > input` rule shows inputs as blocks with a top margin; these two are not form fields.) */
 .refboard label > input[type='file'] { display: none; }
 .refboard label > input[type='color'] { margin: 0; }
+/* Rolled up: a small chip, a thumbnail and the colour dots. */
+.refchip {
+  position: fixed; z-index: 90; display: flex; align-items: center; gap: 6px; height: 34px; min-height: 0; padding: 3px;
+  background: var(--surface-1); border: 1px solid var(--line); border-radius: 7px; box-shadow: var(--shadow-card); color: var(--muted);
+  cursor: pointer; transition: opacity 0.12s;
+}
+.refchip:hover { border-color: var(--line-strong); box-shadow: var(--shadow-pop); color: var(--text); }
+.refchip > img { width: 26px; height: 26px; border-radius: 4px; object-fit: cover; }
+.refchip > svg { margin: 0 5px; }
+.refchip-dots { display: flex; gap: 3px; padding-right: 4px; }
+.refchip-dots i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--line-strong); }

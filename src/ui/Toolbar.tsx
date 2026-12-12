@@ -103,8 +103,8 @@ export function Toolbar() {
         ] as Item[] : []),
         { sep: true },
         {
-          label: 'Reference board', checked: ui.refOpen, onClick: () => ui.set({ refOpen: !ui.refOpen }),
-          title: 'A window you can move around, for your floor plan, reference pictures and colour scheme',
+          label: 'Reference board', shortcut: 'hold Space', checked: ui.refOpen, onClick: () => ui.set({ refOpen: !ui.refOpen }),
+          title: 'Your floor plan, reference pictures and colour scheme, kept beside your work. Hold Space for a quick look at any time.',
         },
         { heading: 'Theme' },
         { label: 'Dark', radio: true, checked: ui.theme === 'dark', onClick: () => ui.setTheme('dark') },
@@ -212,7 +212,7 @@ export function Toolbar() {
         <button className="icon-btn" disabled={!future.length} onClick={redo} title="Redo (Ctrl+Y)" aria-label="Redo"><Redo2 size={16} /></button>
         <button
           className={`icon-btn${ui.refOpen ? ' on' : ''}`} onClick={() => ui.set({ refOpen: !ui.refOpen })} aria-pressed={ui.refOpen} aria-label="Reference board"
-          title={`${ui.refOpen ? 'Close' : 'Open'} the reference board: your floor plan, reference pictures and colour scheme in a window you can move around`}
+          title={`${ui.refOpen ? 'Close' : 'Open'} the reference board: your floor plan, reference pictures and colour scheme, kept beside your work. Hold Space for a quick look at any time.`}
         ><Images size={16} />{project.references.images.length + project.references.swatches.length > 0 && !ui.refOpen && <span className="icon-dot" />}</button>
         <button
           className="icon-btn" onClick={() => ui.setTheme(ui.theme === 'dark' ? 'light' : 'dark')}
