@@ -1092,3 +1092,8 @@ button.link { pointer-events: auto; background: none; border: none; padding: 0; 
 .furn-thumb.wait { display: inline-block; background: linear-gradient(110deg, transparent 30%, var(--hover, rgba(128,128,128,0.12)) 50%, transparent 70%); background-size: 200% 100%; animation: furn-wait 1.2s linear infinite; }
 @keyframes furn-wait { to { background-position: -200% 0; } }
 .furn-item .mat-name { line-height: 1.15; }
+
+/* Name tool: the box a room name is typed into, placed where the name will sit in the plan. */
+.plan-name-edit { position: absolute; z-index: 6; transform: translate(-50%, -14px); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.plan-name-edit input { width: 170px; padding: 4px 8px; text-align: center; font-size: 13px; font-weight: 600; color: var(--text); background: var(--field); border: 1px solid var(--accent); border-radius: 4px; outline: none; box-shadow: 0 2px 10px rgba(0, 0, 0, .35); }
+.plan-name-hint { padding: 2px 8px; font-size: 11px; color: var(--hud-text); background: var(--hud-bg); border-radius: 4px; pointer-events: none; white-space: nowrap; }

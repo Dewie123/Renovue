@@ -49,6 +49,25 @@ export function Plan2D() {
   const [measure, setMeasure] = useState<Vec2[]>([]);
   const [typed, setTyped] = useState('');
   const [showDims, setShowDims] = useState(true);
+  // Name tool: the box being typed into. `roomId` is the room already named in the space that was
+  // clicked (it is renamed); without one a new name is placed at `at`.
+  const [naming, setNaming] = useState<{ at: Vec2; roomId: string | null; value: string } | null>(null);
+  // Enter commits and removes the box, and a box that is removed loses focus, which commits too:
+  // the name is taken once, from here, whichever comes first.
+  const namingOpen = useRef(false);
+  namingOpen.current = !!naming;
+  const commitName = (n: { at: Vec2; roomId: string | null; value: string } | null) => {
+    if (!namingOpen.current) return;
+    namingOpen.current = false;
+    setNaming(null);
+    const name = n?.value.trim();
+    if (!n || !name) return;
+    if (!n.roomId) { addRoomLabel(n.at, levelId, name); return; }
+    const id = n.roomId;
+    const room = useProject.getState().project.rooms[id];
+    if (room && room.name !== name) useProject.getState().update('Rename room', (d) => void (d.rooms[id].name = name));
+    ui.select({ type: 'room', id });
+  };
   const drag = useRef<null | { kind: 'pan' | 'node' | 'wall' | 'opening' | 'light' | 'room' | 'builtin'; id?: string; start: Vec2; last: Vec2; screen: Vec2; view: View; node?: Vec2 }>(null);
   const fitted = useRef(false);
 
@@ -351,8 +370,14 @@ export function Plan2D() {
       return;
     }
     if (tool === 'roomLabel') {
-      const name = prompt('Room name', 'Room');
-      if (name) addRoomLabel(w, levelId, name);
+      // The name is typed into a box in the plan. (It used to be asked for with window.prompt, which
+      // the installed app does not have: there the click did nothing at all.)
+      // A space that already has a name is renamed, not given a second name on top of the first.
+      const here = rooms.find(({ room, outline }) => (outline ? pointInPolygon(w, outline.inner) : dist(room.seed, w) < 25 / view.s));
+      const next = { at: here ? here.room.seed : w, roomId: here?.room.id ?? null, value: here?.room.name ?? '' };
+      // Opened after this press has finished: the press itself moves the keyboard focus to the plan,
+      // which would take it straight back out of a box opened now and close it.
+      setTimeout(() => setNaming(next), 0);
       return;
     }
     if (tool === 'measure') {
@@ -838,12 +863,38 @@ export function Plan2D() {
           {drop.target ? drop.target.label : 'Drop on a wall, floor, feature, curtain or built-in'}
         </div>
       )}
+      {naming && (() => {
+        const c = toScreen(naming.at);
+        return (
+          <form className="plan-name-edit" style={{ left: c.x, top: c.y }} onSubmit={(e) => { e.preventDefault(); commitName(naming); }}>
+            <input
+              autoFocus
+              list="plan-room-names"
+              value={naming.value}
+              placeholder="Room name"
+              aria-label="Room name"
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => setNaming({ ...naming, value: e.target.value })}
+              onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); namingOpen.current = false; setNaming(null); } }}
+              onBlur={() => commitName(naming)}
+              onPointerDown={(e) => e.stopPropagation()}
+            />
+            <datalist id="plan-room-names">
+              {ROOM_NAMES.map((n) => <option key={n} value={n} />)}
+            </datalist>
+            <span className="plan-name-hint">Enter to {naming.roomId ? 'rename' : 'name'} · Esc to cancel</span>
+          </form>
+        );
+      })()}
       {typed && <div className="typed-length">Length: {typed} mm (centre line) — Enter to apply. Adjust a face length exactly in the wall inspector.</div>}
     </div>
     </div>
     </div>
   );
 }
+
+/** Names offered while typing a room name (anything else can be typed). */
+const ROOM_NAMES = ['Living room', 'Dining', 'Living / Dining', 'Kitchen', 'Master bedroom', 'Bedroom 2', 'Bedroom 3', 'Study', 'Common bathroom', 'Master bathroom', 'Service yard', 'Household shelter', 'Balcony', 'Store', 'Foyer', 'Walk-in wardrobe'];
 
 function lineProps(a: Vec2, b: Vec2) {
   return { x1: a.x, y1: a.y, x2: b.x, y2: b.y };

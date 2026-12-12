@@ -6,7 +6,7 @@ const TOOL_HINTS: Record<string, string> = {
   select: 'Click anything in the plan or 3D view to see its properties. Drag to move; drag a wall end to reshape. Del deletes, Esc deselects.',
   wall: 'Click to start a wall, click for each corner; type a length + Enter for an exact size; double-click or Esc to finish. Hold Alt for no snapping.',
   room: 'Drag a rectangle to draw a room with its four walls. Hold Alt for no snapping.',
-  roomLabel: 'Click inside a room where its name should go, then type the name.',
+  roomLabel: 'Click inside a room, type its name and press Enter. A room that already has a name is renamed.',
   door: 'Choose the door at the top of the plan, then click on a wall to place it.',
   window: 'Choose the window at the top of the plan, then click on a wall to place it.',
   opening: 'Click on a wall to cut an opening with no door (an archway or pass-through).',
