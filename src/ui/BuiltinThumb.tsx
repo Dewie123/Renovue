@@ -248,6 +248,14 @@ export function BuiltinThumb({ spec, size = 64 }: { spec: ThumbSpec; size?: numb
       if (s(params.type, 'storage') === 'instant') { rect(0, 0, W, H, 'body', 25); circle(W / 2, H * 0.4, 22); }
       else rect(0, 0, W, H, 'body', H / 2);
       break;
+    case 'refuse-chute': {
+      body();
+      const side = s(params.hopper, 'front');
+      const hw = Math.min(n(params.hopperWidth, 400), W - 80), hh = n(params.hopperHeight, 330), y0 = n(params.hopperAt, 800);
+      if (side === 'front') { rect((W - hw) / 2, y0, hw, hh, 'fill2', 12); tick(W / 2, y0 + hh - 55, false, hw * 0.4); }
+      else if (side !== 'none') rect(side === 'left' ? -40 : W, y0, 40, hh, 'fill2');
+      break;
+    }
     case 'washer': {
       const unit = (y0: number, uh: number) => {
         rect(0, y0, W, uh, 'body', 20);

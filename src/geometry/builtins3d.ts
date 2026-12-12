@@ -1109,6 +1109,35 @@ function washerUnit(P: Parts, W: number, D: number, y0: number, H: number, dryer
   if (dryer) P.box('dark', W / 2 - r * 0.6, W / 2 + r * 0.6, y0 + 25, y0 + 45, D - 2.5, D - 1.5); // lint filter slot
 }
 
+/**
+ * The rubbish shaft of an HDB flat: a plain concrete shaft from floor to ceiling, with the steel
+ * hopper (a bottom-hinged flap in a frame) on the face it is used from.
+ */
+function refuseChute(P: Parts, b: BuiltIn) {
+  const W = b.width, D = b.depth, H = b.height;
+  P.box('carcass', 0, W, 0, H, 0, D);
+  const side = param<string>(b, 'hopper');
+  if (side === 'none') return;
+  const span = side === 'front' ? W : D;
+  const hw = Math.min(param<number>(b, 'hopperWidth'), span - 60);
+  const hh = param<number>(b, 'hopperHeight');
+  const y0 = Math.min(param<number>(b, 'hopperAt'), H - hh - 40);
+  if (hw < 100 || y0 < 0) return; // cut away below the hopper, or a shaft too narrow for one
+  const a0 = (span - hw) / 2, a1 = a0 + hw;
+  // A box that stands `out0..out1` proud of the hopper's face, spanning a0..a1 along that face.
+  const proud = (slot: string, p0: number, p1: number, yb: number, yt: number, out0: number, out1: number, r = 0) => {
+    const put = (x0: number, x1: number, z0: number, z1: number) => (r > 0 ? P.rbox(slot, x0, x1, yb, yt, z0, z1, r) : P.box(slot, x0, x1, yb, yt, z0, z1));
+    if (side === 'front') put(p0, p1, D + out0, D + out1);
+    else if (side === 'left') put(-out1, -out0, p0, p1);
+    else put(W + out0, W + out1, p0, p1);
+  };
+  proud('appliance', a0 - 25, a1 + 25, y0 - 25, y0 + hh + 25, 0, 10); // frame
+  proud('appliance', a0, a1, y0, y0 + hh, 10, 24, 5); // flap
+  proud('dark', a0 + 4, a1 - 4, y0 + hh - 3, y0 + hh, 9, 11); // the gap it opens at
+  const mid = (a0 + a1) / 2, grip = Math.min(90, hw * 0.3);
+  proud('appliance', mid - grip, mid + grip, y0 + hh - 62, y0 + hh - 46, 24, 52, 6); // pull handle
+}
+
 function washer(P: Parts, b: BuiltIn) {
   const W = b.width, D = b.depth, H = b.height;
   const type = param<string>(b, 'type');
@@ -1194,7 +1223,7 @@ function customCabinet(P: Parts, b: BuiltIn) {
 const BUILDERS: Partial<Record<BuiltIn['kind'], (P: Parts, b: BuiltIn) => void>> = {
   ...FURNITURE_BUILDERS, ...DECOR_BUILDERS,
   'kitchen-base': kitchenBase, 'kitchen-wall': kitchenWall, 'kitchen-tall': kitchenTall, fridge, 'cooker-hood': cookerHood,
-  wardrobe, 'walk-in': walkIn, 'tv-console': tvConsole, shelving, 'shoe-cabinet': shoeCabinet, desk, 'platform-bed': platformBed, 'bay-seat': baySeat,
+  wardrobe, 'walk-in': walkIn, 'tv-console': tvConsole, shelving, 'refuse-chute': refuseChute, 'shoe-cabinet': shoeCabinet, desk, 'platform-bed': platformBed, 'bay-seat': baySeat,
   vanity, 'mirror-cabinet': mirrorCabinet, mirror, wc, basin, shower, bathtub, 'towel-rail': towelRail, 'floor-trap': floorTrap,
   aircon, 'water-heater': waterHeater, washer, 'drawer-unit': drawerUnit, custom: customCabinet,
 };
@@ -1241,7 +1270,7 @@ export function buildBuiltins(project: Project, opts: BuiltinBuildOptions, floor
     if (opts.cutHeight !== undefined) {
       // Cutaway: drop wall-hung items above the cut, clip tall ones to it.
       if (b.elevation >= opts.cutHeight) continue;
-      if (b.elevation + b.height > opts.cutHeight && (b.kind === 'wardrobe' || b.kind === 'kitchen-tall' || b.kind === 'fridge' || b.kind === 'walk-in' || b.kind === 'shelving' || b.kind === 'shower')) {
+      if (b.elevation + b.height > opts.cutHeight && (b.kind === 'wardrobe' || b.kind === 'kitchen-tall' || b.kind === 'fridge' || b.kind === 'walk-in' || b.kind === 'shelving' || b.kind === 'shower' || b.kind === 'refuse-chute')) {
         b = { ...b, height: opts.cutHeight - b.elevation, params: { ...b.params, topCabinet: 0, mixer: false, fridgeHeight: Math.min(param<number>(b, 'fridgeHeight') ?? 0, opts.cutHeight - b.elevation) } };
       }
     }

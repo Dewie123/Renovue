@@ -247,6 +247,18 @@ function BuiltinSymbol({ b, toScreen, scale, selected, ghost, changed }: { b: Bu
     case 'washer':
       circle(W / 2, D / 2, Math.min(W, D) * 0.32);
       break;
+    case 'refuse-chute': {
+      // As on an HDB floor plan: the shaft crossed corner to corner, and the hopper as a small box
+      // on the face it opens from.
+      line(0, 0, W, D, 'sym thin');
+      line(W, 0, 0, D, 'sym thin');
+      const side = param<string>(b, 'hopper');
+      const hw = Math.min(param<number>(b, 'hopperWidth'), (side === 'front' ? W : D) - 60);
+      if (side === 'front') rect((W - hw) / 2, D, hw, 90, 'sym');
+      else if (side === 'left') rect(-90, (D - hw) / 2, 90, hw, 'sym');
+      else if (side === 'right') rect(W, (D - hw) / 2, 90, hw, 'sym');
+      break;
+    }
     case 'custom':
       if (b.elevation >= 1200 || param<string>(b, 'fronts') === 'panel') cross();
       else line(0, D - 20, W, D - 20, 'sym thin');
@@ -266,7 +278,14 @@ function BuiltinSymbol({ b, toScreen, scale, selected, ghost, changed }: { b: Bu
       <polygon points={footprint(b).map((p) => { const q = toScreen(p); return `${q.x},${q.y}`; }).join(' ')} className="outline" />
       <g transform={m}>{parts}</g>
       {showLabel && (
-        <text x={c.x} y={c.y} textAnchor="middle" dominantBaseline="middle" className="builtin-label" transform={`rotate(${ang} ${c.x} ${c.y})`}>{label}</text>
+        b.kind === 'refuse-chute' ? (
+          // Two lines over the cross, on a patch of the plan colour so the words stay readable.
+          <text x={c.x} y={c.y} textAnchor="middle" dominantBaseline="middle" className="builtin-label on-cross" transform={`rotate(${ang} ${c.x} ${c.y})`}>
+            {label.split(' ').map((word, i, all) => <tspan key={i} x={c.x} dy={i === 0 ? `${-(all.length - 1) * 0.55}em` : '1.1em'}>{word}</tspan>)}
+          </text>
+        ) : (
+          <text x={c.x} y={c.y} textAnchor="middle" dominantBaseline="middle" className="builtin-label" transform={`rotate(${ang} ${c.x} ${c.y})`}>{label}</text>
+        )
       )}
     </g>
   );

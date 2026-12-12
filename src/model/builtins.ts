@@ -9,9 +9,9 @@ import { solvePlan, type WallSolved } from '../geometry/plan';
 import { add, dot, mul, perp, sub } from '../geometry/vec';
 import { FURNITURE, FURNITURE_GROUPS, isLoose, type FurnitureGroup } from './furniture';
 
-export type BuiltInGroup = 'Kitchen' | 'Wardrobe & storage' | 'Bathroom' | 'Appliances & services' | 'Custom' | FurnitureGroup;
+export type BuiltInGroup = 'Kitchen' | 'Wardrobe & storage' | 'Bathroom' | 'Appliances & services' | 'Custom' | 'Others' | FurnitureGroup;
 /** Carpentry first, then the loose furniture and decor that dress the home. */
-export const BUILTIN_GROUPS: BuiltInGroup[] = ['Kitchen', 'Wardrobe & storage', 'Bathroom', 'Appliances & services', 'Custom', ...FURNITURE_GROUPS];
+export const BUILTIN_GROUPS: BuiltInGroup[] = ['Kitchen', 'Wardrobe & storage', 'Bathroom', 'Appliances & services', 'Custom', 'Others', ...FURNITURE_GROUPS];
 
 export type ParamValue = number | string | boolean;
 
@@ -52,6 +52,8 @@ export interface CatalogueEntry {
   fillsRun?: boolean;
   /** Loose furniture or decor, not carpentry: left out of carpentry quantities. */
   loose?: boolean;
+  /** Part of the building (a refuse chute), not something a contractor makes: left out of the carpentry schedule. */
+  structure?: boolean;
   /** Stands anywhere: it is not pulled back against a nearby wall when placed or moved. */
   free?: boolean;
   params: ParamDef[];
@@ -312,6 +314,22 @@ export const CATALOGUE: CatalogueEntry[] = [
     ],
     slots: [S.carcass(), S.front(), S.plinth(), S.handle(), S.glass()],
     note: 'Any box you need: set its size, height above the floor and fronts. Save it to My carpentry to reuse it.',
+  },
+  // ---- Others ----------------------------------------------------------------------------------
+  {
+    kind: 'refuse-chute', label: 'Refuse chute', group: 'Others', width: 700, depth: 700, height: 2600, elevation: 0,
+    mount: 'floor', solid: true, structure: true,
+    params: [
+      sel('hopper', 'Hopper (the flap you open)', 'front', [['front', 'On the front'], ['left', 'On the left side'], ['right', 'On the right side'], ['none', 'None (common chute outside the flat)']]),
+      num('hopperAt', 'Hopper bottom AFFL', 800, 'mm', 300, 1400),
+      num('hopperWidth', 'Hopper width', 400, 'mm', 250, 600),
+      num('hopperHeight', 'Hopper height', 330, 'mm', 200, 500),
+    ],
+    slots: [
+      { slot: 'carcass', label: 'Shaft walls', default: 'paint-white', categories: ['paint', 'tile', 'stone', 'concrete', 'laminate', 'other'] },
+      S.appliance('stainless-steel', 'Hopper door'),
+    ],
+    note: 'The concrete rubbish shaft of an HDB flat, usually in the kitchen or service yard. It is part of the building and cannot be hacked or moved; set the height to your ceiling height. Shaft about 600–750 square, hopper about 400 × 330 at 800 AFFL.',
   },
   ...FURNITURE,
 ];
@@ -585,7 +603,7 @@ export function planLabel(b: BuiltIn): string {
     bathtub: 'BATH', 'towel-rail': '', 'floor-trap': '',
     'kitchen-tall': 'TALL', fridge: 'FRIDGE', wardrobe: 'WARDROBE', 'walk-in': 'OPEN WARDROBE', 'tv-console': 'TV CONSOLE',
     'shoe-cabinet': 'SHOE CAB', desk: 'DESK', 'platform-bed': 'PLATFORM BED', 'bay-seat': 'BAY SEAT', shelving: 'SHELVES',
-    'drawer-unit': 'DRAWERS', washer: 'WM',
+    'drawer-unit': 'DRAWERS', washer: 'WM', 'refuse-chute': 'REFUSE CHUTE',
   };
   if (b.kind === 'custom') return (b.name || 'Custom').toUpperCase();
   if (isLoose(b.kind)) return ''; // furniture is drawn as itself; a label on every chair would bury the plan
@@ -602,6 +620,7 @@ export function builtinSchedule(project: Project, which: 'carpentry' | 'loose' =
   for (const b of Object.values(project.builtins ?? {})) {
     if (isLoose(b.kind) !== (which === 'loose')) continue;
     const c = catalogueEntry(b.kind);
+    if (c.structure) continue;
     // Custom items are listed under their own names; catalogue items by kind.
     const key = b.kind === 'custom' ? `custom:${b.name || c.label}` : b.kind;
     const r = rows.get(key) ?? { label: b.kind === 'custom' ? b.name || c.label : c.label, count: 0, lengthMm: 0 };

@@ -139,3 +139,13 @@ describe('schema', () => {
     expect(param<string>(parsed.builtins['b-bath-wc'], 'type')).toBe('wall-hung');
   });
 });
+
+describe('refuse chute (Others)', () => {
+  it('is in the catalogue under Others, the size of an HDB chute, floor to ceiling', () => {
+    const c = CATALOGUE.find((e) => e.kind === 'refuse-chute')!;
+    expect(c.group).toBe('Others');
+    expect([c.width, c.depth, c.height, c.elevation]).toEqual([700, 700, 2600, 0]);
+    expect(c.loose).toBeFalsy();
+    expect(c.solid).toBe(true);
+  });
+});

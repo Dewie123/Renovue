@@ -13,6 +13,8 @@ export const BuiltInKind = z.enum([
   'vanity', 'mirror-cabinet', 'mirror', 'wc', 'basin', 'shower', 'bathtub', 'towel-rail', 'floor-trap',
   // Services
   'aircon', 'water-heater', 'washer',
+  // Others: parts of the building that are not carpentry but have to be on the plan
+  'refuse-chute',
   // Made to the user's own design
   'custom',
   // Loose furniture and decor (not carpentry: left out of carpentry quantities)
