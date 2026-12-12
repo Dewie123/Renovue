@@ -1,5 +1,5 @@
 // Electron main process. In dev it loads the live Vite server; in production the built files.
-const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 
@@ -53,6 +53,15 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
     },
+  });
+  // Links out of the app (Community › Reddit) open in the computer's own browser, never in an app
+  // window, and only for the sites the app itself links to.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const u = new URL(url);
+      if (u.protocol === 'https:' && (u.hostname === 'www.reddit.com' || u.hostname === 'reddit.com')) void shell.openExternal(u.href);
+    } catch { /* not a link */ }
+    return { action: 'deny' };
   });
   // No application menu (it would add a second strip): the app's own menu bar replaces it.
   // Keep the developer shortcuts the default menu used to provide.

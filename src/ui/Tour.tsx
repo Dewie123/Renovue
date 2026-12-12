@@ -7,6 +7,7 @@ import { useUI } from './uiStore';
 import { stopCompare } from './CompareView';
 import { useProject } from '../model/store';
 import { TOUR_STEPS, markTourSeen } from './tourSteps';
+import { openExternal } from './links';
 
 interface Rect { x: number; y: number; w: number; h: number }
 
@@ -57,9 +58,14 @@ export function Tour() {
   const step = TOUR_STEPS[i];
   const last = i === TOUR_STEPS.length - 1;
 
+  /** The side panel and reference board as they were before the tour, to put back afterwards. */
+  const before = useRef<{ leftPanel: ReturnType<typeof useUI.getState>['leftPanel']; refOpen: boolean } | null>(null);
+
   const close = useCallback(() => {
     markTourSeen();
-    useUI.getState().set({ tourOpen: false });
+    const b = before.current;
+    before.current = null;
+    useUI.getState().set({ tourOpen: false, ...(b ? { leftPanel: b.leftPanel === 'lighting' ? 'none' : b.leftPanel, refOpen: b.refOpen } : {}) });
   }, []);
 
   // Starting: from the first step, with everything the tour points at on screen.
@@ -69,9 +75,17 @@ export function Tour() {
     const ui = useUI.getState();
     if (ui.compare) stopCompare();
     if (ui.historyOpen) useProject.getState().previewVersion(null);
+    before.current = { leftPanel: ui.leftPanel, refOpen: ui.refOpen };
     ui.set({ layout: 'split', drawOpen: true, leftPanel: 'none', historyOpen: false, navMode: 'orbit' });
     ui.setTool('select');
   }, [open]);
+
+  // Some steps open what they talk about (the reference board, the Presets panel) to show it.
+  useEffect(() => {
+    if (!open || !before.current) return;
+    const show = TOUR_STEPS[i].show;
+    useUI.getState().set({ leftPanel: show?.panel ?? 'none', refOpen: show?.board ? true : before.current.refOpen, tool: 'select' });
+  }, [open, i]);
 
   // Where the lit controls are: now, once the app has settled after the step, and when the window changes.
   const layout = useCallback(() => {
@@ -122,6 +136,7 @@ export function Tour() {
         <div className="tour-actions">
           {!last && <button className="tour-skip" onClick={close} title="Close the tour (Esc). Help › Show the tour plays it again.">Skip tour</button>}
           <span className="tour-space" />
+          {step.link && <button onClick={() => openExternal(step.link!.url)}>{step.link.label}</button>}
           {i > 0 && <button onClick={() => setI(i - 1)}>Back</button>}
           <button ref={next} className="primary" onClick={() => (last ? close() : setI(i + 1))}>{last ? 'Done' : 'Next'}</button>
         </div>

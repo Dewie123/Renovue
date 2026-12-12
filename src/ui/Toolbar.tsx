@@ -10,6 +10,7 @@ import { AboutDialog } from './AboutDialog';
 import { RenderPhotoDialog } from './RenderPhotoDialog';
 import { checkForUpdates, installUpdate, useAppInfo } from './updates';
 import { Moon, Redo2, Sun, Undo2 } from 'lucide-react';
+import { REDDIT_NAME, REDDIT_URL, openExternal } from './links';
 
 /** A menu entry: an action, a check/radio toggle, a heading or a separator. */
 type Item =
@@ -150,6 +151,14 @@ export function Toolbar() {
         { label: 'Show the tour', onClick: () => ui.set({ tourOpen: true }), title: 'A short walk through the main parts of the app' },
         { sep: true },
         { label: 'About Renovue', onClick: () => setAboutOpen(true) },
+      ],
+    },
+    {
+      id: 'community', label: 'Community', items: [
+        {
+          label: `Reddit - ${REDDIT_NAME}`, onClick: () => openExternal(REDDIT_URL),
+          title: 'Opens the Renovue community on Reddit in your browser: ask questions, share your designs and suggest features',
+        },
       ],
     },
   ];

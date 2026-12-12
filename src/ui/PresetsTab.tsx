@@ -79,7 +79,7 @@ export function PresetsTab() {
         </form>
       )}
       <button
-        className="block" disabled={!canCompare(project)} onClick={() => startCompare()}
+        className="block" data-tour="compare" disabled={!canCompare(project)} onClick={() => startCompare()}
         title={canCompare(project) ? 'Show the options next to each other, from the same camera' : 'Make a second option to compare them'}
       ><Columns2 size={15} /> Compare side by side</button>
       <label className="check preset-opt">
