@@ -1165,7 +1165,7 @@ button.link { pointer-events: auto; background: none; border: none; padding: 0; 
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; margin: 10px; padding: 18px;
   border: 1px dashed var(--line-strong); border-radius: 8px; color: var(--muted); text-align: center; font-size: 12px; line-height: 1.45; cursor: pointer;
 }
-.refboard-empty b { color: var(--text); font-weight: 600; font-size: 13px; }
+.refboard-empty b, .refboard-hint b { color: var(--text); font-weight: 600; font-size: 13px; line-height: 1.45; }
 .refboard-empty:hover { border-color: var(--accent-line); background: var(--accent-soft); }
 .refboard-grip { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; }
 .refboard-grip::after {
@@ -1173,7 +1173,7 @@ button.link { pointer-events: auto; background: none; border: none; padding: 0; 
   border-right: 2px solid var(--line-strong); border-bottom: 2px solid var(--line-strong);
 }
 .refboard-colours { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
-.refboard-hint { margin: 14px 10px; color: var(--muted); font-size: 12px; line-height: 1.5; text-align: center; }
+.refboard-hint { margin: 18px 14px; display: flex; flex-direction: column; gap: 8px; color: var(--muted); font-size: 12px; line-height: 1.5; text-align: center; }
 .refboard-hint svg { vertical-align: -2px; }
 .refboard-swatch { display: flex; align-items: center; gap: 6px; }
 .refboard-swatch .chip {

@@ -98,6 +98,9 @@ async function addFiles(files: File[]): Promise<string | null> {
   return last;
 }
 
+/** What an empty board says it is for (shown on a tab with nothing on it yet). */
+const BOARD_INTRO = 'Use this reference board to pin up your floorplan, reference images, and plan out your color scheme.';
+
 // ---- The window ---------------------------------------------------------------------------------
 
 export function ReferencePanel() {
@@ -294,8 +297,8 @@ function Pictures({ images, image, onSelect, onFiles }: { images: ReferenceImage
     return (
       <label className="refboard-empty">
         <ImagePlus size={24} />
-        <b>Add pictures to refer to</b>
-        <span>Your floor plan, mood images, a photo of a finish. Click to choose, drop files here, or paste a copied picture (Ctrl+V).</span>
+        <b>{BOARD_INTRO}</b>
+        <span>Click to choose pictures, drop them here, or paste a copied picture (Ctrl+V).</span>
         {addInput}
       </label>
     );
@@ -413,9 +416,10 @@ function Colours() {
     <div className="refboard-body">
       <div className="refboard-colours">
         {swatches.length === 0 && (
-          <p className="refboard-hint">
-            No colours yet. Add one below, or open a picture and use the eyedropper <Pipette size={12} /> to pick colours out of it.
-          </p>
+          <div className="refboard-hint">
+            <b>{BOARD_INTRO}</b>
+            <span>Add a colour below, or open a picture and use the eyedropper <Pipette size={12} /> to pick colours out of it.</span>
+          </div>
         )}
         {swatches.map((s) => (
           <div key={s.id} className="refboard-swatch">
